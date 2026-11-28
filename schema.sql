@@ -186,6 +186,7 @@ create table if not exists reports (
   sales_amount        numeric(12,2) not null default 0,
   profit              numeric(12,2) not null default 0,
   transfers           integer not null default 0,
+  expenses            numeric(12,2) not null default 0,  -- مجموع المصاريف (تقارير المحاسبة المالية)
   special_cases       text not null default '',
   notes               text not null default '',
   created_at          timestamptz not null default now()
@@ -199,7 +200,8 @@ create table if not exists settings (
                   check (commission_base in ('profit', 'amount')),
   commission_rate numeric(5,2),   -- النسبة % (NULL = غير مضبوطة)
   quality_bonus   integer,        -- منحة الجودة (NULL = غير مضبوطة)
-  monthly_target  integer         -- هدف الشهر (NULL = غير مضبوط)
+  monthly_target  integer,        -- هدف الشهر (NULL = غير مضبوط)
+  cash_alert_threshold numeric(12,2) not null default 500000  -- عتبة تنبيه الصندوق (دج)
 );
 
 -- ---------- الأعباء / Expenses ----------
@@ -217,6 +219,35 @@ create table if not exists expenses (
   created_at     timestamptz not null default now()
 );
 
+-- ---------- الفواتير والديون / Invoices & Debts ----------
+
+create table if not exists invoices (
+  id           bigserial primary key,
+  number       text not null,
+  booking_id   bigint references bookings(id) on delete set null,
+  client_name  text not null,
+  client_info  text not null default '',
+  description  text not null default '',
+  amount_ht    numeric(12,2) not null default 0,
+  tva_rate     numeric(5,2) not null default 19,
+  amount_ttc   numeric(12,2) not null default 0,
+  method       text not null default 'cash',
+  issued_by_id int references employees(id),
+  created_at   timestamptz not null default now()
+);
+create table if not exists debts (
+  id             bigserial primary key,
+  direction      text not null check (direction in ('receivable','payable')),
+  party_name     text not null,
+  label          text not null default '',
+  amount_total   numeric(12,2) not null default 0,
+  amount_paid    numeric(12,2) not null default 0,
+  due_date       date,
+  notes          text not null default '',
+  recorded_by_id int references employees(id),
+  created_at     timestamptz not null default now()
+);
+
 -- ============================================================
 --  Row Level Security — سياسات مفتوحة لدور anon
 --  (شوف الملاحظة الأمنية في الأعلى: التحقق يتم في التطبيق)
@@ -231,12 +262,14 @@ alter table notifications enable row level security;
 alter table reports       enable row level security;
 alter table settings      enable row level security;
 alter table expenses      enable row level security;
+alter table invoices      enable row level security;
+alter table debts         enable row level security;
 
 do $$
 declare t text;
 begin
   foreach t in array array['employees','clients','bookings','payments',
-                           'commissions','notifications','reports','settings','expenses']
+                           'commissions','notifications','reports','settings','expenses','invoices','debts']
   loop
     execute format('drop policy if exists anon_all on %I', t);
     execute format(
@@ -252,7 +285,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['employees','clients','bookings','payments',
-                           'commissions','notifications','reports','settings','expenses']
+                           'commissions','notifications','reports','settings','expenses','invoices','debts']
   loop
     execute format('grant all on table %I to anon, authenticated', t);
   end loop;
