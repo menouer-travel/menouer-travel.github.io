@@ -154,6 +154,7 @@
     <div class="userrow">
       <span class="chip" id="hdr-user">—</span>
       <span class="chip sell hidden" id="hdr-sell">تبيع عند التعويض</span>
+      <button class="logout" id="btn-checkin" type="button" style="background:#16a34a">تسجيل حضوري</button>
       <button class="logout" id="btn-logout" type="button">خروج</button>
     </div>
   </header>
@@ -165,6 +166,45 @@
       <div class="kpis" id="dash-kpis"></div>
       <div class="card"><h3>مسار البيع</h3><div id="dash-pipeline"></div></div>
       <div class="card"><h3>أداء الموظفات هذا الشهر</h3><div id="dash-perf"></div></div>
+      <div class="card">
+        <h3>تقييم الموظفين — KPI حسب ISO</h3>
+        <div class="rowline"><label class="flabel" style="margin:0">الشهر</label><input id="kpi-month" class="finput" type="month" style="max-width:200px"><button class="btn small" type="button" id="btn-kpi-refresh">حساب التقييم</button></div>
+        <div id="kpi-body" style="margin-top:10px"></div>
+        <details style="margin-top:12px"><summary class="muted">إدخال الحضور / الغياب يدويا</summary>
+          <form id="form-attendance" style="margin-top:8px">
+            <label class="flabel">الموظفة</label><select id="att-emp" class="finput"></select>
+            <label class="flabel">التاريخ</label><input id="att-date" class="finput" type="date">
+            <label class="flabel">الحالة</label>
+            <select id="att-status" class="finput">
+              <option value="present">حاضرة</option>
+              <option value="late">حاضرة — متأخرة</option>
+              <option value="absent_justified">غياب بعذر (مبرر)</option>
+              <option value="absent_unjustified">غياب بلا عذر</option>
+              <option value="leave">عطلة</option>
+            </select>
+            <label class="flabel">دقائق التأخر (إذا متأخرة)</label><input id="att-late" class="finput" type="number" min="0" value="0">
+            <label class="flabel">ملاحظة</label><input id="att-note" class="finput" type="text">
+            <div class="form-btns"><button class="btn small" type="submit">حفظ الحضور</button></div>
+          </form>
+        </details>
+        <details style="margin-top:8px"><summary class="muted">تسجيل خطأ / ملاحظة جودة (ISO)</summary>
+          <form id="form-incident" style="margin-top:8px">
+            <label class="flabel">الموظفة</label><select id="inc-emp" class="finput"></select>
+            <label class="flabel">التاريخ</label><input id="inc-date" class="finput" type="date">
+            <label class="flabel">النوع</label>
+            <select id="inc-type" class="finput">
+              <option>خطأ في العمل</option><option>شكوى زبون</option><option>إهمال متابعة زبون</option><option>أخرى</option>
+            </select>
+            <label class="flabel">الخطورة</label>
+            <select id="inc-severity" class="finput">
+              <option value="light">خفيف</option><option value="medium">متوسط</option><option value="serious">خطير</option>
+            </select>
+            <label class="flabel">الوصف</label><input id="inc-desc" class="finput" type="text" required>
+            <div class="form-btns"><button class="btn small" type="submit">تسجيل الملاحظة</button></div>
+          </form>
+        </details>
+        <p class="muted">طريقة الحساب (النظام العادل): الخصم = قيمة الوقت الضائع فعليا بسعر ساعة الموظفة (الراتب ÷ (أيام عملها × 7.5))، مع 10 دقائق سماح للتأخر. البريما الخاصة: تنقص 50% عن كل غياب بلا عذر، 20% عن كل خطأ متوسط، وتضيع كاملة عند خطأ خطير. التقييم /100: مبيعات وربح 30 — حضور وانضباط 25 — اهتمام بالزبائن 20 — جودة ISO ‏25.</p>
+      </div>
       <div class="card"><h3>زبائن «الأكثر أهمية» يستناو المتابعة</h3><div id="dash-top"></div></div>
       <div class="card"><h3>حجوزات عالقة (أكثر من 48 ساعة)</h3><div id="dash-stale"></div></div>
     </section>
@@ -226,6 +266,15 @@
         <div class="rowline"><h3 class="grow" style="margin:0">الديون</h3><button class="btn small" type="button" id="btn-new-debt">+ دين جديد</button></div>
         <div id="debts-summary" style="margin-top:8px"></div>
         <div id="debts-list"></div>
+      </div>
+      <div class="card acct-only">
+        <h3>الرواتب والبوانتاج — آلة البصمة</h3>
+        <label class="flabel">تحميل ملف إكسال آلة البوانتاج بالبصمة (.xlsx / .xls)</label>
+        <input id="pay-file" class="finput" type="file" accept=".xlsx,.xls">
+        <div id="pointage-preview" style="margin-top:8px"></div>
+        <div class="rowline" style="margin-top:12px"><label class="flabel" style="margin:0">شهر الرواتب</label><input id="pay-month" class="finput" type="month" style="max-width:200px"><button class="btn small" type="button" id="btn-pay-refresh">حساب الرواتب</button></div>
+        <div id="payroll-body" style="margin-top:8px"></div>
+        <p class="muted">الصافي هنا داخلي ومبسط: الراتب الأساسي + البريما الخاصة + عمولات الشهر − خصم التأخر والغياب (بالنظام العادل). البيلتان الرسمي (CNAS/IRG) يبقى عند المحاسبة.</p>
       </div>
       <div id="fin-dash">
         <div class="card">
@@ -581,6 +630,7 @@
 
 <div id="toast" class="hidden"></div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="config.js"></script>
 <script>
 "use strict";
@@ -1281,6 +1331,327 @@ async function checkAccountingReminders() {
     refreshNotifBadge();
   } catch (e) { /* التنبيهات ما توقفش الخدمة */ }
 }
+
+/* ============================================================
+   الحضور (بوانتاج) — تقييم KPI — الرواتب
+   ============================================================ */
+$("#btn-checkin").addEventListener("click", async () => {
+  try {
+    const now = new Date();
+    const today = finDateStr(now);
+    const existing = await apiGet("attendance?select=id&employee_id=eq." + me.id + "&work_date=eq." + today);
+    if (existing && existing.length) { toast("حضورك تسجل اليوم من قبل"); return; }
+    const mins = now.getHours() * 60 + now.getMinutes();
+    const late = Math.max(0, mins - 8 * 60 - 10);
+    await apiPost("attendance", {
+      employee_id: me.id, work_date: today, check_in: now.toISOString(),
+      late_minutes: late, status: late > 0 ? "late" : "present",
+      note: "تسجيل ذاتي من المنصة", recorded_by_id: me.id
+    });
+    toast(late > 0 ? "تسجل حضورك — تأخر " + late + " دقيقة (بعد السماح)" : "تسجل حضورك في الوقت — نهارك مبروك");
+  } catch (err) { toast(err.message); }
+});
+function schedDaysFor(role, y, m0, lastDay) {
+  let days = 0, sats = 0;
+  for (let d = 1; d <= lastDay; d++) {
+    const wd = new Date(y, m0, d).getDay();
+    if (wd === 5) continue;
+    if (wd === 6) { sats++; continue; }
+    days++;
+  }
+  return role === "accounting" ? days : days + Math.ceil(sats / 2);
+}
+function monthBounds(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  const first = ym + "-01";
+  const next = m === 12 ? (y + 1) + "-01-01" : y + "-" + String(m + 1).padStart(2, "0") + "-01";
+  const now = new Date();
+  const isCurrent = now.getFullYear() === y && (now.getMonth() + 1) === m;
+  const lastDay = isCurrent ? now.getDate() : new Date(y, m, 0).getDate();
+  return { y, m0: m - 1, first, next, lastDay };
+}
+function evalFigures(emp, ctx) {
+  const salary = emp.monthly_salary == null ? null : Number(emp.monthly_salary);
+  const hourly = salary != null && ctx.schedDays > 0 ? salary / (ctx.schedDays * 7.5) : null;
+  const deduction = hourly == null ? null : Math.round(hourly * (ctx.lateMin / 60) + hourly * 7.5 * (ctx.justAbs + ctx.unjustAbs));
+  const bonusBase = settings && settings.quality_bonus != null ? Number(settings.quality_bonus) : null;
+  const bonusFactor = Math.max(0, 1 - 0.5 * ctx.unjustAbs - 0.2 * ctx.medium - 1 * ctx.serious);
+  const bonus = bonusBase == null ? null : Math.round(bonusBase * bonusFactor);
+  const target = settings && settings.monthly_target != null ? Number(settings.monthly_target) : null;
+  let salesScore = 0;
+  if (target && target > 0) salesScore = 30 * Math.min(1, ctx.salesAmount / target);
+  else if (ctx.maxSalesAmount > 0) salesScore = 30 * (ctx.salesAmount / ctx.maxSalesAmount);
+  const discScore = Math.max(0, 25 - ctx.lateMin * (2 / 60) - 8 * ctx.unjustAbs - 2 * ctx.justAbs);
+  const clientScore = 20 * Math.min(1, (ctx.clientsAdded + ctx.bookingsCreated) / 20);
+  const qualScore = Math.max(0, 25 - 5 * ctx.light - 10 * ctx.medium - 25 * ctx.serious);
+  const total = Math.round(salesScore + discScore + clientScore + qualScore);
+  return { salary, hourly, deduction, bonus, bonusBase, total,
+    scores: { sales: Math.round(salesScore), disc: Math.round(discScore), client: Math.round(clientScore), qual: Math.round(qualScore) } };
+}
+function gradeOf(t) { return t >= 85 ? "ممتاز" : t >= 70 ? "جيد جدا" : t >= 55 ? "جيد" : t >= 40 ? "مقبول" : "يحتاج متابعة"; }
+async function collectMonthCtx(ym) {
+  const b = monthBounds(ym);
+  const emps = (await apiGet("employees?select=*&active=eq.true&order=id.asc") || []).filter(e => e.role !== "manager");
+  const pays = (await apiGet("payments?select=amount,cost,created_at,bookings(created_by_id,stage)&order=created_at.desc&limit=1000") || [])
+    .filter(p => { const d = String(p.created_at).slice(0, 10); return d >= b.first && d < b.next && !isCancelled(p); });
+  const bookings = (await apiGet("bookings?select=created_by_id,created_at&limit=1000") || [])
+    .filter(x => { const d = String(x.created_at).slice(0, 10); return d >= b.first && d < b.next; });
+  const clients = (await apiGet("clients?select=created_by_id,created_at&limit=1000") || [])
+    .filter(x => { const d = String(x.created_at).slice(0, 10); return d >= b.first && d < b.next; });
+  let atts = [], incs = [];
+  try { atts = await apiGet("attendance?select=*&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=1000") || []; } catch (e) {}
+  try { incs = await apiGet("incidents?select=*&incident_date=gte." + b.first + "&incident_date=lt." + b.next + "&limit=1000") || []; } catch (e) {}
+  const ctxBy = {};
+  let maxSalesAmount = 0;
+  for (const e of emps) {
+    const myPays = pays.filter(p => p.bookings && p.bookings.created_by_id === e.id);
+    const salesAmount = myPays.reduce((s, p) => s + Number(p.amount), 0);
+    if (salesAmount > maxSalesAmount) maxSalesAmount = salesAmount;
+    const myAtt = atts.filter(a => a.employee_id === e.id);
+    const myInc = incs.filter(i => i.employee_id === e.id);
+    ctxBy[e.id] = {
+      schedDays: schedDaysFor(e.role, b.y, b.m0, b.lastDay),
+      salesCount: myPays.length, salesAmount,
+      profit: myPays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0),
+      bookingsCreated: bookings.filter(x => x.created_by_id === e.id).length,
+      clientsAdded: clients.filter(x => x.created_by_id === e.id).length,
+      lateMin: myAtt.reduce((s, a) => s + Number(a.late_minutes || 0), 0),
+      justAbs: myAtt.filter(a => a.status === "absent_justified").length,
+      unjustAbs: myAtt.filter(a => a.status === "absent_unjustified").length,
+      light: myInc.filter(i => i.severity === "light").length,
+      medium: myInc.filter(i => i.severity === "medium").length,
+      serious: myInc.filter(i => i.severity === "serious").length,
+      maxSalesAmount: 0
+    };
+  }
+  for (const e of emps) ctxBy[e.id].maxSalesAmount = maxSalesAmount;
+  return { emps, ctxBy, bounds: b };
+}
+async function renderKpi() {
+  const body = $("#kpi-body");
+  if (!body) return;
+  const inp = $("#kpi-month");
+  if (inp && !inp.value) inp.value = finDateStr(new Date()).slice(0, 7);
+  const ym = (inp && inp.value) || finDateStr(new Date()).slice(0, 7);
+  try {
+    const { emps, ctxBy } = await collectMonthCtx(ym);
+    const opts = emps.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("");
+    const attSel = $("#att-emp"), incSel = $("#inc-emp");
+    if (attSel) attSel.innerHTML = opts;
+    if (incSel) incSel.innerHTML = opts;
+    body.innerHTML = emps.length ? emps.map(e => {
+      const c = ctxBy[e.id], f = evalFigures(e, c);
+      return `<div style="border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px">
+        <div class="rowline"><strong class="grow">${esc(e.name)}</strong><span class="muted">${esc(e.job_title || ROLE_LABEL[e.role] || "")}</span>
+        <span class="badge ${f.total >= 70 ? "b-conf" : f.total >= 55 ? "b-paid" : "b-canc"}">${gradeOf(f.total)} — ${f.total}/100</span></div>
+        <div class="rowline muted" style="margin-top:6px;flex-wrap:wrap;gap:6px 14px">
+          <span>مبيعات: ${c.salesCount} (${fmt(c.salesAmount)})</span><span>الربح المحقق: ${fmt(c.profit)}</span>
+          <span>زبائن جدد: ${c.clientsAdded}</span><span>حجوزات فتحتها: ${c.bookingsCreated}</span>
+          <span>التأخر: ${c.lateMin} د</span><span>غياب: مبرر ${c.justAbs} / بلا عذر ${c.unjustAbs}</span>
+          <span>أخطاء ISO: خفيف ${c.light} / متوسط ${c.medium} / خطير ${c.serious}</span>
+          <span>أيام العمل المحتسبة: ${c.schedDays}</span>
+        </div>
+        <div class="rowline" style="margin-top:6px;flex-wrap:wrap;gap:6px 14px">
+          <span>الخصم: <strong>${f.deduction == null ? "الراتب غير مضبوط" : fmt(f.deduction)}</strong></span>
+          <span>البريما الخاصة: <strong>${f.bonus == null ? "غير مضبوطة في الإدارة" : fmt(f.bonus)}</strong></span>
+          <span class="muted">النقاط — مبيعات ${f.scores.sales}/30 · انضباط ${f.scores.disc}/25 · زبائن ${f.scores.client}/20 · جودة ${f.scores.qual}/25</span>
+        </div>
+      </div>`;
+    }).join("") : "<p class='muted'>لا توجد موظفات.</p>";
+  } catch (err) { body.innerHTML = "<p class='muted'>التقييم يتفعل بعد تشغيل ترحيل KPI: " + esc(err.message) + "</p>"; }
+}
+$("#btn-kpi-refresh") && $("#btn-kpi-refresh").addEventListener("click", () => renderKpi());
+$("#form-attendance").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    const empId = Number($("#att-emp").value), date = $("#att-date").value;
+    if (!date) throw new Error("اختر التاريخ");
+    const body = {
+      employee_id: empId, work_date: date, late_minutes: Number($("#att-late").value || 0),
+      status: $("#att-status").value, note: $("#att-note").value.trim(), recorded_by_id: me.id
+    };
+    const existing = await apiGet("attendance?select=id&employee_id=eq." + empId + "&work_date=eq." + date);
+    if (existing && existing.length) await apiPatch("attendance?id=eq." + existing[0].id, body);
+    else await apiPost("attendance", body);
+    toast("تحفظت حالة الحضور"); renderKpi(); renderPayroll();
+  } catch (err) { toast(err.message); }
+});
+$("#form-incident").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    await apiPost("incidents", {
+      employee_id: Number($("#inc-emp").value), incident_date: $("#inc-date").value || finDateStr(new Date()),
+      type: $("#inc-type").value, severity: $("#inc-severity").value,
+      description: $("#inc-desc").value.trim(), recorded_by_id: me.id
+    });
+    toast("تسجلت ملاحظة الجودة"); ev.target.reset(); renderKpi();
+  } catch (err) { toast(err.message); }
+});
+
+/* ---------- استيراد بوانتاج آلة البصمة (Excel) ---------- */
+let pointageParsed = [];
+function parsePointage(rows) {
+  let nameCol = -1, dateCol = -1, timeCol = -1, startRow = 0;
+  const isTimeStr = v => typeof v === "string" && /^\d{1,2}:\d{2}/.test(v.trim());
+  const isDateStr = v => typeof v === "string" && /\d{1,4}[-/]\d{1,2}[-/]\d{1,4}/.test(v);
+  for (let i = 0; i < Math.min(6, rows.length); i++) {
+    (rows[i] || []).forEach((c, j) => {
+      const s = String(c == null ? "" : c).toLowerCase();
+      if (/name|nom|الاسم|employee|user/.test(s)) nameCol = j;
+      if (/date|التاريخ|day|jour/.test(s)) dateCol = j;
+      if (/time|heure|الوقت|check|pointage|clock/.test(s)) timeCol = j;
+    });
+    if (nameCol >= 0 && (dateCol >= 0 || timeCol >= 0)) { startRow = i + 1; break; }
+  }
+  const out = [];
+  for (let i = startRow; i < rows.length; i++) {
+    const r = rows[i] || [];
+    let name = nameCol >= 0 ? String(r[nameCol] == null ? "" : r[nameCol]).trim() : "";
+    if (!name) for (const c of r) { if (typeof c === "string" && c.trim() && !isDateStr(c) && !isTimeStr(c) && isNaN(Number(c))) { name = c.trim(); break; } }
+    if (!name) continue;
+    let dateStr = null, timeStr = null;
+    const cells = (dateCol >= 0 || timeCol >= 0) ? [r[dateCol], r[timeCol]] : r;
+    for (const c of cells) {
+      if (c == null) continue;
+      if (c instanceof Date) {
+        if (!dateStr) dateStr = finDateStr(c);
+        if (!timeStr && (c.getHours() || c.getMinutes())) timeStr = String(c.getHours()).padStart(2, "0") + ":" + String(c.getMinutes()).padStart(2, "0");
+      } else if (typeof c === "string") {
+        const dm = c.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/) || c.match(/(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+        if (dm && !dateStr) dateStr = dm[1].length === 4 ? dm[1] + "-" + dm[2].padStart(2, "0") + "-" + dm[3].padStart(2, "0") : dm[3] + "-" + dm[2].padStart(2, "0") + "-" + dm[1].padStart(2, "0");
+        const tm = c.match(/(\d{1,2}):(\d{2})/);
+        if (tm && !timeStr) timeStr = tm[1].padStart(2, "0") + ":" + tm[2];
+      } else if (typeof c === "number" && c > 0 && c < 1 && !timeStr) {
+        const mins = Math.round(c * 24 * 60);
+        timeStr = String(Math.floor(mins / 60)).padStart(2, "0") + ":" + String(mins % 60).padStart(2, "0");
+      }
+    }
+    if (dateStr && timeStr) out.push({ name, date: dateStr, time: timeStr });
+  }
+  return out;
+}
+function renderPointagePreview() {
+  const box = $("#pointage-preview");
+  if (!box) return;
+  if (!pointageParsed.length) { box.innerHTML = "<p class='muted'>الملف تقرا بصح ما تلقاوش سطور حضور مفهومة (الاسم + التاريخ + الوقت). تأكد بلي الملف هو تصدير آلة البصمة.</p>"; return; }
+  const byName = {};
+  pointageParsed.forEach(p => { byName[p.name] = byName[p.name] || new Set(); byName[p.name].add(p.date); });
+  const empOpts = staff.filter(e => e.role !== "manager").map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("");
+  box.innerHTML = `<p class="muted">تلقاو ${pointageParsed.length} سطر حضور. ربط كل اسم من الآلة بموظفة في المنصة، ومن بعد اضغط استيراد:</p>` +
+    Object.entries(byName).map(([n, days]) => `
+      <div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)">
+        <span class="grow"><strong>${esc(n)}</strong> <span class="muted">${days.size} يوم حضور</span></span>
+        <select class="finput" style="max-width:220px" data-map-name="${esc(n)}"><option value="">— تجاهل —</option>${empOpts}</select>
+      </div>`).join("") +
+    `<div class="form-btns"><button class="btn small" type="button" id="btn-import-pointage">استيراد الحضور إلى المنصة</button></div>`;
+  $("#btn-import-pointage").addEventListener("click", importPointage);
+}
+async function importPointage() {
+  try {
+    const mapping = {};
+    $$("#pointage-preview [data-map-name]").forEach(sel => { if (sel.value) mapping[sel.dataset.mapName] = Number(sel.value); });
+    if (!Object.keys(mapping).length) { toast("اربط اسم واحد على الأقل بموظفة"); return; }
+    const earliest = {};
+    pointageParsed.forEach(p => {
+      const empId = mapping[p.name];
+      if (!empId) return;
+      const key = empId + "|" + p.date;
+      if (!earliest[key] || p.time < earliest[key]) earliest[key] = p.time;
+    });
+    let inserted = 0, updated = 0, skipped = 0;
+    for (const [key, time] of Object.entries(earliest)) {
+      const [empId, date] = key.split("|");
+      const [hh, mm] = time.split(":").map(Number);
+      const late = Math.max(0, hh * 60 + mm - 8 * 60 - 10);
+      const existing = await apiGet("attendance?select=id,status,late_minutes&employee_id=eq." + empId + "&work_date=eq." + date);
+      if (existing && existing.length) {
+        if (["absent_justified", "absent_unjustified", "leave"].includes(existing[0].status)) { skipped++; continue; }
+        await apiPatch("attendance?id=eq." + existing[0].id, {
+          check_in: date + "T" + time + ":00", late_minutes: Math.min(Number(existing[0].late_minutes || 0) || late, late) || late,
+          status: late > 0 ? "late" : "present", note: "استيراد آلة البصمة"
+        });
+        updated++;
+      } else {
+        await apiPost("attendance", {
+          employee_id: Number(empId), work_date: date, check_in: date + "T" + time + ":00",
+          late_minutes: late, status: late > 0 ? "late" : "present",
+          note: "استيراد آلة البصمة", recorded_by_id: me.id
+        });
+        inserted++;
+      }
+    }
+    toast("الاستيراد كمل: " + inserted + " يوم جديد، " + updated + " تحديث، " + skipped + " متجاوز (غياب مسجل يدويا)");
+    renderPayroll(); renderKpi();
+  } catch (err) { toast(err.message); }
+}
+$("#pay-file") && $("#pay-file").addEventListener("change", async ev => {
+  const file = ev.target.files[0];
+  if (!file) return;
+  if (typeof XLSX === "undefined") { toast("مكتبة قراءة الإكسال ما تحملتش — تأكد من الإنترنت وعاود"); return; }
+  try {
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: "array", cellDates: true });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true });
+    pointageParsed = parsePointage(rows);
+    renderPointagePreview();
+  } catch (err) { toast("ما قدرتش نقرا الملف: " + err.message); }
+});
+
+/* ---------- الرواتب ---------- */
+function payslipHtml(e, c, f, commSum, ym) {
+  const net = (f.salary || 0) + (f.bonus || 0) + commSum - (f.deduction || 0);
+  const row = (k, v) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #eee"><span style="color:#666">${k}</span><strong>${v}</strong></div>`;
+  return `<div style="direction:rtl;font-family:sans-serif;max-width:430px;margin:0 auto;border:2px solid #5b21b6;border-radius:12px;padding:18px;background:#fff">
+    <div style="text-align:center;border-bottom:1px dashed #999;padding-bottom:10px;margin-bottom:8px">
+      <div style="font-size:23px;font-weight:900;color:#5b21b6">منور ترافل</div>
+      <div style="letter-spacing:3px;font-size:12px;color:#444">MENOUER TRAVEL</div>
+      <div style="margin-top:7px;font-weight:800;font-size:16px">وصل راتب — Bulletin de paie (داخلي)</div>
+    </div>
+    ${row("الموظفة", esc(e.name))}
+    ${row("المنصب", esc(e.job_title || ROLE_LABEL[e.role] || ""))}
+    ${row("الشهر", '<span dir="ltr">' + esc(ym) + "</span>")}
+    ${row("الراتب الأساسي", fmt(f.salary || 0))}
+    ${row("أيام العمل المحتسبة", String(c.schedDays))}
+    ${row("التأخر في الشهر", c.lateMin + " دقيقة")}
+    ${row("الغياب", "مبرر " + c.justAbs + " — بلا عذر " + c.unjustAbs)}
+    ${row("خصم التأخر والغياب", "− " + fmt(f.deduction || 0))}
+    ${row("البريما الخاصة", "+ " + fmt(f.bonus || 0))}
+    ${row("عمولات الشهر", "+ " + fmt(commSum))}
+    <div style="text-align:center;margin:12px 0 4px"><div style="color:#666;font-size:13px">الصافي المستحق</div><div style="font-size:26px;font-weight:900;color:#5b21b6">${fmt(net)}</div></div>
+    <div style="text-align:center;color:#666;font-size:12px;margin-top:10px">وصل داخلي مبسط — البيلتان الرسمي (CNAS/IRG) عند المحاسبة</div>
+    <div style="margin-top:16px;color:#444;font-size:13px">توقيع الإدارة: ........................</div>
+  </div>`;
+}
+let payrollCache = { emps: [], ctxBy: {}, commBy: {}, ym: "" };
+async function renderPayroll() {
+  const bodyEl = $("#payroll-body");
+  if (!bodyEl) return;
+  const inp = $("#pay-month");
+  if (inp && !inp.value) inp.value = finDateStr(new Date()).slice(0, 7);
+  const ym = (inp && inp.value) || finDateStr(new Date()).slice(0, 7);
+  try {
+    const { emps, ctxBy, bounds } = await collectMonthCtx(ym);
+    const comms = (await apiGet("commissions?select=employee_id,amount,created_at&limit=1000") || [])
+      .filter(x => { const d = String(x.created_at).slice(0, 10); return d >= bounds.first && d < bounds.next && x.amount != null; });
+    const commBy = {};
+    comms.forEach(x => { commBy[x.employee_id] = (commBy[x.employee_id] || 0) + Number(x.amount); });
+    payrollCache = { emps, ctxBy, commBy, ym };
+    bodyEl.innerHTML = emps.length ? `<table class="btable"><tr><th>الموظفة</th><th>الأساسي</th><th>الخصم</th><th>البريما</th><th>العمولات</th><th>الصافي</th><th></th></tr>` +
+      emps.map(e => {
+        const c = ctxBy[e.id], f = evalFigures(e, c), comm = commBy[e.id] || 0;
+        const net = f.salary == null ? null : (f.salary || 0) + (f.bonus || 0) + comm - (f.deduction || 0);
+        return `<tr><td>${esc(e.name)}</td><td class="money">${f.salary == null ? "غير مضبوط" : fmt(f.salary)}</td><td class="money">${f.deduction == null ? "—" : fmt(f.deduction)}</td><td class="money">${f.bonus == null ? "—" : fmt(f.bonus)}</td><td class="money">${fmt(comm)}</td><td class="money"><strong>${net == null ? "—" : fmt(net)}</strong></td><td>${net == null ? "" : `<button class="btn small secondary" type="button" data-payslip="${e.id}">وصل الراتب</button>`}</td></tr>`;
+      }).join("") + "</table>" : "<p class='muted'>لا توجد موظفات.</p>";
+    $$("#payroll-body [data-payslip]").forEach(btn => btn.addEventListener("click", () => {
+      const e = payrollCache.emps.find(x => x.id === Number(btn.dataset.payslip));
+      if (!e) return;
+      const c = payrollCache.ctxBy[e.id], f = evalFigures(e, c);
+      openPrintDoc("وصل راتب — " + e.name, payslipHtml(e, c, f, payrollCache.commBy[e.id] || 0, payrollCache.ym));
+    }));
+  } catch (err) { bodyEl.innerHTML = "<p class='muted'>الرواتب تتفعل بعد تشغيل ترحيل KPI: " + esc(err.message) + "</p>"; }
+}
+$("#btn-pay-refresh") && $("#btn-pay-refresh").addEventListener("click", () => renderPayroll());
 /* ============================================================
    المحاسبة — تسجيل الدفعات
    ============================================================ */
@@ -1339,7 +1710,7 @@ async function renderPayments() {
     const p = cachePayments.find(x => x.id === Number(btn.dataset.receipt));
     if (p) openReceipt(p, p.bookings || {});
   }));
-  if (canAccount()) { renderInvoices(); renderDebts(); renderFinReportStatus(); }
+  if (canAccount()) { renderInvoices(); renderDebts(); renderFinReportStatus(); renderPayroll(); }
   const finBox = $("#fin-dash");
   $$(".acct-only").forEach(el => { if (el.id !== "cash-alert") el.style.display = canAccount() ? "" : "none"; });
   if (canAccount()) {
@@ -1637,6 +2008,7 @@ async function renderDashboard() {
   const stale = cacheBookings.filter(b => (b.stage === "preliminary" || b.stage === "paid") && new Date(b.created_at).getTime() < cutoff);
   $("#dash-stale").innerHTML = stale.length ? stale.map(b => bookingCard(b, "")).join("")
     : "<p class='muted'>لا توجد حجوزات عالقة.</p>";
+  renderKpi();
 }
 
 /* ============================================================
@@ -1649,13 +2021,14 @@ async function renderAdmin() {
   $("#set-bonus").value = settings.quality_bonus == null ? "" : settings.quality_bonus;
   $("#set-target").value = settings.monthly_target == null ? "" : settings.monthly_target;
   $("#set-threshold").value = settings.cash_alert_threshold == null ? 500000 : settings.cash_alert_threshold;
-  const all = await apiGet("employees?select=id,name,role,job_title,can_sell,active&order=id.asc");
+  const all = await apiGet("employees?select=id,name,role,job_title,can_sell,active,monthly_salary&order=id.asc");
   $("#accounts-list").innerHTML = all.map(e => `
     <div class="rowline" style="padding:9px 0; border-bottom:1px solid var(--border)">
       <span class="grow"><strong>${esc(e.name)}</strong> <span class="muted">${esc(e.job_title || ROLE_LABEL[e.role] || "")}</span>
       ${e.can_sell ? '<span class="badge b-paid">تبيع عند التعويض</span>' : ""}${e.active ? "" : '<span class="badge b-canc">موقوف</span>'}</span>
       ${e.role === "accounting" ? `<button class="btn small secondary" data-sell="${e.id}" data-val="${e.can_sell ? "0" : "1"}">${e.can_sell ? "إيقاف البيع" : "تفعيل البيع عند التعويض"}</button>` : ""}
       <button class="btn small ${e.active ? "red" : "green"}" data-active="${e.id}" data-val="${e.active ? "0" : "1"}">${e.active ? "توقيف" : "تفعيل"}</button>
+      <span class="muted">الراتب الشهري:</span><input type="number" class="finput" style="max-width:120px" id="sal-${e.id}" value="${e.monthly_salary == null ? "" : e.monthly_salary}" placeholder="دج"><button class="btn small secondary" type="button" data-salary="${e.id}">حفظ الراتب</button>
     </div>`).join("");
   $$("#accounts-list [data-sell]").forEach(btn => btn.addEventListener("click", async () => {
     try {
@@ -1669,6 +2042,13 @@ async function renderAdmin() {
     try {
       await apiPatch("employees?id=eq." + btn.dataset.active, { active: btn.dataset.val === "1" });
       await loadStaff(); toast("تبدلت حالة الحساب"); renderAdmin();
+    } catch (err) { toast(err.message); }
+  }));
+  $$("#accounts-list [data-salary]").forEach(btn => btn.addEventListener("click", async () => {
+    try {
+      const v = $("#sal-" + btn.dataset.salary).value;
+      await apiPatch("employees?id=eq." + btn.dataset.salary, { monthly_salary: v === "" ? null : Number(v) });
+      toast("تحفظ الراتب الشهري");
     } catch (err) { toast(err.message); }
   }));
 }
