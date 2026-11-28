@@ -753,6 +753,11 @@ function toast(msg) {
   const t = $("#toast"); t.textContent = msg; t.classList.remove("hidden");
   clearTimeout(toast._h); toast._h = setTimeout(() => t.classList.add("hidden"), 3200);
 }
+/* الرقم السري: أرقام فقط — نزع أي حرف أثناء الكتابة */
+["#pin-input", "#newpin1", "#newpin2"].forEach(sel => {
+  const el = document.querySelector(sel);
+  if (el) el.addEventListener("input", () => { el.value = el.value.replace(/\D/g, ""); });
+});
 async function sha256(str) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
@@ -866,6 +871,7 @@ $("#form-changepin").addEventListener("submit", async ev => {
   if (p1 !== p2) { errBox.textContent = "التأكيد ما يطابقش الرقم الجديد."; errBox.classList.remove("hidden"); return; }
   if (p1 === "1234") { errBox.textContent = "ما تستعملش 1234 — اختر رقم آخر."; errBox.classList.remove("hidden"); return; }
   try {
+    if (!/^\d{4,12}$/.test(p1)) { errBox.textContent = "الرقم السري لازم يكون أرقام برك (4 إلى 12 رقم) — الحروف ممنوعة باش ما يتعاودش مشكل لوحة المفاتيح."; errBox.classList.remove("hidden"); return; }
     await apiPatch("employees?id=eq." + me.id, { pin_hash: await sha256(p1), must_change_pin: false });
     saveSession(); toast("تبدل الرقم السري. مرحبا بيك " + me.name);
     await enterApp();
