@@ -109,6 +109,9 @@
   .btable th,.btable td{padding:6px 4px;border-bottom:1px solid var(--border);text-align:right}
   .fin-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
   .fin-filter .finput{width:auto;padding:8px 10px}
+
+  #print-area{display:none}
+  @media print{ body>*:not(#print-area){display:none!important} #print-area{display:block!important} }
 </style>
 </head>
 <body>
@@ -200,6 +203,9 @@
     <!-- المحاسبة -->
     <section id="tab-payments" class="tabview hidden">
       <h2 class="viewtitle">المحاسبة</h2>
+      <h2 class="viewtitle">دفعات بانتظار التسجيل</h2>
+      <div id="payments-queue"></div>
+      <div class="card"><h3>آخر الدفعات المسجلة</h3><div id="payments-recent"></div></div>
       <div id="fin-dash">
         <div class="card">
           <h3>لوحة المالية — اختر الفترة</h3>
@@ -224,9 +230,6 @@
           <div id="expenses-list"></div>
         </div>
       </div>
-      <h2 class="viewtitle">دفعات بانتظار التسجيل</h2>
-      <div id="payments-queue"></div>
-      <div class="card"><h3>آخر الدفعات المسجلة</h3><div id="payments-recent"></div></div>
     </section>
 
     <!-- العمولات -->
@@ -358,6 +361,8 @@
         <option value="تأشيرات">تأشيرات</option>
         <option value="أخرى" selected>أخرى</option>
       </select>
+      <label class="flabel">تاريخ الرحلة (اختياري — باش يتبرمج التذكير)</label>
+      <input id="bk-trip" class="finput" type="date">
       <div class="form-btns">
         <button class="btn" type="submit">فتح الحجز الأولي</button>
         <button class="btn gray" type="button" data-close>إلغاء</button>
@@ -453,6 +458,31 @@
     </form>
   </div>
 </div>
+
+<div id="modal-receipt" class="modal hidden">
+  <div class="box">
+    <h3>وصل الدفع</h3>
+    <div id="receipt-body"></div>
+    <div class="form-btns">
+      <button class="btn" type="button" id="btn-print-receipt">طباعة الوصل</button>
+      <button class="btn gray" type="button" data-close>إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<div id="modal-wa" class="modal hidden">
+  <div class="box">
+    <h3 id="wa-title">رسالة واتساب للزبون</h3>
+    <textarea id="wa-text" class="finput" rows="7" readonly></textarea>
+    <div class="form-btns">
+      <a class="btn green" id="wa-send" href="#" target="_blank" rel="noopener">فتح واتساب والإرسال</a>
+      <button class="btn gray" type="button" data-close>إغلاق</button>
+    </div>
+    <p class="muted">الرسالة جاهزة بالنص ورقم الزبون — ضغطة وحدة وتتبعث.</p>
+  </div>
+</div>
+
+<div id="print-area"></div>
 
 <div id="toast" class="hidden"></div>
 
@@ -631,8 +661,9 @@ async function enterApp() {
   $("#hdr-sell").classList.toggle("hidden", !(me.role === "accounting" && me.can_sell));
   await loadStaff(); await loadSettings();
   buildNav();
-  switchTab(isManager() ? "dashboard" : (canSell() ? "clients" : "payments"));
+  switchTab(isManager() ? "dashboard" : (me.role === "accounting" ? "payments" : (canSell() ? "clients" : "payments")));
   refreshNotifBadge();
+  checkTripReminders();
 }
 
 /* ============================================================
@@ -785,7 +816,7 @@ $("#form-booking").addEventListener("submit", async ev => {
   try {
     const created = await apiPost("bookings", {
       client_id: clientId, created_by_id: me.id,
-      service: $("#bk-service").value.trim(), specialty: $("#bk-specialty").value, stage: "preliminary"
+      service: $("#bk-service").value.trim(), specialty: $("#bk-specialty").value, trip_date: $("#bk-trip").value || null, stage: "preliminary"
     });
     const bk = created && created[0];
     const c = cacheClients.find(x => x.id === clientId);
@@ -804,6 +835,7 @@ function bookingCard(b, actionsHtml) {
       <span class="badge ${STAGE_CLASS[b.stage]}">${STAGE_LABEL[b.stage]}</span></div>
     <div class="muted" style="margin-top:5px">${esc(b.service || "")} <span class="badge b-int">${esc(b.specialty || "أخرى")}</span> — <span class="ltr">${esc(c.phone || "")}</span></div>
     <div class="muted">البائعة: ${esc(staffName(b.created_by_id))} — ${fmtDate(b.created_at)}</div>
+    ${b.trip_date ? `<div class="muted">تاريخ الرحلة: <span class="ltr">${esc(b.trip_date)}</span></div>` : ""}
     ${b.payments && b.payments.length ? `<div class="muted">الدفع: <span class="money">${fmt(b.payments[0].amount)}</span> — الربح: <span class="money">${fmt(Number(b.payments[0].amount) - Number(b.payments[0].cost || 0))}</span> — وصل رقم <span class="ltr">${esc(b.payments[0].receipt_number)}</span></div>` : ""}
     ${actionsHtml ? `<div class="rowline" style="margin-top:10px">${actionsHtml}</div>` : ""}
   </div>`;
@@ -823,6 +855,8 @@ async function renderBookings() {
       actions += `<button class="btn small green" data-act="pay" data-id="${b.id}">تسجيل الدفع</button>`;
     if (b.stage === "paid" && (isManager() || b.created_by_id === me.id || canSell()))
       actions += `<button class="btn small" data-act="confirm" data-id="${b.id}">تأكيد البيع النهائي</button>`;
+    if (b.stage === "confirmed" && b.trip_date)
+      actions += `<button class="btn small green" data-act="waremind" data-id="${b.id}">تذكير واتساب بالرحلة</button>`;
     if (b.stage !== "confirmed" && b.stage !== "cancelled")
       actions += `<button class="btn small red" data-act="cancel" data-id="${b.id}">إلغاء الحجز</button>`;
     return bookingCard(b, actions);
@@ -833,6 +867,7 @@ async function renderBookings() {
     try {
       if (btn.dataset.act === "pay") openPaymentModal(b);
       else if (btn.dataset.act === "confirm") { await confirmSale(b); renderBookings(); }
+      else if (btn.dataset.act === "waremind") openWaModal("تذكير بالرحلة — رسالة جاهزة للزبون", waRemindMsg(b), (b.clients || {}).phone);
       else if (btn.dataset.act === "cancel") {
         if (!confirm("متأكد من إلغاء هذا الحجز؟")) return;
         await apiPatch("bookings?id=eq." + b.id, { stage: "cancelled", updated_at: new Date().toISOString() });
@@ -857,6 +892,99 @@ async function confirmSale(b) {
   await apiPatch("clients?id=eq." + b.client_id, { follow_status: "converted", updated_at: new Date().toISOString() });
   await notify(managers(), "sale", "بيع نهائي مؤكد: " + fullName(b.clients || {}) + " — " + fmt(amount) + " (البائعة: " + staffName(b.created_by_id) + ")", b.id, b.client_id);
   toast("تأكد البيع النهائي وتولدت العمولة");
+  openWaModal("تأكيد البيع — رسالة جاهزة للزبون", waConfirmMsg(b, pay), (b.clients || {}).phone);
+}
+
+/* ============================================================
+   وصل الدفع القابل للطباعة + رسائل واتساب جاهزة + تذكير الرحلات
+   ============================================================ */
+function waPhone(phone) {
+  let d = String(phone || "").replace(/\D/g, "");
+  if (!d) return "";
+  if (d.startsWith("213")) return d;
+  if (d.startsWith("0")) return "213" + d.slice(1);
+  if (d.length === 9) return "213" + d;
+  return d;
+}
+function openWaModal(title, msg, phone) {
+  $("#wa-title").textContent = title;
+  $("#wa-text").value = msg;
+  const num = waPhone(phone);
+  const a = $("#wa-send");
+  a.href = num ? "https://wa.me/" + num + "?text=" + encodeURIComponent(msg) : "#";
+  a.style.opacity = num ? "1" : ".45";
+  openModal("#modal-wa");
+}
+function waConfirmMsg(b, pay) {
+  const c = b.clients || {};
+  return "السلام عليكم " + fullName(c) + "، معك وكالة منور ترافل.\n" +
+    "نأكدولك بلي حجزك تم بنجاح: " + (b.service || "") + "\n" +
+    (b.trip_date ? "تاريخ الرحلة: " + b.trip_date + "\n" : "") +
+    "المبلغ المدفوع: " + fmt(Number(pay.amount)) + " — وصل الدفع رقم " + (pay.receipt_number || "") + "\n" +
+    "شكرا لثقتك فينا. أي استفسار رانا في الخدمة: 0799 99 02 07";
+}
+function waRemindMsg(b) {
+  const c = b.clients || {};
+  return "السلام عليكم " + fullName(c) + "، معك وكالة منور ترافل.\n" +
+    "تذكير: رحلتك (" + (b.service || "") + ") مبرمجة بتاريخ " + (b.trip_date || "") + ".\n" +
+    "تأكد من جواز السفر والوثائق، وكون جاهز في الوقت.\n" +
+    "أي استفسار رانا في الخدمة: 0799 99 02 07 — رحلة سعيدة!";
+}
+function receiptHtml(p, b) {
+  const c = (b && b.clients) || {};
+  const row = (k, v) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #eee"><span style="color:#666">${k}</span><strong>${v}</strong></div>`;
+  return `<div style="direction:rtl;font-family:sans-serif;max-width:430px;margin:0 auto;border:2px solid #5b21b6;border-radius:12px;padding:18px;background:#fff">
+    <div style="text-align:center;border-bottom:1px dashed #999;padding-bottom:10px;margin-bottom:8px">
+      <div style="font-size:23px;font-weight:900;color:#5b21b6">منور ترافل</div>
+      <div style="letter-spacing:3px;font-size:12px;color:#444">MENOUER TRAVEL</div>
+      <div style="font-size:12px;color:#444">بن غازي، براقي، الجزائر — <span dir="ltr">0799 99 02 07</span> / <span dir="ltr">0660 13 03 45</span></div>
+      <div style="margin-top:7px;font-weight:800;font-size:16px">وصل دفع</div>
+    </div>
+    ${row("رقم الوصل", '<span dir="ltr">' + esc(p.receipt_number || "") + "</span>")}
+    ${row("التاريخ", fmtDate(p.created_at))}
+    ${row("الزبون", esc(fullName(c)))}
+    ${row("الخدمة", esc((b && b.service) || ""))}
+    ${row("التخصص", esc((b && b.specialty) || "أخرى"))}
+    ${b && b.trip_date ? row("تاريخ الرحلة", '<span dir="ltr">' + esc(b.trip_date) + "</span>") : ""}
+    ${row("طريقة الدفع", (p.method === "bank" ? "بنك / تحويل" : "نقدا — الصندوق"))}
+    <div style="text-align:center;margin:12px 0 4px"><div style="color:#666;font-size:13px">المبلغ المدفوع</div><div style="font-size:26px;font-weight:900;color:#5b21b6">${fmt(Number(p.amount))}</div></div>
+    ${row("سجل عند", esc(staffName(p.recorded_by_id)))}
+    <div style="text-align:center;color:#666;font-size:12px;margin-top:10px">شكرا لثقتكم — هذا الوصل يثبت عملية الدفع</div>
+  </div>`;
+}
+let lastReceiptHtml = "";
+function openReceipt(p, b) {
+  lastReceiptHtml = receiptHtml(p, b);
+  $("#receipt-body").innerHTML = lastReceiptHtml;
+  openModal("#modal-receipt");
+}
+$("#btn-print-receipt").addEventListener("click", () => {
+  $("#print-area").innerHTML = lastReceiptHtml;
+  window.print();
+});
+async function checkTripReminders() {
+  try {
+    const rows = await apiGet("bookings?select=*,clients(first_name,last_name,phone)&stage=eq.confirmed&trip_date=not.is.null&order=trip_date.asc&limit=200");
+    if (!rows || !rows.length) return;
+    const dayMs = 86400000;
+    const today0 = new Date(); today0.setHours(0, 0, 0, 0);
+    const upcoming = rows.filter(b => {
+      const d = new Date(String(b.trip_date) + "T09:00:00");
+      return d >= today0 && d.getTime() <= today0.getTime() + 2 * dayMs;
+    });
+    if (!upcoming.length) return;
+    const today = finDateStr(new Date());
+    const existing = await apiGet("notifications?select=booking_id,created_at&type=eq.trip_reminder&order=created_at.desc&limit=200");
+    const doneToday = new Set((existing || []).filter(n => String(n.created_at).slice(0, 10) === today).map(n => n.booking_id));
+    for (const b of upcoming) {
+      if (doneToday.has(b.id)) continue;
+      const recipients = [...new Set([b.created_by_id, ...managers()])];
+      await notify(recipients, "trip_reminder",
+        "تذكير رحلة: الزبون " + fullName(b.clients || {}) + " — " + (b.service || "") + " — تاريخ الرحلة " + b.trip_date + " — الهاتف " + ((b.clients || {}).phone || ""),
+        b.id, b.client_id);
+    }
+    refreshNotifBadge();
+  } catch (e) { /* التذكير ما يوقفش الخدمة */ }
 }
 /* ============================================================
    المحاسبة — تسجيل الدفعات
@@ -888,13 +1016,15 @@ $("#form-payment").addEventListener("submit", async ev => {
       " — وصل رقم " + $("#pay-receipt").value.trim() + ". الحجز عند " + (b ? staffName(b.created_by_id) : "") + " لتأكيد البيع.",
       bookingId, b ? b.client_id : null);
     toast("تسجل الدفع — البائعة تقدر تأكد البيع النهائي درك");
+    const receiptData = { amount: Number($("#pay-amount").value), cost: Number($("#pay-cost").value || 0), method: $("#pay-method").value, receipt_number: $("#pay-receipt").value.trim(), created_at: new Date().toISOString(), recorded_by_id: me.id };
     closeModal(ev.target); renderPayments();
+    openReceipt(receiptData, b);
   } catch (err) { toast(err.message); }
 });
 
 async function renderPayments() {
   await loadBookingsJoined();
-  cachePayments = await apiGet("payments?select=*,bookings(service,clients(first_name,last_name))&order=created_at.desc&limit=100");
+  cachePayments = await apiGet("payments?select=*,bookings(service,specialty,trip_date,clients(first_name,last_name))&order=created_at.desc&limit=100");
   const queue = cacheBookings.filter(b => b.stage === "preliminary");
   $("#payments-queue").innerHTML = queue.length ? queue.map(b => bookingCard(b,
     canAccount() ? `<button class="btn small green" data-act="pay" data-id="${b.id}">تسجيل الدفع والوصل</button>` : ""
@@ -908,7 +1038,12 @@ async function renderPayments() {
       <span class="grow">${esc(p.bookings ? fullName(p.bookings.clients || {}) : "")} — ${esc(p.bookings ? p.bookings.service || "" : "")}</span>
       <span class="money">${fmt(p.amount)}</span>
       <span class="muted">${esc(METHOD_LABEL[p.method] || "نقدا")} — وصل <span class="ltr">${esc(p.receipt_number)}</span> — ${esc(staffName(p.recorded_by_id))}</span>
+      <button class="btn small secondary" type="button" data-receipt="${p.id}">الوصل</button>
     </div>`).join("") : "<p class='muted'>لا توجد دفعات بعد.</p>";
+  $$("#payments-recent [data-receipt]").forEach(btn => btn.addEventListener("click", () => {
+    const p = cachePayments.find(x => x.id === Number(btn.dataset.receipt));
+    if (p) openReceipt(p, p.bookings || {});
+  }));
   const finBox = $("#fin-dash");
   if (canAccount()) {
     finBox.classList.remove("hidden");
