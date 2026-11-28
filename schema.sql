@@ -291,3 +291,60 @@ begin
   end loop;
 end $$;
 grant usage, select on all sequences in schema public to anon, authenticated;
+
+-- ============================================================
+--  إضافة KPI والرواتب (2026-11-28): راتب شهري + حضور + أخطاء ISO
+-- ============================================================
+alter table employees add column if not exists monthly_salary numeric(12,2);
+create table if not exists attendance (
+  id             bigserial primary key,
+  employee_id    int not null references employees(id),
+  work_date      date not null,
+  check_in       timestamptz,
+  late_minutes   int not null default 0,
+  status         text not null default 'present'
+                 check (status in ('present','late','absent_justified','absent_unjustified','leave')),
+  note           text not null default '',
+  recorded_by_id int references employees(id),
+  created_at     timestamptz not null default now(),
+  unique (employee_id, work_date)
+);
+create table if not exists incidents (
+  id             bigserial primary key,
+  employee_id    int not null references employees(id),
+  incident_date  date not null default current_date,
+  type           text not null default 'خطأ',
+  severity       text not null default 'light' check (severity in ('light','medium','serious')),
+  description    text not null default '',
+  recorded_by_id int references employees(id),
+  created_at     timestamptz not null default now()
+);
+alter table attendance enable row level security;
+alter table incidents  enable row level security;
+drop policy if exists anon_all on attendance;
+create policy anon_all on attendance for all to anon, authenticated using (true) with check (true);
+drop policy if exists anon_all on incidents;
+create policy anon_all on incidents for all to anon, authenticated using (true) with check (true);
+grant all on attendance, incidents to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+
+-- ============================================================
+--  إضافة الجودة ISO (2026-11-28): رضا الزبائن + إجراءات تصحيحية
+-- ============================================================
+create table if not exists satisfaction (
+  id             bigserial primary key,
+  booking_id     bigint references bookings(id) on delete set null,
+  client_id      bigint references clients(id) on delete set null,
+  rating         int not null check (rating between 1 and 5),
+  comment        text not null default '',
+  is_complaint   boolean not null default false,
+  recorded_by_id int references employees(id),
+  created_at     timestamptz not null default now()
+);
+alter table satisfaction enable row level security;
+drop policy if exists anon_all on satisfaction;
+create policy anon_all on satisfaction for all to anon, authenticated using (true) with check (true);
+grant all on satisfaction to anon, authenticated;
+grant usage, select on all sequences in schema public to anon, authenticated;
+alter table incidents add column if not exists action_taken text not null default '';
+alter table incidents add column if not exists closed boolean not null default false;
