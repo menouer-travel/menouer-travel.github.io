@@ -112,6 +112,7 @@ create table if not exists bookings (
   created_by_id integer not null references employees(id),  -- البائعة اللي فتحت الحجز
   service       text not null default '',                   -- وصف الخدمة / الرحلة
   specialty     text not null default 'أخرى',               -- التخصص (عمرة/تذاكر/سياحة...)
+  trip_date     date,                                       -- تاريخ الرحلة (للتذكير)
   stage         booking_stage not null default 'preliminary',
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now()
