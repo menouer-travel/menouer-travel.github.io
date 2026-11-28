@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>منصة منور ترافل — Menouer Travel</title>
+<style>
+  :root{
+    --purple:#6d28d9; --purple-dark:#4c1d95; --purple-light:#ede9fe;
+    --bg:#f6f4fb; --card:#ffffff; --text:#1f2937; --muted:#6b7280;
+    --border:#e5e7eb; --green:#059669; --amber:#d97706; --red:#dc2626; --blue:#2563eb;
+    --radius:14px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{font-family:"Segoe UI",Tahoma,Arial,sans-serif; background:var(--bg); color:var(--text); padding-bottom:84px}
+  button{font-family:inherit; cursor:pointer}
+  input,select,textarea{font-family:inherit; font-size:16px} /* 16px يمنع الزوم في آيفون */
+  .hidden{display:none !important}
+
+  /* ---------- الهيدر ---------- */
+  header{position:sticky; top:0; z-index:40; background:linear-gradient(135deg,var(--purple),var(--purple-dark)); color:#fff; padding:12px 16px; box-shadow:0 2px 10px rgba(76,29,149,.3)}
+  header .brand{font-size:20px; font-weight:800}
+  header .brand small{display:block; font-size:12px; font-weight:400; opacity:.85; letter-spacing:1px}
+  header .userrow{display:flex; align-items:center; gap:8px; margin-top:8px; font-size:13px}
+  .chip{background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.35); padding:2px 10px; border-radius:999px}
+  .chip.sell{background:#059669; border-color:#059669}
+  header button.logout{margin-inline-start:auto; background:rgba(255,255,255,.15); color:#fff; border:1px solid rgba(255,255,255,.4); border-radius:8px; padding:4px 12px; font-size:13px}
+
+  main{max-width:860px; margin:0 auto; padding:14px 12px}
+  h2.viewtitle{font-size:18px; margin:4px 0 12px}
+  .card{background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:14px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.04)}
+  .card h3{margin:0 0 8px; font-size:16px}
+  .muted{color:var(--muted); font-size:13px}
+  .rowline{display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+  .grow{flex:1}
+  .money{font-weight:700}
+  .ltr{direction:ltr; unicode-bidi:embed}
+
+  .badge{display:inline-block; padding:1px 9px; border-radius:999px; font-size:12px; font-weight:700; border:1px solid transparent; white-space:nowrap}
+  .b-top{background:#fef2f2; color:var(--red); border-color:#fecaca}
+  .b-very{background:#fffbeb; color:var(--amber); border-color:#fde68a}
+  .b-int{background:#eff6ff; color:var(--blue); border-color:#bfdbfe}
+  .b-pre{background:#fffbeb; color:var(--amber); border-color:#fde68a}
+  .b-paid{background:#ecfdf5; color:var(--green); border-color:#a7f3d0}
+  .b-conf{background:#ede9fe; color:var(--purple-dark); border-color:#ddd6fe}
+  .b-canc{background:#f3f4f6; color:var(--muted); border-color:var(--border)}
+  .b-due{background:#fffbeb; color:var(--amber); border-color:#fde68a}
+  .b-paidout{background:#ecfdf5; color:var(--green); border-color:#a7f3d0}
+
+  .btn{display:inline-block; border:none; border-radius:10px; padding:9px 16px; font-size:15px; font-weight:700; background:var(--purple); color:#fff}
+  .btn:active{transform:scale(.98)}
+  .btn.secondary{background:#fff; color:var(--purple); border:1.5px solid var(--purple)}
+  .btn.green{background:var(--green)} .btn.red{background:var(--red)} .btn.gray{background:#9ca3af}
+  .btn.small{padding:5px 12px; font-size:13px; border-radius:8px}
+  .btn.block{width:100%; padding:13px; font-size:16px}
+  .btn:disabled{opacity:.5}
+
+  /* ---------- شريط التنقل السفلي ---------- */
+  nav.tabs{position:fixed; bottom:0; right:0; left:0; z-index:40; background:#fff; border-top:1px solid var(--border); display:flex; overflow-x:auto; padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  nav.tabs button{flex:1 0 auto; background:none; border:none; padding:7px 10px; font-size:12.5px; color:var(--muted); border-radius:10px; position:relative; white-space:nowrap}
+  nav.tabs button.active{background:var(--purple-light); color:var(--purple-dark); font-weight:800}
+  .nbadge{position:absolute; top:2px; inset-inline-start:6px; background:var(--red); color:#fff; font-size:10px; min-width:17px; height:17px; line-height:17px; border-radius:999px; padding:0 4px}
+
+  /* ---------- الدخول ---------- */
+  .login-wrap{max-width:440px; margin:0 auto; padding:26px 16px}
+  .login-logo{text-align:center; margin-bottom:20px}
+  .login-logo .t1{font-size:30px; font-weight:900; color:var(--purple-dark)}
+  .login-logo .t2{letter-spacing:3px; color:var(--muted); font-size:13px}
+  .emp-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:16px}
+  .emp-pick{background:#fff; border:2px solid var(--border); border-radius:var(--radius); padding:14px 8px; text-align:center; font-size:15px; font-weight:700}
+  .emp-pick small{display:block; font-weight:400; color:var(--muted); font-size:12px; margin-top:3px}
+  .emp-pick.selected{border-color:var(--purple); background:var(--purple-light)}
+  .pin-input{width:100%; text-align:center; font-size:26px; letter-spacing:10px; padding:12px; border:2px solid var(--border); border-radius:12px; margin-bottom:12px; direction:ltr}
+  .error{background:#fef2f2; color:var(--red); border:1px solid #fecaca; border-radius:10px; padding:9px 12px; font-size:14px; margin-bottom:12px}
+
+  /* ---------- النماذج والنوافذ ---------- */
+  .modal{position:fixed; inset:0; z-index:60; background:rgba(17,24,39,.55); display:flex; align-items:flex-end; justify-content:center}
+  .modal .box{background:#fff; width:100%; max-width:560px; max-height:92vh; overflow-y:auto; border-radius:18px 18px 0 0; padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+  .modal h3{margin:0 0 14px}
+  label.flabel{display:block; font-size:13.5px; font-weight:700; margin:12px 0 5px}
+  .finput{width:100%; padding:10px 12px; border:1.5px solid var(--border); border-radius:10px; background:#fff}
+  textarea.finput{resize:vertical; min-height:64px}
+  .form-btns{display:flex; gap:10px; margin-top:18px}
+  .form-btns .btn{flex:1}
+
+  .toolbar{display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap}
+  .toolbar .finput{flex:1; min-width:130px}
+  .toolbar select.finput{flex:0 0 auto; width:auto}
+
+  .kpis{display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:12px}
+  .kpi{background:#fff; border:1px solid var(--border); border-radius:var(--radius); padding:13px; text-align:center}
+  .kpi .num{font-size:22px; font-weight:900; color:var(--purple-dark)}
+  .kpi .lbl{font-size:12.5px; color:var(--muted); margin-top:2px}
+  .progress{height:9px; background:#eee7fb; border-radius:99px; overflow:hidden; margin-top:6px}
+  .progress > div{height:100%; background:var(--purple); border-radius:99px}
+
+  #toast{position:fixed; bottom:96px; right:50%; transform:translateX(50%); z-index:80; background:#111827; color:#fff; padding:10px 18px; border-radius:99px; font-size:14px; box-shadow:0 4px 16px rgba(0,0,0,.3); max-width:92vw; text-align:center}
+  .empty{text-align:center; color:var(--muted); padding:26px 10px; font-size:14.5px}
+  .notif-unread{border-inline-start:4px solid var(--purple)}
+  @media (min-width:640px){ .modal{align-items:center} .modal .box{border-radius:18px} }
+
+  .kpi .ic{width:42px;height:42px;margin:0 auto 7px;border-radius:12px;background:#efe9fb;display:flex;align-items:center;justify-content:center}
+  .kpi .ic svg{width:23px;height:23px;stroke:var(--purple-dark);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .kpi .sub{font-size:11.5px;color:var(--muted);margin-top:3px;line-height:1.5}
+  .kpi.wide{grid-column:1/-1;text-align:right}
+  .kpi.wide .ic{margin:0 0 7px}
+  .btable{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
+  .btable th,.btable td{padding:6px 4px;border-bottom:1px solid var(--border);text-align:right}
+  .fin-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+  .fin-filter .finput{width:auto;padding:8px 10px}
+</style>
+</head>
+<body>
+
+<!-- ================= شاشة الدخول ================= -->
+<div id="view-login" class="login-wrap hidden">
+  <div class="login-logo">
+    <div class="t1">منور ترافل</div>
+    <div class="t2">MENOUER TRAVEL</div>
+    <p class="muted">منصة تسيير الوكالة — اختر حسابك وادخل الرقم السري</p>
+  </div>
+  <div id="login-error" class="error hidden"></div>
+  <div id="emp-grid" class="emp-grid"></div>
+  <form id="form-pin">
+    <input id="pin-input" class="pin-input" type="password" inputmode="numeric" autocomplete="off"
+           placeholder="••••" maxlength="12" aria-label="الرقم السري">
+    <button class="btn block" type="submit">دخول</button>
+  </form>
+  <p class="muted" style="text-align:center;margin-top:14px">الرقم السري الأولي 1234 — يتبدل إجباريا في أول دخول.</p>
+</div>
+
+<!-- ================= تغيير الرقم السري ================= -->
+<div id="view-changepin" class="login-wrap hidden">
+  <div class="login-logo">
+    <div class="t1">تغيير الرقم السري</div>
+    <p class="muted">هذي أول مرة تدخل — اختر رقم سري جديد خاص بيك (4 أرقام على الأقل) وما تشاركو مع حتى واحد.</p>
+  </div>
+  <div id="changepin-error" class="error hidden"></div>
+  <form id="form-changepin">
+    <input id="newpin1" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" placeholder="الجديد" maxlength="12" aria-label="الرقم السري الجديد">
+    <input id="newpin2" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" placeholder="تأكيد" maxlength="12" aria-label="تأكيد الرقم السري">
+    <button class="btn block" type="submit">حفظ والدخول</button>
+  </form>
+</div>
+
+<!-- ================= التطبيق ================= -->
+<div id="view-app" class="hidden">
+  <header>
+    <div class="brand">منور ترافل <small>MENOUER TRAVEL</small></div>
+    <div class="userrow">
+      <span class="chip" id="hdr-user">—</span>
+      <span class="chip sell hidden" id="hdr-sell">تبيع عند التعويض</span>
+      <button class="logout" id="btn-logout" type="button">خروج</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- لوحة قيادة المدير -->
+    <section id="tab-dashboard" class="tabview hidden">
+      <h2 class="viewtitle">لوحة القيادة</h2>
+      <div class="kpis" id="dash-kpis"></div>
+      <div class="card"><h3>مسار البيع</h3><div id="dash-pipeline"></div></div>
+      <div class="card"><h3>أداء الموظفات هذا الشهر</h3><div id="dash-perf"></div></div>
+      <div class="card"><h3>زبائن «الأكثر أهمية» يستناو المتابعة</h3><div id="dash-top"></div></div>
+      <div class="card"><h3>حجوزات عالقة (أكثر من 48 ساعة)</h3><div id="dash-stale"></div></div>
+    </section>
+
+    <!-- الزبائن -->
+    <section id="tab-clients" class="tabview hidden">
+      <h2 class="viewtitle">سجل الزبائن</h2>
+      <div class="toolbar">
+        <input id="client-search" class="finput" type="search" placeholder="ابحث بالاسم ولا الرقم...">
+        <select id="client-filter" class="finput">
+          <option value="">كل التصنيفات</option>
+          <option value="top">الأكثر أهمية</option>
+          <option value="very_interested">مهتم جدا</option>
+          <option value="interested">مهتم</option>
+        </select>
+        <button class="btn" id="btn-add-client" type="button">+ زبون جديد</button>
+      </div>
+      <div id="clients-list"></div>
+    </section>
+
+    <!-- الحجوزات / مسار البيع -->
+    <section id="tab-bookings" class="tabview hidden">
+      <h2 class="viewtitle">الحجوزات — مسار البيع</h2>
+      <div class="toolbar">
+        <select id="booking-filter" class="finput">
+          <option value="">كل المراحل</option>
+          <option value="preliminary">حجز أولي — بانتظار الدفع</option>
+          <option value="paid">مدفوع — بانتظار تأكيد البيع</option>
+          <option value="confirmed">بيع مؤكد</option>
+          <option value="cancelled">ملغي</option>
+        </select>
+      </div>
+      <div id="bookings-list"></div>
+    </section>
+
+    <!-- المحاسبة -->
+    <section id="tab-payments" class="tabview hidden">
+      <h2 class="viewtitle">المحاسبة</h2>
+      <div id="fin-dash">
+        <div class="card">
+          <h3>لوحة المالية — اختر الفترة</h3>
+          <div class="fin-filter">
+            <button class="btn small secondary" type="button" data-preset="today">اليوم</button>
+            <button class="btn small secondary" type="button" data-preset="week">هذا الأسبوع</button>
+            <button class="btn small secondary" type="button" data-preset="month">هذا الشهر</button>
+            <button class="btn small secondary" type="button" data-preset="year">هذا العام</button>
+            <button class="btn small secondary" type="button" data-preset="all">كل الوقت</button>
+          </div>
+          <div class="fin-filter">
+            <label class="flabel" style="margin:0">من</label>
+            <input type="date" id="fin-from" class="finput">
+            <label class="flabel" style="margin:0">إلى</label>
+            <input type="date" id="fin-to" class="finput">
+            <button class="btn small" type="button" id="fin-apply">عرض</button>
+          </div>
+          <div class="kpis" id="fin-cards"></div>
+        </div>
+        <div class="card">
+          <div class="rowline"><h3 class="grow" style="margin:0">الأعباء والمصاريف</h3><button class="btn small" type="button" id="btn-add-expense">+ عبء جديد</button></div>
+          <div id="expenses-list"></div>
+        </div>
+      </div>
+      <h2 class="viewtitle">دفعات بانتظار التسجيل</h2>
+      <div id="payments-queue"></div>
+      <div class="card"><h3>آخر الدفعات المسجلة</h3><div id="payments-recent"></div></div>
+    </section>
+
+    <!-- العمولات -->
+    <section id="tab-commissions" class="tabview hidden">
+      <h2 class="viewtitle">العمولات</h2>
+      <div class="kpis" id="comm-kpis"></div>
+      <div id="commissions-list"></div>
+    </section>
+
+    <!-- التقارير -->
+    <section id="tab-reports" class="tabview hidden">
+      <h2 class="viewtitle">التقارير</h2>
+      <button class="btn block" id="btn-add-report" type="button" style="margin-bottom:12px">+ تقرير جديد</button>
+      <div id="reports-list"></div>
+    </section>
+
+    <!-- الإشعارات -->
+    <section id="tab-notifications" class="tabview hidden">
+      <h2 class="viewtitle">الإشعارات</h2>
+      <button class="btn secondary block" id="btn-read-all" type="button" style="margin-bottom:12px">تعليم الكل كمقروء</button>
+      <div id="notifications-list"></div>
+    </section>
+
+    <!-- الإدارة -->
+    <section id="tab-admin" class="tabview hidden">
+      <h2 class="viewtitle">الإدارة</h2>
+      <div class="card">
+        <h3>إعدادات العمولة</h3>
+        <form id="form-settings">
+          <label class="flabel">أساس العمولة</label>
+          <select id="set-base" class="finput">
+            <option value="profit">من الربح</option>
+            <option value="amount">من مبلغ البيع</option>
+          </select>
+          <label class="flabel">النسبة % (خليه فارغ = غير مضبوطة)</label>
+          <input id="set-rate" class="finput" type="number" min="0" max="100" step="0.5">
+          <label class="flabel">منحة الجودة (دج) — اختياري</label>
+          <input id="set-bonus" class="finput" type="number" min="0" step="100">
+          <label class="flabel">هدف الشهر (دج مبيعات) — اختياري</label>
+          <input id="set-target" class="finput" type="number" min="0" step="1000">
+          <div class="form-btns"><button class="btn" type="submit">حفظ الإعدادات</button></div>
+          <p class="muted">حفظ النسبة يعاود حساب أي عمولة كانت تستنى.</p>
+        </form>
+      </div>
+      <div class="card">
+        <h3>حسابات الموظفين</h3>
+        <div id="accounts-list"></div>
+        <form id="form-add-employee" style="margin-top:14px">
+          <label class="flabel">اسم موظف جديد</label>
+          <input id="emp-name" class="finput" type="text" required>
+          <label class="flabel">الدور</label>
+          <select id="emp-role" class="finput">
+            <option value="reception">استقبال وتسويق ومبيعات</option>
+            <option value="accounting">محاسبة</option>
+            <option value="manager">مدير</option>
+          </select>
+          <label class="flabel">المنصب</label>
+          <input id="emp-title" class="finput" type="text">
+          <div class="form-btns"><button class="btn secondary" type="submit">+ إضافة حساب (رقمو السري الأولي 1234)</button></div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <nav class="tabs" id="main-nav"></nav>
+</div>
+
+<!-- ================= النوافذ ================= -->
+<div id="modal-client" class="modal hidden">
+  <div class="box">
+    <h3 id="client-modal-title">زبون جديد</h3>
+    <form id="form-client">
+      <input type="hidden" id="cl-id">
+      <label class="flabel">الاسم</label>
+      <input id="cl-first" class="finput" type="text" required maxlength="60">
+      <label class="flabel">اللقب</label>
+      <input id="cl-last" class="finput" type="text" maxlength="60">
+      <label class="flabel">رقم الهاتف / واتساب</label>
+      <input id="cl-phone" class="finput" type="tel" required>
+      <label class="flabel">قناة الاتصال</label>
+      <select id="cl-channel" class="finput">
+        <option value="whatsapp">واتساب</option><option value="phone">هاتف</option>
+        <option value="facebook">فيسبوك</option><option value="instagram">إنستغرام</option>
+        <option value="visit">زيارة للوكالة</option><option value="other">أخرى</option>
+      </select>
+      <label class="flabel">الاهتمام (تذاكر قوانزو، عمرة، جانت...)</label>
+      <input id="cl-interest" class="finput" type="text" required maxlength="80">
+      <label class="flabel">التصنيف</label>
+      <select id="cl-priority" class="finput">
+        <option value="interested">مهتم</option>
+        <option value="very_interested">مهتم جدا</option>
+        <option value="top">الأكثر أهمية</option>
+      </select>
+      <label class="flabel">مسند إلى</label>
+      <select id="cl-assigned" class="finput"></select>
+      <label class="flabel">حالة المتابعة</label>
+      <select id="cl-follow" class="finput">
+        <option value="new">جديد</option>
+        <option value="following">قيد المتابعة</option>
+        <option value="converted">تحوّل لمشتري</option>
+      </select>
+      <label class="flabel">ملاحظات</label>
+      <textarea id="cl-notes" class="finput" maxlength="500"></textarea>
+      <div class="form-btns">
+        <button class="btn" type="submit">حفظ</button>
+        <button class="btn gray" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="modal-booking" class="modal hidden">
+  <div class="box">
+    <h3>حجز أولي جديد</h3>
+    <form id="form-booking">
+      <input type="hidden" id="bk-client">
+      <p class="muted" id="bk-client-name"></p>
+      <label class="flabel">الخدمة / الرحلة</label>
+      <input id="bk-service" class="finput" type="text" placeholder="مثال: تذكرة الجزائر - قوانزو، عمرة ديسمبر..." required>
+      <label class="flabel">التخصص</label>
+      <select id="bk-specialty" class="finput">
+        <option value="عمرة">عمرة</option>
+        <option value="تذاكر">تذاكر</option>
+        <option value="سياحة داخلية">سياحة داخلية</option>
+        <option value="سياحة خارجية">سياحة خارجية</option>
+        <option value="سياحة دراسة">سياحة دراسة</option>
+        <option value="مخيمات">مخيمات</option>
+        <option value="مؤتمرات وفعاليات">مؤتمرات وفعاليات</option>
+        <option value="تأشيرات">تأشيرات</option>
+        <option value="أخرى" selected>أخرى</option>
+      </select>
+      <div class="form-btns">
+        <button class="btn" type="submit">فتح الحجز الأولي</button>
+        <button class="btn gray" type="button" data-close>إلغاء</button>
+      </div>
+      <p class="muted">الحجز يروح للمحاسبة والمدير بإشعار، والزبون يمر يخلص عند المحاسبة.</p>
+    </form>
+  </div>
+</div>
+
+<div id="modal-payment" class="modal hidden">
+  <div class="box">
+    <h3>تسجيل دفع — وصل الدفع</h3>
+    <form id="form-payment">
+      <input type="hidden" id="pay-booking">
+      <p class="muted" id="pay-info"></p>
+      <label class="flabel">المبلغ المدفوع (دج)</label>
+      <input id="pay-amount" class="finput" type="number" min="0" step="1" required>
+      <label class="flabel">التكلفة (دج) — باش يتحسب الربح والعمولة</label>
+      <input id="pay-cost" class="finput" type="number" min="0" step="1" value="0" required>
+      <label class="flabel">طريقة الدفع</label>
+      <select id="pay-method" class="finput">
+        <option value="cash">نقدا — الصندوق</option>
+        <option value="bank">بنك / تحويل / CCP</option>
+      </select>
+      <label class="flabel">رقم وصل الدفع</label>
+      <input id="pay-receipt" class="finput" type="text" required>
+      <div class="form-btns">
+        <button class="btn green" type="submit">تسجيل الدفع</button>
+        <button class="btn gray" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="modal-expense" class="modal hidden">
+  <div class="box">
+    <h3>عبء / مصروف جديد</h3>
+    <form id="form-expense">
+      <label class="flabel">البيان</label>
+      <input id="exp-label" class="finput" type="text" required maxlength="120" placeholder="مثال: كراء المحل، فاتورة هاتف...">
+      <label class="flabel">التصنيف</label>
+      <input id="exp-category" class="finput" type="text" maxlength="60" placeholder="كراء / أجور / نقل / اتصالات / أخرى">
+      <label class="flabel">المبلغ (دج)</label>
+      <input id="exp-amount" class="finput" type="number" min="0" step="1" required>
+      <label class="flabel">الدفع من</label>
+      <select id="exp-method" class="finput">
+        <option value="cash">الصندوق — نقدا</option>
+        <option value="bank">البنك</option>
+      </select>
+      <label class="flabel">التاريخ</label>
+      <input id="exp-date" class="finput" type="date" required>
+      <label class="flabel">ملاحظات</label>
+      <textarea id="exp-notes" class="finput" maxlength="300"></textarea>
+      <div class="form-btns">
+        <button class="btn" type="submit">حفظ العبء</button>
+        <button class="btn gray" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="modal-report" class="modal hidden">
+  <div class="box">
+    <h3>تقرير جديد</h3>
+    <form id="form-report">
+      <label class="flabel">المصدر</label>
+      <select id="rp-source" class="finput"></select>
+      <label class="flabel">النوع</label>
+      <select id="rp-period" class="finput">
+        <option value="daily">يومي</option><option value="weekly">أسبوعي</option>
+        <option value="half_monthly">نصف شهري</option><option value="monthly">شهري</option>
+      </select>
+      <label class="flabel">المحادثات</label>
+      <input id="rp-conv" class="finput" type="number" min="0" value="0">
+      <label class="flabel">الطلبات المؤهلة</label>
+      <input id="rp-qual" class="finput" type="number" min="0" value="0">
+      <label class="flabel">عدد المبيعات</label>
+      <input id="rp-salescount" class="finput" type="number" min="0" value="0">
+      <label class="flabel">مبلغ المبيعات (دج)</label>
+      <input id="rp-salesamount" class="finput" type="number" min="0" value="0">
+      <label class="flabel">الربح (دج)</label>
+      <input id="rp-profit" class="finput" type="number" min="0" value="0">
+      <label class="flabel">التحويلات لموظف بشري</label>
+      <input id="rp-transfers" class="finput" type="number" min="0" value="0">
+      <label class="flabel">حالات خاصة</label>
+      <textarea id="rp-special" class="finput"></textarea>
+      <label class="flabel">ملاحظات</label>
+      <textarea id="rp-notes" class="finput"></textarea>
+      <div class="form-btns">
+        <button class="btn" type="submit">إرسال التقرير</button>
+        <button class="btn gray" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script src="config.js"></script>
+<script>
+"use strict";
+/* ============================================================
+   منصة منور ترافل — منطق التطبيق
+   الاتصال بـ Supabase يتم عبر REST API (PostgREST) بـ fetch.
+   الدخول: اختيار الموظف + الرقم السري (بصمة SHA-256 تقارن في
+   المتصفح) — حماية على مستوى التطبيق لأداة فريق داخلية.
+   ============================================================ */
+
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+
+const PRIORITY_LABEL = { interested: "مهتم", very_interested: "مهتم جدا", top: "الأكثر أهمية" };
+const PRIORITY_CLASS = { interested: "b-int", very_interested: "b-very", top: "b-top" };
+const CHANNEL_LABEL = { whatsapp: "واتساب", phone: "هاتف", facebook: "فيسبوك", instagram: "إنستغرام", visit: "زيارة للوكالة", other: "أخرى" };
+const STAGE_LABEL = { preliminary: "حجز أولي — بانتظار الدفع", paid: "مدفوع — بانتظار تأكيد البيع", confirmed: "بيع مؤكد", cancelled: "ملغي" };
+const STAGE_CLASS = { preliminary: "b-pre", paid: "b-paid", confirmed: "b-conf", cancelled: "b-canc" };
+const FOLLOW_LABEL = { new: "جديد", following: "قيد المتابعة", converted: "تحوّل لمشتري" };
+const ROLE_LABEL = { manager: "المدير العام", reception: "الاستقبال والتسويق والمبيعات", accounting: "المحاسبة" };
+const PERIOD_LABEL = { daily: "يومي", weekly: "أسبوعي", half_monthly: "نصف شهري", monthly: "شهري" };
+const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل جانت", "وكيل الصين", "وكيل الشركات", "وكيل الفريق", "وكيل المدير المشرف"];
+
+let me = null;            // الموظف الحالي
+let staff = [];           // كل الموظفين النشطين
+let settings = null;      // إعدادات العمولة
+let selectedEmployeeId = null;
+let currentTab = "clients";
+let cacheClients = [], cacheBookings = [], cachePayments = [];
+
+/* ---------- أدوات عامة ---------- */
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function fmt(n) {
+  if (n == null || isNaN(n)) return "—";
+  return String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " دج";
+}
+function fmtDate(iso) {
+  try { return new Date(iso).toLocaleString("ar-DZ", { dateStyle: "medium", timeStyle: "short" }); }
+  catch (e) { return iso || ""; }
+}
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toast._h); toast._h = setTimeout(() => t.classList.add("hidden"), 3200);
+}
+async function sha256(str) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+function fullName(c) { return ((c.first_name || "") + " " + (c.last_name || "")).trim(); }
+function staffName(id) { const e = staff.find(x => x.id === id); return e ? e.name : "—"; }
+function isManager() { return me && me.role === "manager"; }
+function canSell() { return !!me && (me.role === "manager" || me.role === "reception" || me.can_sell === true); }
+function canAccount() { return !!me && (me.role === "manager" || me.role === "accounting"); }
+
+/* ---------- Supabase REST ---------- */
+async function api(path, opts) {
+  opts = opts || {};
+  const res = await fetch(SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/" + path, {
+    method: opts.method || "GET",
+    headers: Object.assign({
+      "apikey": SUPABASE_ANON_KEY,
+      "Authorization": "Bearer " + SUPABASE_ANON_KEY,
+      "Content-Type": "application/json"
+    }, opts.headers || {}),
+    body: opts.body ? JSON.stringify(opts.body) : undefined
+  });
+  if (!res.ok) {
+    let detail = "";
+    try { detail = (await res.json()).message || ""; } catch (e) { /* ignore */ }
+    throw new Error("خطأ في الاتصال بقاعدة البيانات (" + res.status + ") " + detail);
+  }
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+}
+const apiGet = p => api(p);
+const apiPost = (p, body) => api(p, { method: "POST", body, headers: { "Prefer": "return=representation" } });
+const apiPatch = (p, body) => api(p, { method: "PATCH", body, headers: { "Prefer": "return=representation" } });
+const apiDelete = p => api(p, { method: "DELETE" });
+
+async function loadStaff() {
+  staff = await apiGet("employees?active=eq.true&select=id,name,role,job_title,can_sell,active&order=id.asc");
+}
+async function loadSettings() {
+  const rows = await apiGet("settings?select=*&id=eq.1");
+  settings = rows && rows[0] ? rows[0] : { commission_base: "profit", commission_rate: null, quality_bonus: null, monthly_target: null };
+}
+
+/* إشعار — المستلمون بلا المرسل (البائعة ما يوصلهاش إشعار على فعلها) */
+async function notify(employeeIds, type, message, bookingId, clientId) {
+  const ids = Array.from(new Set(employeeIds)).filter(id => id && (!me || id !== me.id));
+  if (!ids.length) return;
+  const rows = ids.map(id => ({ employee_id: id, type, message, booking_id: bookingId || null, client_id: clientId || null }));
+  try { await apiPost("notifications", rows); } catch (e) { /* الإشعار ما يوقفش العملية */ }
+}
+function managersAndAccountants() {
+  return staff.filter(e => e.role === "manager" || e.role === "accounting").map(e => e.id);
+}
+function managers() { return staff.filter(e => e.role === "manager").map(e => e.id); }
+
+/* ============================================================
+   الدخول والجلسة
+   ============================================================ */
+function showView(id) {
+  ["#view-login", "#view-changepin", "#view-app"].forEach(v => $(v).classList.add("hidden"));
+  $(id).classList.remove("hidden");
+}
+
+async function showLogin() {
+  showView("#view-login");
+  const grid = $("#emp-grid");
+  grid.innerHTML = "<p class='muted'>جار التحميل...</p>";
+  try {
+    await loadStaff();
+    grid.innerHTML = staff.map(e =>
+      `<button type="button" class="emp-pick" data-emp="${e.id}">${esc(e.name)}<small>${esc(e.job_title || ROLE_LABEL[e.role] || "")}</small></button>`
+    ).join("");
+    $$(".emp-pick", grid).forEach(b => b.addEventListener("click", () => {
+      selectedEmployeeId = Number(b.dataset.emp);
+      $$(".emp-pick", grid).forEach(x => x.classList.toggle("selected", x === b));
+      $("#pin-input").focus();
+    }));
+  } catch (err) {
+    grid.innerHTML = "";
+    const le = $("#login-error");
+    le.textContent = "ما قدرناش نتصلو بقاعدة البيانات. تأكد من config.js (الرابط ومفتاح anon). " + err.message;
+    le.classList.remove("hidden");
+  }
+}
+
+$("#form-pin").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const errBox = $("#login-error"); errBox.classList.add("hidden");
+  if (!selectedEmployeeId) { errBox.textContent = "اختر حسابك أولا من القائمة."; errBox.classList.remove("hidden"); return; }
+  const pin = $("#pin-input").value.trim();
+  if (!pin) return;
+  try {
+    const rows = await apiGet("employees?select=id,name,role,job_title,can_sell,pin_hash,must_change_pin,active&id=eq." + selectedEmployeeId);
+    const emp = rows && rows[0];
+    if (!emp || !emp.active) throw new Error("الحساب غير موجود ولا موقوف.");
+    const hash = await sha256(pin);
+    if (hash !== emp.pin_hash) { errBox.textContent = "الرقم السري غالط. عاود المحاولة."; errBox.classList.remove("hidden"); return; }
+    me = { id: emp.id, name: emp.name, role: emp.role, job_title: emp.job_title, can_sell: emp.can_sell === true };
+    if (emp.must_change_pin) { showView("#view-changepin"); return; }
+    saveSession(); await enterApp();
+  } catch (err) {
+    errBox.textContent = err.message; errBox.classList.remove("hidden");
+  }
+});
+
+$("#form-changepin").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const errBox = $("#changepin-error"); errBox.classList.add("hidden");
+  const p1 = $("#newpin1").value.trim(), p2 = $("#newpin2").value.trim();
+  if (p1.length < 4) { errBox.textContent = "الرقم السري لازم يكون 4 أرقام على الأقل."; errBox.classList.remove("hidden"); return; }
+  if (p1 !== p2) { errBox.textContent = "التأكيد ما يطابقش الرقم الجديد."; errBox.classList.remove("hidden"); return; }
+  if (p1 === "1234") { errBox.textContent = "ما تستعملش 1234 — اختر رقم آخر."; errBox.classList.remove("hidden"); return; }
+  try {
+    await apiPatch("employees?id=eq." + me.id, { pin_hash: await sha256(p1), must_change_pin: false });
+    saveSession(); toast("تبدل الرقم السري. مرحبا بيك " + me.name);
+    await enterApp();
+  } catch (err) { errBox.textContent = err.message; errBox.classList.remove("hidden"); }
+});
+
+function saveSession() { sessionStorage.setItem("mt_session", JSON.stringify(me)); }
+function clearSession() { sessionStorage.removeItem("mt_session"); }
+$("#btn-logout").addEventListener("click", () => { me = null; clearSession(); $("#pin-input").value = ""; showLogin(); });
+
+async function enterApp() {
+  showView("#view-app");
+  $("#hdr-user").textContent = me.name + " — " + (me.job_title || ROLE_LABEL[me.role] || "");
+  $("#hdr-sell").classList.toggle("hidden", !(me.role === "accounting" && me.can_sell));
+  await loadStaff(); await loadSettings();
+  buildNav();
+  switchTab(isManager() ? "dashboard" : (canSell() ? "clients" : "payments"));
+  refreshNotifBadge();
+}
+
+/* ============================================================
+   التنقل بين الأقسام
+   ============================================================ */
+const TABS = [
+  { id: "dashboard",     label: "لوحة القيادة", show: () => isManager() },
+  { id: "clients",       label: "الزبائن",      show: () => true },
+  { id: "bookings",      label: "الحجوزات",     show: () => true },
+  { id: "payments",      label: "المحاسبة",     show: () => canAccount() || canSell() },
+  { id: "commissions",   label: "العمولات",     show: () => canSell() || isManager() },
+  { id: "reports",       label: "التقارير",     show: () => true },
+  { id: "notifications", label: "الإشعارات",    show: () => true },
+  { id: "admin",         label: "الإدارة",      show: () => isManager() }
+];
+function buildNav() {
+  const nav = $("#main-nav");
+  nav.innerHTML = TABS.filter(t => t.show()).map(t =>
+    `<button type="button" data-tab="${t.id}">${t.label}${t.id === "notifications" ? '<span class="nbadge hidden" id="nav-notif-badge">0</span>' : ""}</button>`
+  ).join("");
+  $$("button", nav).forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+}
+function switchTab(id) {
+  if (!TABS.find(t => t.id === id && t.show())) id = "clients";
+  currentTab = id;
+  $$(".tabview").forEach(v => v.classList.add("hidden"));
+  $("#tab-" + id).classList.remove("hidden");
+  $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
+  ({ dashboard: renderDashboard, clients: renderClients, bookings: renderBookings,
+     payments: renderPayments, commissions: renderCommissions, reports: renderReports,
+     notifications: renderNotifications, admin: renderAdmin }[id] || (() => {}))()
+    .catch(err => toast(err.message));
+  refreshNotifBadge();
+}
+async function refreshNotifBadge() {
+  const badge = $("#nav-notif-badge");
+  if (!badge || !me) return;
+  try {
+    const rows = await apiGet("notifications?select=id&employee_id=eq." + me.id + "&is_read=eq.false");
+    const n = rows ? rows.length : 0;
+    badge.textContent = n; badge.classList.toggle("hidden", n === 0);
+  } catch (e) { /* ignore */ }
+}
+
+/* ---------- النوافذ ---------- */
+function openModal(id) { $(id).classList.remove("hidden"); }
+function closeModal(el) { el.closest(".modal").classList.add("hidden"); }
+document.addEventListener("click", ev => {
+  const c = ev.target.closest("[data-close]");
+  if (c) closeModal(c);
+  if (ev.target.classList && ev.target.classList.contains("modal")) ev.target.classList.add("hidden");
+});
+
+/* ============================================================
+   الزبائن
+   ============================================================ */
+function fillAssigneeSelect(sel, current) {
+  sel.innerHTML = staff.map(e => `<option value="${e.id}" ${e.id === current ? "selected" : ""}>${esc(e.name)}</option>`).join("");
+}
+async function renderClients() {
+  const q = ($("#client-search").value || "").trim().toLowerCase();
+  const f = $("#client-filter").value;
+  cacheClients = await apiGet("clients?select=*&order=created_at.desc&limit=500");
+  let list = cacheClients;
+  if (f) list = list.filter(c => c.priority === f);
+  if (q) list = list.filter(c => fullName(c).toLowerCase().includes(q) || (c.phone || "").includes(q) || (c.interest || "").toLowerCase().includes(q));
+  $("#clients-list").innerHTML = list.length ? list.map(c => `
+    <div class="card">
+      <div class="rowline">
+        <strong class="grow">${esc(fullName(c))}</strong>
+        <span class="badge ${PRIORITY_CLASS[c.priority]}">${PRIORITY_LABEL[c.priority]}</span>
+      </div>
+      <div class="rowline muted" style="margin-top:5px">
+        <span class="ltr">📞 ${esc(c.phone)}</span>
+        <span>${CHANNEL_LABEL[c.channel] || ""}</span>
+        <span>الاهتمام: <strong style="color:var(--text)">${esc(c.interest)}</strong></span>
+      </div>
+      <div class="rowline muted" style="margin-top:3px">
+        <span>مسند إلى: ${esc(staffName(c.assigned_employee_id))}</span>
+        <span>المتابعة: ${FOLLOW_LABEL[c.follow_status] || c.follow_status}</span>
+      </div>
+      ${c.notes ? `<p class="muted" style="margin:7px 0 0">${esc(c.notes)}</p>` : ""}
+      <div class="rowline" style="margin-top:10px">
+        ${canSell() ? `<button class="btn small" data-act="book" data-id="${c.id}">حجز أولي</button>` : ""}
+        <button class="btn small secondary" data-act="edit" data-id="${c.id}">تعديل</button>
+        <a class="btn small green" style="text-decoration:none" target="_blank" rel="noopener"
+           href="https://wa.me/213${esc((c.phone || "").replace(/\D/g, "").replace(/^0/, ""))}">واتساب</a>
+      </div>
+    </div>`).join("")
+    : "<div class='empty'>لا يوجد زبائن بهذا البحث.</div>";
+  $$("#clients-list [data-act]").forEach(b => b.addEventListener("click", () => {
+    const c = cacheClients.find(x => x.id === Number(b.dataset.id));
+    if (!c) return;
+    if (b.dataset.act === "edit") openClientModal(c);
+    if (b.dataset.act === "book") openBookingModal(c);
+  }));
+}
+$("#client-search").addEventListener("input", () => renderClients().catch(e => toast(e.message)));
+$("#client-filter").addEventListener("change", () => renderClients().catch(e => toast(e.message)));
+$("#btn-add-client").addEventListener("click", () => openClientModal(null));
+
+function openClientModal(c) {
+  $("#client-modal-title").textContent = c ? "تعديل زبون" : "زبون جديد";
+  $("#cl-id").value = c ? c.id : "";
+  $("#cl-first").value = c ? c.first_name : "";
+  $("#cl-last").value = c ? c.last_name : "";
+  $("#cl-phone").value = c ? c.phone : "";
+  $("#cl-channel").value = c ? c.channel : "whatsapp";
+  $("#cl-interest").value = c ? c.interest : "";
+  $("#cl-priority").value = c ? c.priority : "interested";
+  $("#cl-follow").value = c ? c.follow_status : "new";
+  $("#cl-notes").value = c ? c.notes : "";
+  fillAssigneeSelect($("#cl-assigned"), c ? c.assigned_employee_id : me.id);
+  openModal("#modal-client");
+}
+$("#form-client").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const id = $("#cl-id").value;
+  const body = {
+    first_name: $("#cl-first").value.trim(), last_name: $("#cl-last").value.trim(),
+    phone: $("#cl-phone").value.trim(), channel: $("#cl-channel").value,
+    interest: $("#cl-interest").value.trim(), priority: $("#cl-priority").value,
+    assigned_employee_id: Number($("#cl-assigned").value), follow_status: $("#cl-follow").value,
+    notes: $("#cl-notes").value.trim(), updated_at: new Date().toISOString()
+  };
+  try {
+    if (id) { await apiPatch("clients?id=eq." + id, body); toast("تعدل الزبون"); }
+    else {
+      body.created_by_id = me.id;
+      const created = await apiPost("clients", body);
+      await notify(managers(), "client", "زبون جديد: " + fullName(body) + " — " + body.interest, null, created && created[0] ? created[0].id : null);
+      toast("تزاد الزبون");
+    }
+    closeModal(ev.target); renderClients();
+  } catch (err) { toast(err.message); }
+});
+
+/* ============================================================
+   الحجوزات ومسار البيع
+   ============================================================ */
+function openBookingModal(c) {
+  $("#bk-client").value = c.id;
+  $("#bk-client-name").textContent = fullName(c) + " — " + c.phone + " — الاهتمام: " + c.interest;
+  $("#bk-service").value = c.interest || "";
+  openModal("#modal-booking");
+}
+$("#form-booking").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const clientId = Number($("#bk-client").value);
+  try {
+    const created = await apiPost("bookings", {
+      client_id: clientId, created_by_id: me.id,
+      service: $("#bk-service").value.trim(), specialty: $("#bk-specialty").value, stage: "preliminary"
+    });
+    const bk = created && created[0];
+    const c = cacheClients.find(x => x.id === clientId);
+    await notify(managersAndAccountants(), "booking",
+      "حجز أولي جديد من " + me.name + " للزبون " + (c ? fullName(c) : "") + " — " + $("#bk-service").value.trim(),
+      bk ? bk.id : null, clientId);
+    toast("تفتح الحجز الأولي — الزبون يمر يخلص عند المحاسبة");
+    closeModal(ev.target); switchTab("bookings");
+  } catch (err) { toast(err.message); }
+});
+
+function bookingCard(b, actionsHtml) {
+  const c = b.clients || {};
+  return `<div class="card">
+    <div class="rowline"><strong class="grow">${esc(fullName(c))}</strong>
+      <span class="badge ${STAGE_CLASS[b.stage]}">${STAGE_LABEL[b.stage]}</span></div>
+    <div class="muted" style="margin-top:5px">${esc(b.service || "")} <span class="badge b-int">${esc(b.specialty || "أخرى")}</span> — <span class="ltr">${esc(c.phone || "")}</span></div>
+    <div class="muted">البائعة: ${esc(staffName(b.created_by_id))} — ${fmtDate(b.created_at)}</div>
+    ${b.payments && b.payments.length ? `<div class="muted">الدفع: <span class="money">${fmt(b.payments[0].amount)}</span> — الربح: <span class="money">${fmt(Number(b.payments[0].amount) - Number(b.payments[0].cost || 0))}</span> — وصل رقم <span class="ltr">${esc(b.payments[0].receipt_number)}</span></div>` : ""}
+    ${actionsHtml ? `<div class="rowline" style="margin-top:10px">${actionsHtml}</div>` : ""}
+  </div>`;
+}
+async function loadBookingsJoined() {
+  cacheBookings = await apiGet("bookings?select=*,clients(first_name,last_name,phone,interest),payments(amount,cost,receipt_number,recorded_by_id,created_at,method)&order=created_at.desc&limit=500");
+  return cacheBookings;
+}
+async function renderBookings() {
+  const f = $("#booking-filter").value;
+  await loadBookingsJoined();
+  let list = cacheBookings;
+  if (f) list = list.filter(b => b.stage === f);
+  $("#bookings-list").innerHTML = list.length ? list.map(b => {
+    let actions = "";
+    if (b.stage === "preliminary" && canAccount())
+      actions += `<button class="btn small green" data-act="pay" data-id="${b.id}">تسجيل الدفع</button>`;
+    if (b.stage === "paid" && (isManager() || b.created_by_id === me.id || canSell()))
+      actions += `<button class="btn small" data-act="confirm" data-id="${b.id}">تأكيد البيع النهائي</button>`;
+    if (b.stage !== "confirmed" && b.stage !== "cancelled")
+      actions += `<button class="btn small red" data-act="cancel" data-id="${b.id}">إلغاء الحجز</button>`;
+    return bookingCard(b, actions);
+  }).join("") : "<div class='empty'>لا توجد حجوزات.</div>";
+  $$("#bookings-list [data-act]").forEach(btn => btn.addEventListener("click", async () => {
+    const b = cacheBookings.find(x => x.id === Number(btn.dataset.id));
+    if (!b) return;
+    try {
+      if (btn.dataset.act === "pay") openPaymentModal(b);
+      else if (btn.dataset.act === "confirm") { await confirmSale(b); renderBookings(); }
+      else if (btn.dataset.act === "cancel") {
+        if (!confirm("متأكد من إلغاء هذا الحجز؟")) return;
+        await apiPatch("bookings?id=eq." + b.id, { stage: "cancelled", updated_at: new Date().toISOString() });
+        toast("تلغى الحجز"); renderBookings();
+      }
+    } catch (err) { toast(err.message); }
+  }));
+}
+$("#booking-filter").addEventListener("change", () => renderBookings().catch(e => toast(e.message)));
+
+async function confirmSale(b) {
+  const pay = b.payments && b.payments[0];
+  if (!pay) { toast("ما كاش دفع مسجل لهذا الحجز"); return; }
+  if (!confirm("تأكيد البيع النهائي لهذا الزبون؟ تتولد عمولة للبائعة " + staffName(b.created_by_id))) return;
+  await loadSettings();
+  const amount = Number(pay.amount), cost = Number(pay.cost || 0), profit = amount - cost;
+  const rate = settings.commission_rate == null ? null : Number(settings.commission_rate);
+  const baseVal = settings.commission_base === "amount" ? amount : profit;
+  const commAmount = rate == null ? null : Math.round(baseVal * rate) / 100;
+  await apiPost("commissions", { booking_id: b.id, employee_id: b.created_by_id, profit_base: profit, amount_base: amount, amount: commAmount, status: "due" });
+  await apiPatch("bookings?id=eq." + b.id, { stage: "confirmed", updated_at: new Date().toISOString() });
+  await apiPatch("clients?id=eq." + b.client_id, { follow_status: "converted", updated_at: new Date().toISOString() });
+  await notify(managers(), "sale", "بيع نهائي مؤكد: " + fullName(b.clients || {}) + " — " + fmt(amount) + " (البائعة: " + staffName(b.created_by_id) + ")", b.id, b.client_id);
+  toast("تأكد البيع النهائي وتولدت العمولة");
+}
+/* ============================================================
+   المحاسبة — تسجيل الدفعات
+   ============================================================ */
+function openPaymentModal(b) {
+  $("#pay-booking").value = b.id;
+  $("#pay-info").textContent = fullName(b.clients || {}) + " — " + (b.service || "") + " — البائعة: " + staffName(b.created_by_id);
+  $("#pay-amount").value = ""; $("#pay-cost").value = 0; $("#pay-receipt").value = "";
+  openModal("#modal-payment");
+}
+$("#form-payment").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const bookingId = Number($("#pay-booking").value);
+  const b = cacheBookings.find(x => x.id === bookingId);
+  try {
+    await apiPost("payments", {
+      booking_id: bookingId, amount: Number($("#pay-amount").value),
+      cost: Number($("#pay-cost").value || 0), method: $("#pay-method").value, receipt_number: $("#pay-receipt").value.trim(),
+      recorded_by_id: me.id
+    });
+    await apiPatch("bookings?id=eq." + bookingId, { stage: "paid", updated_at: new Date().toISOString() });
+    const recipients = managers().slice();
+    if (b && b.created_by_id !== me.id) {
+      recipients.push(b.created_by_id);
+      /* البائعة اللي تقدر تأكد بنفسها (مروة عند التعويض) يوصلها بصيغة خاصة */
+    }
+    await notify(recipients, "payment",
+      "تسجل دفع للزبون " + (b ? fullName(b.clients || {}) : "") + " بمبلغ " + fmt(Number($("#pay-amount").value)) +
+      " — وصل رقم " + $("#pay-receipt").value.trim() + ". الحجز عند " + (b ? staffName(b.created_by_id) : "") + " لتأكيد البيع.",
+      bookingId, b ? b.client_id : null);
+    toast("تسجل الدفع — البائعة تقدر تأكد البيع النهائي درك");
+    closeModal(ev.target); renderPayments();
+  } catch (err) { toast(err.message); }
+});
+
+async function renderPayments() {
+  await loadBookingsJoined();
+  cachePayments = await apiGet("payments?select=*,bookings(service,clients(first_name,last_name))&order=created_at.desc&limit=100");
+  const queue = cacheBookings.filter(b => b.stage === "preliminary");
+  $("#payments-queue").innerHTML = queue.length ? queue.map(b => bookingCard(b,
+    canAccount() ? `<button class="btn small green" data-act="pay" data-id="${b.id}">تسجيل الدفع والوصل</button>` : ""
+  )).join("") : "<div class='empty'>لا توجد حجوزات بانتظار الدفع.</div>";
+  $$("#payments-queue [data-act='pay']").forEach(btn => btn.addEventListener("click", () => {
+    const b = cacheBookings.find(x => x.id === Number(btn.dataset.id));
+    if (b) openPaymentModal(b);
+  }));
+  $("#payments-recent").innerHTML = cachePayments.length ? cachePayments.map(p => `
+    <div class="rowline" style="padding:7px 0; border-bottom:1px solid var(--border)">
+      <span class="grow">${esc(p.bookings ? fullName(p.bookings.clients || {}) : "")} — ${esc(p.bookings ? p.bookings.service || "" : "")}</span>
+      <span class="money">${fmt(p.amount)}</span>
+      <span class="muted">${esc(METHOD_LABEL[p.method] || "نقدا")} — وصل <span class="ltr">${esc(p.receipt_number)}</span> — ${esc(staffName(p.recorded_by_id))}</span>
+    </div>`).join("") : "<p class='muted'>لا توجد دفعات بعد.</p>";
+  const finBox = $("#fin-dash");
+  if (canAccount()) {
+    finBox.classList.remove("hidden");
+    cachePaymentsAll = await apiGet("payments?select=*,bookings(service,specialty,created_by_id,stage)&order=created_at.desc&limit=1000");
+    cacheExpenses = await apiGet("expenses?select=*&order=spent_on.desc&limit=500");
+    renderFinance();
+  } else {
+    finBox.classList.add("hidden");
+  }
+}
+
+/* ============================================================
+   لوحة المالية — بطاقات بالأيقونات مع فلتر التاريخ
+   التعاريف: رقم الأعمال = مجموع مبالغ الدفعات في الفترة (من غير
+   الحجوزات الملغية). الربح = المبلغ − التكلفة لكل دفعة.
+   أموال الصندوق/البنك = المداخيل بالطريقة − الأعباء بنفس الطريقة.
+   أرباح الصندوق/البنك = ربح الدفعات بالطريقة − الأعباء بنفس الطريقة.
+   ============================================================ */
+const METHOD_LABEL = { cash: "نقدا", bank: "بنك" };
+let cachePaymentsAll = [], cacheExpenses = [];
+let finFrom = null, finTo = null;
+const FIN_ICONS = {
+  chart: '<svg viewBox="0 0 24 24"><path d="M5 20v-8"/><path d="M11 20V5"/><path d="M17 20v-5"/><path d="M2.5 20h19"/></svg>',
+  profit: '<svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M14.5 7H21v6.5"/></svg>',
+  pie: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5V12l6 6"/></svg>',
+  layers: '<svg viewBox="0 0 24 24"><path d="M12 3l9.5 5L12 13 2.5 8 12 3z"/><path d="M2.5 13L12 18l9.5-5"/></svg>',
+  users: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 20c.7-3.1 3.2-4.9 6.2-4.9s5.5 1.8 6.2 4.9"/><path d="M15.5 4.9a3.4 3.4 0 0 1 0 6.2"/><path d="M17.6 15.4c1.9.7 3.2 2.2 3.7 4.6"/></svg>',
+  cash: '<svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M5.8 9.5h.01M18.2 14.5h.01"/></svg>',
+  bank: '<svg viewBox="0 0 24 24"><path d="M3 9.5L12 4l9 5.5"/><path d="M5 9.5V18M9.7 9.5V18M14.3 9.5V18M19 9.5V18"/><path d="M2.5 21h19M2.5 18h19"/></svg>',
+  wallet: '<svg viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6H18a1 1 0 0 1 1 1v1"/><rect x="3" y="8" width="18" height="11" rx="2.5"/><circle cx="16.6" cy="13.5" r="1.1"/></svg>',
+  percent: '<svg viewBox="0 0 24 24"><path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.4"/><circle cx="17" cy="17" r="2.4"/></svg>',
+  receipt: '<svg viewBox="0 0 24 24"><path d="M5 3h14v18l-2.3-1.5L14.4 21l-2.4-1.5L9.6 21l-2.3-1.5L5 21z"/><path d="M9 8h6M9 12h6"/></svg>'
+};
+function finInRange(iso) {
+  if (!finFrom && !finTo) return true;
+  const d = new Date(iso);
+  if (finFrom && d < finFrom) return false;
+  if (finTo && d > finTo) return false;
+  return true;
+}
+function finCard(icon, label, value, sub) {
+  return `<div class="kpi"><div class="ic">${FIN_ICONS[icon] || ""}</div><div class="num">${fmt(value)}</div><div class="lbl">${label}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+}
+function finWide(icon, label, inner) {
+  return `<div class="kpi wide"><div class="ic">${FIN_ICONS[icon] || ""}</div><div class="lbl" style="font-size:14.5px; font-weight:700">${label}</div>${inner}</div>`;
+}
+function renderFinance() {
+  const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
+  const pays = cachePaymentsAll.filter(p => p.bookings && p.bookings.stage !== "cancelled" && finInRange(p.created_at));
+  const exps = cacheExpenses.filter(e => finInRange(String(e.spent_on) + "T12:00:00"));
+  const profitOf = p => Number(p.amount) - Number(p.cost || 0);
+  const turnover = sum(pays, p => Number(p.amount));
+  const profit = sum(pays, profitOf);
+  const bySpec = {}, byEmp = {};
+  pays.forEach(p => {
+    const sp = (p.bookings && p.bookings.specialty) || "أخرى";
+    bySpec[sp] = bySpec[sp] || { t: 0, p: 0 };
+    bySpec[sp].t += Number(p.amount); bySpec[sp].p += profitOf(p);
+    const emp = p.bookings ? p.bookings.created_by_id : 0;
+    byEmp[emp] = byEmp[emp] || { t: 0, p: 0 };
+    byEmp[emp].t += Number(p.amount); byEmp[emp].p += profitOf(p);
+  });
+  const cashPays = pays.filter(p => (p.method || "cash") === "cash");
+  const bankPays = pays.filter(p => p.method === "bank");
+  const cashIn = sum(cashPays, p => Number(p.amount)), bankIn = sum(bankPays, p => Number(p.amount));
+  const cashProfit = sum(cashPays, profitOf), bankProfit = sum(bankPays, profitOf);
+  const expCash = sum(exps.filter(e => e.method === "cash"), e => Number(e.amount));
+  const expBank = sum(exps.filter(e => e.method === "bank"), e => Number(e.amount));
+  const specEntries = Object.entries(bySpec).sort((a, b) => b[1].t - a[1].t);
+  const specTable = valFn => specEntries.length
+    ? `<table class="btable">${specEntries.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="money">${fmt(valFn(v))}</td></tr>`).join("")}</table>`
+    : "<p class='muted'>لا توجد بيانات في هذه الفترة.</p>";
+  const empEntries = Object.entries(byEmp).map(([id, v]) => [staffName(Number(id)), v]).sort((a, b) => b[1].t - a[1].t);
+  const empTable = empEntries.length
+    ? `<table class="btable"><tr><th>الموظف</th><th>رقم الأعمال</th><th>الأرباح</th></tr>${empEntries.map(([n, v]) => `<tr><td>${esc(n)}</td><td class="money">${fmt(v.t)}</td><td class="money">${fmt(v.p)}</td></tr>`).join("")}</table>`
+    : "<p class='muted'>لا توجد بيانات في هذه الفترة.</p>";
+  $("#fin-cards").innerHTML =
+    finCard("chart", "رقم الأعمال", turnover, "مجموع مبالغ الدفعات في الفترة") +
+    finCard("profit", "مجموع الأرباح", profit, "الدفعات − التكاليف") +
+    finCard("cash", "الأموال في الصندوق", cashIn - expCash, "دخل نقدي " + fmt(cashIn) + " − أعباء نقدية " + fmt(expCash)) +
+    finCard("bank", "الأموال في البنك", bankIn - expBank, "دخل بنكي " + fmt(bankIn) + " − أعباء بنكية " + fmt(expBank)) +
+    finCard("wallet", "الأرباح في الصندوق", cashProfit - expCash, "ربح الدفعات النقدية − الأعباء النقدية") +
+    finCard("percent", "الأرباح في البنك", bankProfit - expBank, "ربح الدفعات البنكية − الأعباء البنكية") +
+    finCard("receipt", "مجموع الأعباء", expCash + expBank, "نقدا " + fmt(expCash) + " — بنك " + fmt(expBank)) +
+    finWide("pie", "مجموع الأرباح حسب التخصص", specTable(v => v.p)) +
+    finWide("layers", "رقم الأعمال حسب كل تخصص", specTable(v => v.t)) +
+    finWide("users", "رقم الأعمال ومجموع الأرباح حسب كل موظف", empTable);
+  $("#expenses-list").innerHTML = exps.length ? exps.map(e => `
+    <div class="rowline" style="padding:7px 0; border-bottom:1px solid var(--border)">
+      <span class="grow">${esc(e.label)}${e.category ? " — " + esc(e.category) : ""} <span class="muted">(${esc(e.spent_on)} — ${esc(METHOD_LABEL[e.method] || "نقدا")} — ${esc(staffName(e.recorded_by_id))})</span></span>
+      <span class="money">${fmt(e.amount)}</span>
+      ${isManager() || e.recorded_by_id === me.id ? `<button class="btn small red" type="button" data-exp-del="${e.id}">حذف</button>` : ""}
+    </div>`).join("") : "<p class='muted'>لا توجد أعباء في هذه الفترة.</p>";
+  $$("#expenses-list [data-exp-del]").forEach(btn => btn.addEventListener("click", async () => {
+    if (!confirm("حذف هذا العبء؟")) return;
+    try { await apiDelete("expenses?id=eq." + btn.dataset.expDel); toast("تحذف العبء"); renderPayments(); }
+    catch (err) { toast(err.message); }
+  }));
+}
+function finDateStr(d) {
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function finSetPreset(name) {
+  const now = new Date();
+  let f = null, t = null;
+  const sod = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+  if (name === "today") { f = sod(now); t = now; }
+  else if (name === "week") { const d = sod(now); d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); f = d; t = now; }
+  else if (name === "month") { f = new Date(now.getFullYear(), now.getMonth(), 1); t = now; }
+  else if (name === "year") { f = new Date(now.getFullYear(), 0, 1); t = now; }
+  finFrom = f; finTo = t;
+  $("#fin-from").value = f ? finDateStr(f) : "";
+  $("#fin-to").value = t ? finDateStr(t) : "";
+  renderFinance();
+}
+$$("#fin-dash [data-preset]").forEach(b => b.addEventListener("click", () => finSetPreset(b.dataset.preset)));
+$("#fin-apply").addEventListener("click", () => {
+  const fv = $("#fin-from").value, tv = $("#fin-to").value;
+  finFrom = fv ? new Date(fv + "T00:00:00") : null;
+  finTo = tv ? new Date(tv + "T23:59:59") : null;
+  renderFinance();
+});
+$("#btn-add-expense").addEventListener("click", () => {
+  $("#form-expense").reset();
+  $("#exp-date").value = finDateStr(new Date());
+  openModal("#modal-expense");
+});
+$("#form-expense").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    await apiPost("expenses", {
+      label: $("#exp-label").value.trim(), category: $("#exp-category").value.trim(),
+      amount: Number($("#exp-amount").value), method: $("#exp-method").value,
+      spent_on: $("#exp-date").value, notes: $("#exp-notes").value.trim(), recorded_by_id: me.id
+    });
+    toast("تسجل العبء");
+    closeModal(ev.target); renderPayments();
+  } catch (err) { toast(err.message); }
+});
+
+/* ============================================================
+   العمولات
+   ============================================================ */
+async function renderCommissions() {
+  const filter = isManager() ? "" : "&employee_id=eq." + me.id;
+  const rows = await apiGet("commissions?select=*,bookings(service,clients(first_name,last_name))&order=created_at.desc&limit=300" + filter);
+  const due = rows.filter(c => c.status === "due");
+  const dueTotal = due.reduce((s, c) => s + (c.amount == null ? 0 : Number(c.amount)), 0);
+  const waiting = due.filter(c => c.amount == null).length;
+  $("#comm-kpis").innerHTML = `
+    <div class="kpi"><div class="num">${fmt(dueTotal)}</div><div class="lbl">عمولات مستحقة</div></div>
+    <div class="kpi"><div class="num">${due.length}</div><div class="lbl">عمولة تستنى الدفع</div></div>
+    ${waiting ? `<div class="kpi"><div class="num">${waiting}</div><div class="lbl">بلا مبلغ (النسبة غير مضبوطة)</div></div>` : ""}
+    <div class="kpi"><div class="num">${settings && settings.commission_rate != null ? settings.commission_rate + "%" : "—"}</div><div class="lbl">النسبة الحالية (${settings && settings.commission_base === "amount" ? "من المبلغ" : "من الربح"})</div></div>`;
+  $("#commissions-list").innerHTML = rows.length ? rows.map(c => `
+    <div class="card">
+      <div class="rowline">
+        <strong class="grow">${esc(c.bookings ? fullName(c.bookings.clients || {}) : "")}</strong>
+        <span class="badge ${c.status === "paid" ? "b-paidout" : "b-due"}">${c.status === "paid" ? "مدفوعة" : "مستحقة"}</span>
+      </div>
+      <div class="muted" style="margin-top:5px">${esc(c.bookings ? c.bookings.service || "" : "")} — البائعة: ${esc(staffName(c.employee_id))}</div>
+      <div class="rowline" style="margin-top:4px">
+        <span>الربح: <span class="money">${fmt(c.profit_base)}</span></span>
+        <span>العمولة: <span class="money">${c.amount == null ? "تستنى ضبط النسبة" : fmt(c.amount)}</span></span>
+        <span class="muted">${fmtDate(c.created_at)}</span>
+        ${isManager() && c.status === "due" ? `<button class="btn small green" data-pay="${c.id}">تعليم كمدفوعة</button>` : ""}
+      </div>
+    </div>`).join("") : "<div class='empty'>لا توجد عمولات بعد.</div>";
+  $$("#commissions-list [data-pay]").forEach(btn => btn.addEventListener("click", async () => {
+    try {
+      await apiPatch("commissions?id=eq." + btn.dataset.pay, { status: "paid", paid_at: new Date().toISOString() });
+      toast("تعلمت العمولة كمدفوعة"); renderCommissions();
+    } catch (err) { toast(err.message); }
+  }));
+}
+
+/* ============================================================
+   التقارير
+   ============================================================ */
+$("#btn-add-report").addEventListener("click", () => {
+  $("#rp-source").innerHTML = `<option value="me">أنا — ${esc(me.name)}</option>` +
+    AGENTS.map(a => `<option value="agent:${esc(a)}">${esc(a)}</option>`).join("");
+  openModal("#modal-report");
+});
+$("#form-report").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const src = $("#rp-source").value;
+  const body = {
+    author_employee_id: src === "me" ? me.id : null,
+    author_agent: src === "me" ? null : src.replace("agent:", ""),
+    period_type: $("#rp-period").value,
+    conversations: Number($("#rp-conv").value || 0), qualified_requests: Number($("#rp-qual").value || 0),
+    sales_count: Number($("#rp-salescount").value || 0), sales_amount: Number($("#rp-salesamount").value || 0),
+    profit: Number($("#rp-profit").value || 0), transfers: Number($("#rp-transfers").value || 0),
+    special_cases: $("#rp-special").value.trim(), notes: $("#rp-notes").value.trim()
+  };
+  try {
+    await apiPost("reports", body);
+    await notify(managers(), "report", "تقرير " + PERIOD_LABEL[body.period_type] + " جديد من " + (body.author_agent || me.name), null, null);
+    toast("تبعث التقرير"); closeModal(ev.target); renderReports();
+  } catch (err) { toast(err.message); }
+});
+async function renderReports() {
+  const rows = await apiGet("reports?select=*&order=created_at.desc&limit=100");
+  $("#reports-list").innerHTML = rows.length ? rows.map(r => `
+    <div class="card">
+      <div class="rowline"><strong class="grow">${esc(r.author_agent || staffName(r.author_employee_id))}</strong>
+        <span class="badge b-conf">${PERIOD_LABEL[r.period_type] || r.period_type}</span>
+        <span class="muted">${fmtDate(r.created_at)}</span></div>
+      <div class="rowline muted" style="margin-top:6px">
+        <span>محادثات: ${r.conversations}</span><span>طلبات مؤهلة: ${r.qualified_requests}</span>
+        <span>مبيعات: ${r.sales_count} (${fmt(r.sales_amount)})</span>
+        <span>الربح: ${fmt(r.profit)}</span><span>تحويلات: ${r.transfers}</span>
+      </div>
+      ${r.special_cases ? `<p class="muted" style="margin:6px 0 0">حالات خاصة: ${esc(r.special_cases)}</p>` : ""}
+      ${r.notes ? `<p class="muted" style="margin:4px 0 0">${esc(r.notes)}</p>` : ""}
+    </div>`).join("") : "<div class='empty'>لا توجد تقارير بعد.</div>";
+}
+
+/* ============================================================
+   الإشعارات
+   ============================================================ */
+async function renderNotifications() {
+  const rows = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=100");
+  $("#notifications-list").innerHTML = rows.length ? rows.map(n => `
+    <div class="card ${n.is_read ? "" : "notif-unread"}">
+      <div>${esc(n.message)}</div>
+      <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
+    </div>`).join("") : "<div class='empty'>لا توجد إشعارات.</div>";
+}
+$("#btn-read-all").addEventListener("click", async () => {
+  try {
+    await apiPatch("notifications?employee_id=eq." + me.id + "&is_read=eq.false", { is_read: true });
+    renderNotifications(); refreshNotifBadge();
+  } catch (err) { toast(err.message); }
+});
+
+/* ============================================================
+   لوحة قيادة المدير
+   ============================================================ */
+async function renderDashboard() {
+  await loadBookingsJoined();
+  const payments = await apiGet("payments?select=*&order=created_at.desc&limit=1000");
+  const commissions = await apiGet("commissions?select=*&limit=1000");
+  const clients = await apiGet("clients?select=*&order=created_at.desc&limit=500");
+  const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
+  const inMonth = iso => new Date(iso) >= monthStart;
+  const monthPays = payments.filter(p => inMonth(p.created_at));
+  const salesTotal = monthPays.reduce((s, p) => s + Number(p.amount), 0);
+  const profitTotal = monthPays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
+  const dueTotal = commissions.filter(c => c.status === "due").reduce((s, c) => s + (c.amount == null ? 0 : Number(c.amount)), 0);
+  $("#dash-kpis").innerHTML = `
+    <div class="kpi"><div class="num">${fmt(salesTotal)}</div><div class="lbl">مبيعات هذا الشهر</div></div>
+    <div class="kpi"><div class="num">${fmt(profitTotal)}</div><div class="lbl">ربح هذا الشهر</div></div>
+    <div class="kpi"><div class="num">${fmt(dueTotal)}</div><div class="lbl">عمولات مستحقة</div></div>
+    <div class="kpi"><div class="num">${clients.length}</div><div class="lbl">زبون في السجل</div></div>`;
+  const stages = ["preliminary", "paid", "confirmed", "cancelled"];
+  $("#dash-pipeline").innerHTML = stages.map(s => {
+    const n = cacheBookings.filter(b => b.stage === s).length;
+    return `<div class="rowline" style="padding:6px 0; border-bottom:1px solid var(--border)">
+      <span class="badge ${STAGE_CLASS[s]}">${STAGE_LABEL[s]}</span><strong class="grow" style="text-align:left">${n}</strong></div>`;
+  }).join("");
+  const sellers = staff.filter(e => e.role === "reception" || e.can_sell);
+  const target = settings && settings.monthly_target ? Number(settings.monthly_target) : null;
+  $("#dash-perf").innerHTML = sellers.length ? sellers.map(e => {
+    const mine = cacheBookings.filter(b => b.created_by_id === e.id && b.stage === "confirmed");
+    const amt = mine.reduce((s, b) => s + (b.payments && b.payments[0] ? Number(b.payments[0].amount) : 0), 0);
+    const comm = commissions.filter(c => c.employee_id === e.id && c.status === "due").reduce((s, c) => s + (c.amount == null ? 0 : Number(c.amount)), 0);
+    const pct = target ? Math.min(100, Math.round(amt / target * 100)) : null;
+    return `<div style="padding:8px 0; border-bottom:1px solid var(--border)">
+      <div class="rowline"><strong class="grow">${esc(e.name)}</strong><span>${mine.length} بيع مؤكد — ${fmt(amt)}</span></div>
+      <div class="muted">عمولات مستحقة: ${fmt(comm)}${target ? " — التقدم نحو هدف الشهر: " + pct + "%" : " — هدف الشهر غير مضبوط"}</div>
+      ${target ? `<div class="progress"><div style="width:${pct}%"></div></div>` : ""}
+    </div>`;
+  }).join("") : "<p class='muted'>لا يوجد بائعات.</p>";
+  const tops = clients.filter(c => c.priority === "top" && c.follow_status !== "converted");
+  $("#dash-top").innerHTML = tops.length ? tops.map(c => `
+    <div class="rowline" style="padding:6px 0; border-bottom:1px solid var(--border)">
+      <strong class="grow">${esc(fullName(c))}</strong><span class="muted">${esc(c.interest)}</span>
+      <span class="muted">عند: ${esc(staffName(c.assigned_employee_id))}</span></div>`).join("")
+    : "<p class='muted'>لا يوجد زبائن «الأكثر أهمية» بانتظار المتابعة.</p>";
+  const cutoff = Date.now() - 48 * 3600 * 1000;
+  const stale = cacheBookings.filter(b => (b.stage === "preliminary" || b.stage === "paid") && new Date(b.created_at).getTime() < cutoff);
+  $("#dash-stale").innerHTML = stale.length ? stale.map(b => bookingCard(b, "")).join("")
+    : "<p class='muted'>لا توجد حجوزات عالقة.</p>";
+}
+
+/* ============================================================
+   الإدارة — الإعدادات والحسابات
+   ============================================================ */
+async function renderAdmin() {
+  await loadSettings();
+  $("#set-base").value = settings.commission_base || "profit";
+  $("#set-rate").value = settings.commission_rate == null ? "" : settings.commission_rate;
+  $("#set-bonus").value = settings.quality_bonus == null ? "" : settings.quality_bonus;
+  $("#set-target").value = settings.monthly_target == null ? "" : settings.monthly_target;
+  const all = await apiGet("employees?select=id,name,role,job_title,can_sell,active&order=id.asc");
+  $("#accounts-list").innerHTML = all.map(e => `
+    <div class="rowline" style="padding:9px 0; border-bottom:1px solid var(--border)">
+      <span class="grow"><strong>${esc(e.name)}</strong> <span class="muted">${esc(e.job_title || ROLE_LABEL[e.role] || "")}</span>
+      ${e.can_sell ? '<span class="badge b-paid">تبيع عند التعويض</span>' : ""}${e.active ? "" : '<span class="badge b-canc">موقوف</span>'}</span>
+      ${e.role === "accounting" ? `<button class="btn small secondary" data-sell="${e.id}" data-val="${e.can_sell ? "0" : "1"}">${e.can_sell ? "إيقاف البيع" : "تفعيل البيع عند التعويض"}</button>` : ""}
+      <button class="btn small ${e.active ? "red" : "green"}" data-active="${e.id}" data-val="${e.active ? "0" : "1"}">${e.active ? "توقيف" : "تفعيل"}</button>
+    </div>`).join("");
+  $$("#accounts-list [data-sell]").forEach(btn => btn.addEventListener("click", async () => {
+    try {
+      const val = btn.dataset.val === "1";
+      await apiPatch("employees?id=eq." + btn.dataset.sell, { can_sell: val });
+      await notify([Number(btn.dataset.sell)], "account", val ? "تفعّلت ليك صلاحية البيع عند التعويض" : "توقّفت صلاحية البيع عند التعويض", null, null);
+      await loadStaff(); toast("تبدلات الصلاحية"); renderAdmin();
+    } catch (err) { toast(err.message); }
+  }));
+  $$("#accounts-list [data-active]").forEach(btn => btn.addEventListener("click", async () => {
+    try {
+      await apiPatch("employees?id=eq." + btn.dataset.active, { active: btn.dataset.val === "1" });
+      await loadStaff(); toast("تبدلت حالة الحساب"); renderAdmin();
+    } catch (err) { toast(err.message); }
+  }));
+}
+$("#form-settings").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const body = {
+    commission_base: $("#set-base").value,
+    commission_rate: $("#set-rate").value === "" ? null : Number($("#set-rate").value),
+    quality_bonus: $("#set-bonus").value === "" ? null : Number($("#set-bonus").value),
+    monthly_target: $("#set-target").value === "" ? null : Number($("#set-target").value)
+  };
+  try {
+    await apiPatch("settings?id=eq.1", body);
+    settings = body;
+    /* إعادة تسعير العمولات اللي كانت تستنى النسبة */
+    const waiting = await apiGet("commissions?select=*&amount=is.null");
+    let repriced = 0;
+    if (body.commission_rate != null) {
+      for (const c of waiting || []) {
+        const baseVal = body.commission_base === "amount" ? Number(c.amount_base) : Number(c.profit_base);
+        await apiPatch("commissions?id=eq." + c.id, { amount: Math.round(baseVal * body.commission_rate) / 100 });
+        repriced++;
+      }
+    }
+    toast("تحفظت الإعدادات" + (repriced ? " — تعاود حساب " + repriced + " عمولة" : ""));
+  } catch (err) { toast(err.message); }
+});
+$("#form-add-employee").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    const all = await apiGet("employees?select=id&order=id.desc&limit=1");
+    const newId = (all && all[0] ? all[0].id : 0) + 1;
+    await apiPost("employees", {
+      id: newId, name: $("#emp-name").value.trim(), role: $("#emp-role").value,
+      job_title: $("#emp-title").value.trim(), can_sell: false,
+      pin_hash: await sha256("1234"), must_change_pin: true, active: true
+    });
+    await loadStaff(); toast("تزاد الحساب — الرقم السري الأولي 1234");
+    ev.target.reset(); renderAdmin();
+  } catch (err) { toast(err.message); }
+});
+
+/* ============================================================
+   البداية
+   ============================================================ */
+(async function init() {
+  const saved = sessionStorage.getItem("mt_session");
+  if (saved) {
+    try {
+      me = JSON.parse(saved);
+      const rows = await apiGet("employees?select=id,name,role,job_title,can_sell,active&id=eq." + me.id);
+      if (rows && rows[0] && rows[0].active) {
+        me = { id: rows[0].id, name: rows[0].name, role: rows[0].role, job_title: rows[0].job_title, can_sell: rows[0].can_sell === true };
+        await enterApp(); return;
+      }
+    } catch (e) { /* جلسة قديمة — نرجعو للدخول */ }
+    clearSession(); me = null;
+  }
+  showLogin();
+})();
+</script>
+</body>
+</html>
