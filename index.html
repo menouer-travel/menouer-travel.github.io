@@ -443,6 +443,11 @@
       </select>
       <label class="flabel">الاهتمام (تذاكر قوانزو، عمرة، جانت...)</label>
       <input id="cl-interest" class="finput" type="text" required maxlength="80">
+      <label class="flabel">تاريخ الطلب (تذكرة/إقامة: من — إلى)</label>
+      <div class="rowline">
+        <input id="cl-from" class="finput" type="date" aria-label="تاريخ الطلب من">
+        <input id="cl-to" class="finput" type="date" aria-label="تاريخ الطلب إلى">
+      </div>
       <label class="flabel">التصنيف</label>
       <select id="cl-priority" class="finput">
         <option value="interested">مهتم</option>
@@ -990,6 +995,7 @@ async function renderClients() {
         <span>${CHANNEL_LABEL[c.channel] || ""}</span>
         <span>الاهتمام: <strong style="color:var(--text)">${esc(c.interest)}</strong></span>
       </div>
+      ${c.trip_from ? `<div class="rowline muted" style="margin-top:3px"><span>تاريخ الطلب: من <span class="ltr">${esc(c.trip_from)}</span>${c.trip_to ? ` إلى <span class="ltr">${esc(c.trip_to)}</span>` : ""}</span></div>` : ""}
       <div class="rowline muted" style="margin-top:3px">
         <span>مسند إلى: ${esc(staffName(c.assigned_employee_id))}</span>
         <span>المتابعة: ${FOLLOW_LABEL[c.follow_status] || c.follow_status}</span>
@@ -1022,12 +1028,13 @@ let currentDetailClient = null;
 function renderClientsTable(list) {
   $("#clients-list").innerHTML = list.length ? `
     <div style="overflow-x:auto"><table class="btable">
-      <tr><th>الزبون</th><th>الهاتف</th><th>القناة</th><th>الاهتمام</th><th>التصنيف</th><th>المتابعة</th><th>مسند إلى</th><th>اتصال</th></tr>
+      <tr><th>الزبون</th><th>الهاتف</th><th>القناة</th><th>الاهتمام</th><th>تاريخ الطلب (من/إلى)</th><th>التصنيف</th><th>المتابعة</th><th>مسند إلى</th><th>اتصال</th></tr>
       ${list.map(c => `<tr data-crow="${c.id}" style="cursor:pointer">
         <td><strong>${esc(fullName(c))}</strong></td>
         <td class="ltr">${esc(c.phone || "")}</td>
         <td>${CHANNEL_LABEL[c.channel] || ""}</td>
         <td>${esc(c.interest || "")}</td>
+        <td>${c.trip_from ? `<span class="ltr">${esc(c.trip_from)}${c.trip_to ? " / " + esc(c.trip_to) : ""}</span>` : "—"}</td>
         <td><span class="badge ${PRIORITY_CLASS[c.priority]}">${PRIORITY_LABEL[c.priority]}</span></td>
         <td>${FOLLOW_LABEL[c.follow_status] || ""}</td>
         <td>${esc(staffName(c.assigned_employee_id))}</td>
@@ -1053,6 +1060,7 @@ async function openClientDetail(c) {
       ${c.phone ? `<span><a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(c.phone)}">واتساب</a> <a class="btn small secondary" href="tel:${esc((c.phone || "").replace(/\s/g, ""))}">اتصال</a></span>` : ""}</div>
     <div class="rowline muted"><span>القناة: ${CHANNEL_LABEL[c.channel] || ""}</span><span>التصنيف: ${PRIORITY_LABEL[c.priority] || ""}</span></div>
     <div class="rowline muted"><span>الاهتمام: <strong style="color:var(--text)">${esc(c.interest || "")}</strong></span><span>المتابعة: ${FOLLOW_LABEL[c.follow_status] || ""}</span></div>
+    ${c.trip_from ? `<div class="rowline muted"><span>تاريخ الطلب: من <span class="ltr">${esc(c.trip_from)}</span>${c.trip_to ? ` إلى <span class="ltr">${esc(c.trip_to)}</span>` : ""}</span></div>` : ""}
     <div class="rowline muted"><span>مسند إلى: ${esc(staffName(c.assigned_employee_id))}</span><span>تاريخ التسجيل: ${esc(String(c.created_at).slice(0, 10))}</span></div>
     ${c.notes ? `<p class="muted">ملاحظات: ${esc(c.notes)}</p>` : ""}
     <h4 style="margin:12px 0 6px">حجوزات الزبون (${mine.length}) — مجموع المدفوع: ${fmt(paid)}</h4>
@@ -1070,7 +1078,7 @@ function clientsExportRows() {
   const list = window._clientsFiltered || cacheClients || [];
   return list.map(c => ({
     "الزبون": fullName(c), "الهاتف": c.phone || "", "القناة": CHANNEL_LABEL[c.channel] || "",
-    "الاهتمام": c.interest || "", "التصنيف": PRIORITY_LABEL[c.priority] || "",
+    "الاهتمام": c.interest || "", "تاريخ الطلب من": c.trip_from || "", "تاريخ الطلب إلى": c.trip_to || "", "التصنيف": PRIORITY_LABEL[c.priority] || "",
     "المتابعة": FOLLOW_LABEL[c.follow_status] || "", "مسند إلى": staffName(c.assigned_employee_id),
     "ملاحظات": c.notes || "", "تاريخ التسجيل": String(c.created_at).slice(0, 10)
   }));
@@ -1092,8 +1100,8 @@ $("#btn-clients-pdf") && $("#btn-clients-pdf").addEventListener("click", () => {
   const td = "style='border:1px solid #999;padding:5px'";
   const html = `<h2 style="text-align:center">منور ترافل — سجل الزبائن (${list.length}) — ${finDateStr(new Date())}</h2>
     <table style="border-collapse:collapse;width:100%;font-size:12px" dir="rtl">
-    <tr><th ${th}>الزبون</th><th ${th}>الهاتف</th><th ${th}>القناة</th><th ${th}>الاهتمام</th><th ${th}>التصنيف</th><th ${th}>المتابعة</th><th ${th}>مسند إلى</th></tr>
-    ${list.map(c => `<tr><td ${td}>${esc(fullName(c))}</td><td ${td}>${esc(c.phone || "")}</td><td ${td}>${CHANNEL_LABEL[c.channel] || ""}</td><td ${td}>${esc(c.interest || "")}</td><td ${td}>${PRIORITY_LABEL[c.priority] || ""}</td><td ${td}>${FOLLOW_LABEL[c.follow_status] || ""}</td><td ${td}>${esc(staffName(c.assigned_employee_id))}</td></tr>`).join("")}
+    <tr><th ${th}>الزبون</th><th ${th}>الهاتف</th><th ${th}>القناة</th><th ${th}>الاهتمام</th><th ${th}>تاريخ الطلب</th><th ${th}>التصنيف</th><th ${th}>المتابعة</th><th ${th}>مسند إلى</th></tr>
+    ${list.map(c => `<tr><td ${td}>${esc(fullName(c))}</td><td ${td}>${esc(c.phone || "")}</td><td ${td}>${CHANNEL_LABEL[c.channel] || ""}</td><td ${td}>${esc(c.interest || "")}</td><td ${td}>${c.trip_from ? esc(c.trip_from) + (c.trip_to ? " / " + esc(c.trip_to) : "") : ""}</td><td ${td}>${PRIORITY_LABEL[c.priority] || ""}</td><td ${td}>${FOLLOW_LABEL[c.follow_status] || ""}</td><td ${td}>${esc(staffName(c.assigned_employee_id))}</td></tr>`).join("")}
     </table>`;
   openPrintDoc("سجل الزبائن", html);
 });
@@ -1106,6 +1114,8 @@ function openClientModal(c) {
   $("#cl-phone").value = c ? c.phone : "";
   $("#cl-channel").value = c ? c.channel : "whatsapp";
   $("#cl-interest").value = c ? c.interest : "";
+  $("#cl-from").value = c && c.trip_from ? c.trip_from : "";
+  $("#cl-to").value = c && c.trip_to ? c.trip_to : "";
   $("#cl-priority").value = c ? c.priority : "interested";
   $("#cl-follow").value = c ? c.follow_status : "new";
   $("#cl-notes").value = c ? c.notes : "";
@@ -1119,6 +1129,7 @@ $("#form-client").addEventListener("submit", async ev => {
     first_name: $("#cl-first").value.trim(), last_name: $("#cl-last").value.trim(),
     phone: $("#cl-phone").value.trim(), channel: $("#cl-channel").value,
     interest: $("#cl-interest").value.trim(), priority: $("#cl-priority").value,
+    trip_from: $("#cl-from").value || null, trip_to: $("#cl-to").value || null,
     assigned_employee_id: Number($("#cl-assigned").value), follow_status: $("#cl-follow").value,
     notes: $("#cl-notes").value.trim(), updated_at: new Date().toISOString()
   };
