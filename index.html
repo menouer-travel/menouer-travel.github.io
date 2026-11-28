@@ -209,11 +209,22 @@
         <h3>مؤشرات الجودة ISO والذكاء التسييري</h3>
         <div id="iso-body"></div>
       </div>
+      <div class="card">
+        <h3>لوحات الموظفين — مقارنة الشهر</h3>
+        <div class="rowline"><label class="flabel" style="margin:0">الشهر</label><input id="sd-month" class="finput" type="month" style="max-width:200px"><button class="btn small" type="button" id="btn-sd-refresh">تحديث</button></div>
+        <div id="sd-body" style="margin-top:8px"></div>
+      </div>
       <div class="card"><h3>زبائن «الأكثر أهمية» يستناو المتابعة</h3><div id="dash-top"></div></div>
       <div class="card"><h3>حجوزات عالقة (أكثر من 48 ساعة)</h3><div id="dash-stale"></div></div>
     </section>
 
     <!-- الزبائن -->
+    <section id="tab-mydash" class="tabview hidden">
+      <h2 class="viewtitle">لوحتي — أرقامي</h2>
+      <div class="rowline"><label class="flabel" style="margin:0">الشهر</label><input id="mydash-month" class="finput" type="month" style="max-width:200px"><button class="btn small" type="button" id="btn-mydash-refresh">تحديث</button></div>
+      <div id="mydash-body" style="margin-top:10px"></div>
+    </section>
+
     <section id="tab-clients" class="tabview hidden">
       <h2 class="viewtitle">سجل الزبائن</h2>
       <div class="card" id="missions-card" style="border:1.5px solid var(--violet)">
@@ -851,6 +862,7 @@ async function enterApp() {
    ============================================================ */
 const TABS = [
   { id: "dashboard",     label: "لوحة القيادة", show: () => isManager() },
+  { id: "mydash",        label: "لوحتي",       show: () => !isManager() },
   { id: "clients",       label: "الزبائن",      show: () => true },
   { id: "bookings",      label: "الحجوزات",     show: () => true },
   { id: "payments",      label: "المحاسبة",     show: () => canAccount() || canSell() },
@@ -872,7 +884,7 @@ function switchTab(id) {
   $$(".tabview").forEach(v => v.classList.add("hidden"));
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
-  ({ dashboard: renderDashboard, clients: renderClients, bookings: renderBookings,
+  ({ dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings,
      payments: renderPayments, commissions: renderCommissions, reports: renderReports,
      notifications: renderNotifications, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
@@ -1789,6 +1801,79 @@ async function checkSmartAlerts() {
     refreshNotifBadge();
   } catch (e) { /* صامت */ }
 }
+function blankStaffDash() {
+  return { sales: 0, salesCount: 0, profit: 0, received: { interested: 0, very_interested: 0, top: 0 }, portfolio: { interested: 0, very_interested: 0, top: 0 }, waiting: 0, following: 0, dueComm: 0, waitingList: [] };
+}
+async function collectStaffDash(ym) {
+  const b = monthBounds(ym);
+  const pays = (await apiGet("payments?select=amount,cost,created_at,bookings(created_by_id,stage)&limit=1000") || [])
+    .filter(p => { const d = String(p.created_at).slice(0, 10); return d >= b.first && d < b.next && !isCancelled(p); });
+  const clients = await apiGet("clients?select=*&limit=1000") || [];
+  const comms = await apiGet("commissions?select=employee_id,amount,status&limit=1000") || [];
+  const totalProfit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
+  const per = {};
+  const get = id => per[id] || (per[id] = blankStaffDash());
+  pays.forEach(p => { if (!p.bookings) return; const g = get(p.bookings.created_by_id); g.sales += Number(p.amount); g.salesCount++; g.profit += Number(p.amount) - Number(p.cost || 0); });
+  clients.forEach(c => {
+    const d = String(c.created_at).slice(0, 10);
+    if (d >= b.first && d < b.next && c.created_by_id) { const g = get(c.created_by_id); if (g.received[c.priority] != null) g.received[c.priority]++; }
+    if (c.assigned_employee_id) {
+      const g = get(c.assigned_employee_id);
+      if (g.portfolio[c.priority] != null) g.portfolio[c.priority]++;
+      if (c.follow_status === "new") { g.waiting++; if (g.waitingList.length < 5) g.waitingList.push(c); }
+      if (c.follow_status === "following") g.following++;
+    }
+  });
+  comms.forEach(x => { if (x.status === "due" && x.amount != null) get(x.employee_id).dueComm += Number(x.amount); });
+  return { per, totalProfit, bounds: b };
+}
+async function renderMyDash() {
+  const body = $("#mydash-body");
+  if (!body) return;
+  const inp = $("#mydash-month");
+  if (inp && !inp.value) inp.value = finDateStr(new Date()).slice(0, 7);
+  const ym = (inp && inp.value) || finDateStr(new Date()).slice(0, 7);
+  try {
+    const { per, totalProfit } = await collectStaffDash(ym);
+    const g = per[me.id] || blankStaffDash();
+    const pct = totalProfit > 0 ? Math.round(100 * g.profit / totalProfit) : 0;
+    const classRows = ["interested", "very_interested", "top"].map(k => `<tr><td>${PRIORITY_LABEL[k]}</td><td class="money">${g.received[k]}</td><td class="money">${g.portfolio[k]}</td></tr>`).join("");
+    body.innerHTML = `
+      <div class="kpis">
+        <div class="kpi"><div class="num">${fmt(g.sales)}</div><div class="lbl">مبيعاتي (${g.salesCount} بيع)</div></div>
+        <div class="kpi"><div class="num">${fmt(g.profit)}</div><div class="lbl">الأرباح اللي حققتها</div></div>
+        <div class="kpi"><div class="num">${pct}%</div><div class="lbl">نسبتي من أرباح الوكالة</div></div>
+        <div class="kpi"><div class="num">${fmt(g.dueComm)}</div><div class="lbl">عمولاتي المستحقة</div></div>
+      </div>
+      <div class="card"><h3>الزبائن حسب التصنيف</h3>
+        <table class="btable"><tr><th>التصنيف</th><th>استقبلت هذا الشهر</th><th>محفظتي الحالية (مسندين لي)</th></tr>${classRows}</table>
+      </div>
+      <div class="card"><h3>زبائن في انتظار المتابعة: ${g.waiting}</h3>
+        <p class="muted">قيد المتابعة حاليا: ${g.following} — بدلي الجدد لمتابعة ولا بيع من سجل الزبائن.</p>
+        ${g.waitingList.map(c => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}</span><span class="badge">${PRIORITY_LABEL[c.priority] || ""}</span>${c.phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(c.phone)}">واتساب</a>` : ""}</div>`).join("")}
+      </div>`;
+  } catch (err) { body.innerHTML = "<p class='muted'>" + esc(err.message) + "</p>"; }
+}
+$("#btn-mydash-refresh") && $("#btn-mydash-refresh").addEventListener("click", () => renderMyDash());
+async function renderStaffDash() {
+  const el = $("#sd-body");
+  if (!el) return;
+  const inp = $("#sd-month");
+  if (inp && !inp.value) inp.value = finDateStr(new Date()).slice(0, 7);
+  const ym = (inp && inp.value) || finDateStr(new Date()).slice(0, 7);
+  try {
+    const { per, totalProfit } = await collectStaffDash(ym);
+    const emps = staff.filter(e => e.role !== "manager");
+    el.innerHTML = `<table class="btable"><tr><th>الموظفة</th><th>المبيعات (عدد)</th><th>الربح</th><th>% من الربح</th><th>استقبلت (مهتم/جدا/أهمية)</th><th>في انتظار المتابعة</th></tr>` +
+      emps.map(e => {
+        const g = per[e.id] || blankStaffDash();
+        const pct = totalProfit > 0 ? Math.round(100 * g.profit / totalProfit) : 0;
+        return `<tr><td>${esc(e.name)}</td><td class="money">${fmt(g.sales)} (${g.salesCount})</td><td class="money">${fmt(g.profit)}</td><td class="money">${pct}%</td><td class="money">${g.received.interested}/${g.received.very_interested}/${g.received.top}</td><td class="money">${g.waiting}</td></tr>`;
+      }).join("") +
+      `</table><p class="muted">مجموع أرباح الوكالة في الشهر: ${fmt(totalProfit)}</p>`;
+  } catch (err) { el.innerHTML = "<p class='muted'>" + esc(err.message) + "</p>"; }
+}
+$("#btn-sd-refresh") && $("#btn-sd-refresh").addEventListener("click", () => renderStaffDash());
 $("#form-satisfaction").addEventListener("submit", async ev => {
   ev.preventDefault();
   try {
@@ -2163,6 +2248,7 @@ async function renderDashboard() {
     : "<p class='muted'>لا توجد حجوزات عالقة.</p>";
   renderKpi();
   renderIsoIndicators();
+  renderStaffDash();
 }
 
 /* ============================================================
