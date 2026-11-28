@@ -206,6 +206,27 @@
       <h2 class="viewtitle">دفعات بانتظار التسجيل</h2>
       <div id="payments-queue"></div>
       <div class="card"><h3>آخر الدفعات المسجلة</h3><div id="payments-recent"></div></div>
+      <div id="cash-alert" class="acct-only" style="display:none;background:#fef2f2;border:1.5px solid #dc2626;color:#991b1b;border-radius:12px;padding:12px 14px;margin-bottom:12px;font-weight:700"></div>
+      <div class="card acct-only">
+        <h3>تقارير المحاسبة المالية للمدير</h3>
+        <p class="muted">الأرقام تتحسب أوتوماتيكيا من الدفعات والمصاريف — ضغطة وحدة والتقرير يوصل للمدير بإشعار.</p>
+        <div class="btnrow" style="flex-wrap:wrap">
+          <button class="btn small" type="button" data-freport="daily">إرسال تقرير اليوم</button>
+          <button class="btn small" type="button" data-freport="weekly">إرسال التقرير الأسبوعي</button>
+          <button class="btn small" type="button" data-freport="half_monthly">إرسال التقرير النصف شهري</button>
+          <button class="btn small" type="button" data-freport="monthly">إرسال التقرير الشهري</button>
+        </div>
+        <div class="muted" id="fin-reports-status" style="margin-top:8px"></div>
+      </div>
+      <div class="card acct-only">
+        <div class="rowline"><h3 class="grow" style="margin:0">الفواتير</h3><button class="btn small" type="button" id="btn-new-invoice">+ فاتورة جديدة</button></div>
+        <div id="invoices-list" style="margin-top:8px"></div>
+      </div>
+      <div class="card acct-only">
+        <div class="rowline"><h3 class="grow" style="margin:0">الديون</h3><button class="btn small" type="button" id="btn-new-debt">+ دين جديد</button></div>
+        <div id="debts-summary" style="margin-top:8px"></div>
+        <div id="debts-list"></div>
+      </div>
       <div id="fin-dash">
         <div class="card">
           <h3>لوحة المالية — اختر الفترة</h3>
@@ -270,6 +291,8 @@
           <input id="set-bonus" class="finput" type="number" min="0" step="100">
           <label class="flabel">هدف الشهر (دج مبيعات) — اختياري</label>
           <input id="set-target" class="finput" type="number" min="0" step="1000">
+          <label class="flabel">عتبة تنبيه الصندوق (دج) — عند الوصول ليها يجي تنبيه للإرسال إلى البنك</label>
+          <input id="set-threshold" class="finput" type="number" min="0" step="10000">
           <div class="form-btns"><button class="btn" type="submit">حفظ الإعدادات</button></div>
           <p class="muted">حفظ النسبة يعاود حساب أي عمولة كانت تستنى.</p>
         </form>
@@ -459,9 +482,81 @@
   </div>
 </div>
 
+<div id="modal-invoice" class="modal hidden">
+  <div class="box">
+    <h3>فاتورة جديدة</h3>
+    <form id="form-invoice">
+      <label class="flabel">اسم الزبون / الشركة</label>
+      <input id="inv-client" class="finput" type="text" required>
+      <label class="flabel">معلومات الزبون (العنوان، NIF... — اختياري)</label>
+      <input id="inv-info" class="finput" type="text">
+      <label class="flabel">بيان الخدمة</label>
+      <input id="inv-desc" class="finput" type="text" required>
+      <label class="flabel">المبلغ خارج الرسم HT (دج)</label>
+      <input id="inv-ht" class="finput" type="number" min="0" step="any" required>
+      <label class="flabel">نسبة TVA %</label>
+      <input id="inv-tva" class="finput" type="number" min="0" step="any" value="19">
+      <label class="flabel">طريقة الدفع</label>
+      <select id="inv-method" class="finput">
+        <option value="cash">نقدا — الصندوق</option>
+        <option value="bank">بنك / تحويل / CCP</option>
+      </select>
+      <div class="form-btns">
+        <button class="btn" type="submit">إنشاء الفاتورة</button>
+        <button class="btn gray" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="modal-debt" class="modal hidden">
+  <div class="box">
+    <h3>دين جديد</h3>
+    <form id="form-debt">
+      <label class="flabel">نوع الدين</label>
+      <select id="debt-direction" class="finput">
+        <option value="receivable">دين لنا — زبون/جهة تدين للوكالة</option>
+        <option value="payable">دين علينا — الوكالة تدين لمورد/جهة</option>
+      </select>
+      <label class="flabel">الطرف (الاسم)</label>
+      <input id="debt-party" class="finput" type="text" required>
+      <label class="flabel">البيان</label>
+      <input id="debt-label" class="finput" type="text">
+      <label class="flabel">المبلغ الكلي (دج)</label>
+      <input id="debt-total" class="finput" type="number" min="0" step="any" required>
+      <label class="flabel">المسدد حتى الآن (دج)</label>
+      <input id="debt-paid" class="finput" type="number" min="0" step="any" value="0">
+      <label class="flabel">تاريخ الاستحقاق (اختياري — للتذكير)</label>
+      <input id="debt-due" class="finput" type="date">
+      <label class="flabel">ملاحظات</label>
+      <input id="debt-notes" class="finput" type="text">
+      <div class="form-btns">
+        <button class="btn" type="submit">حفظ الدين</button>
+        <button class="btn gray" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="modal-debtpay" class="modal hidden">
+  <div class="box">
+    <h3>تسجيل تسديد دين</h3>
+    <form id="form-debtpay">
+      <input id="debtpay-id" type="hidden">
+      <div class="muted" id="debtpay-info"></div>
+      <label class="flabel">مبلغ التسديد (دج)</label>
+      <input id="debtpay-amount" class="finput" type="number" min="0" step="any" required>
+      <div class="form-btns">
+        <button class="btn" type="submit">تأكيد التسديد</button>
+        <button class="btn gray" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div id="modal-receipt" class="modal hidden">
   <div class="box">
-    <h3>وصل الدفع</h3>
+    <h3 id="receipt-title">وصل الدفع</h3>
     <div id="receipt-body"></div>
     <div class="form-btns">
       <button class="btn" type="button" id="btn-print-receipt">طباعة الوصل</button>
@@ -664,6 +759,7 @@ async function enterApp() {
   switchTab(isManager() ? "dashboard" : (me.role === "accounting" ? "payments" : (canSell() ? "clients" : "payments")));
   refreshNotifBadge();
   checkTripReminders();
+  checkAccountingReminders();
 }
 
 /* ============================================================
@@ -953,11 +1049,13 @@ function receiptHtml(p, b) {
   </div>`;
 }
 let lastReceiptHtml = "";
-function openReceipt(p, b) {
-  lastReceiptHtml = receiptHtml(p, b);
-  $("#receipt-body").innerHTML = lastReceiptHtml;
+function openPrintDoc(title, html) {
+  lastReceiptHtml = html;
+  $("#receipt-title").textContent = title;
+  $("#receipt-body").innerHTML = html;
   openModal("#modal-receipt");
 }
+function openReceipt(p, b) { openPrintDoc("وصل الدفع", receiptHtml(p, b)); }
 $("#btn-print-receipt").addEventListener("click", () => {
   $("#print-area").innerHTML = lastReceiptHtml;
   window.print();
@@ -985,6 +1083,203 @@ async function checkTripReminders() {
     }
     refreshNotifBadge();
   } catch (e) { /* التذكير ما يوقفش الخدمة */ }
+}
+
+/* ============================================================
+   الفوترة — الديون — تقارير المحاسبة المالية — تنبيهات المحاسبة
+   ============================================================ */
+let cacheInvoices = [], cacheDebts = [];
+function invoiceHtml(inv) {
+  const tvaAmt = Math.round((Number(inv.amount_ttc) - Number(inv.amount_ht)) * 100) / 100;
+  const row = (k, v) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #eee"><span style="color:#666">${k}</span><strong>${v}</strong></div>`;
+  return `<div style="direction:rtl;font-family:sans-serif;max-width:430px;margin:0 auto;border:2px solid #5b21b6;border-radius:12px;padding:18px;background:#fff">
+    <div style="text-align:center;border-bottom:1px dashed #999;padding-bottom:10px;margin-bottom:8px">
+      <div style="font-size:23px;font-weight:900;color:#5b21b6">منور ترافل</div>
+      <div style="letter-spacing:3px;font-size:12px;color:#444">MENOUER TRAVEL</div>
+      <div style="font-size:12px;color:#444">بن غازي، براقي، الجزائر — <span dir="ltr">0799 99 02 07</span> / <span dir="ltr">0660 13 03 45</span></div>
+      <div style="margin-top:7px;font-weight:800;font-size:16px">فاتورة — Facture</div>
+    </div>
+    ${row("رقم الفاتورة", '<span dir="ltr">' + esc(inv.number) + "</span>")}
+    ${row("التاريخ", fmtDate(inv.created_at))}
+    ${row("الزبون", esc(inv.client_name))}
+    ${inv.client_info ? row("معلومات الزبون", esc(inv.client_info)) : ""}
+    ${row("بيان الخدمة", esc(inv.description || ""))}
+    ${row("المبلغ خارج الرسم HT", fmt(Number(inv.amount_ht)))}
+    ${row("TVA " + esc(String(inv.tva_rate)) + "%", fmt(tvaAmt))}
+    <div style="text-align:center;margin:12px 0 4px"><div style="color:#666;font-size:13px">المبلغ الإجمالي TTC</div><div style="font-size:26px;font-weight:900;color:#5b21b6">${fmt(Number(inv.amount_ttc))}</div></div>
+    ${row("طريقة الدفع", inv.method === "bank" ? "بنك / تحويل" : "نقدا — الصندوق")}
+    ${row("حررت عند", esc(staffName(inv.issued_by_id)))}
+    <div style="text-align:center;color:#666;font-size:12px;margin-top:10px">شكرا لثقتكم</div>
+  </div>`;
+}
+async function renderInvoices() {
+  try {
+    cacheInvoices = await apiGet("invoices?select=*&order=created_at.desc&limit=50") || [];
+    $("#invoices-list").innerHTML = cacheInvoices.length ? cacheInvoices.map(inv => `
+      <div class="rowline" style="padding:7px 0;border-bottom:1px solid var(--border)">
+        <span class="ltr"><strong>${esc(inv.number)}</strong></span>
+        <span class="grow">${esc(inv.client_name)} — ${esc(inv.description || "")}</span>
+        <span class="muted">${fmtDate(inv.created_at)}</span>
+        <strong>${fmt(Number(inv.amount_ttc))}</strong>
+        <button class="btn small secondary" type="button" data-invprint="${inv.id}">طباعة</button>
+      </div>`).join("") : "<p class='muted'>لا توجد فواتير بعد.</p>";
+    $$("#invoices-list [data-invprint]").forEach(btn => btn.addEventListener("click", () => {
+      const inv = cacheInvoices.find(x => x.id === Number(btn.dataset.invprint));
+      if (inv) openPrintDoc("فاتورة " + inv.number, invoiceHtml(inv));
+    }));
+  } catch (e) { $("#invoices-list").innerHTML = "<p class='muted'>الفوترة تتفعل بعد تشغيل ترحيل المالية.</p>"; }
+}
+$("#btn-new-invoice").addEventListener("click", () => openModal("#modal-invoice"));
+$("#form-invoice").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    const year = new Date().getFullYear();
+    const sameYear = await apiGet("invoices?select=id&created_at=gte." + year + "-01-01T00:00:00");
+    const number = year + "-" + String((sameYear ? sameYear.length : 0) + 1).padStart(4, "0");
+    const ht = Number($("#inv-ht").value), tva = Number($("#inv-tva").value || 0);
+    const ttc = Math.round(ht * (1 + tva / 100) * 100) / 100;
+    const inv = await apiPost("invoices", {
+      number, client_name: $("#inv-client").value.trim(), client_info: $("#inv-info").value.trim(),
+      description: $("#inv-desc").value.trim(), amount_ht: ht, tva_rate: tva, amount_ttc: ttc,
+      method: $("#inv-method").value, issued_by_id: me.id
+    }, true);
+    toast("تخلقت الفاتورة " + number);
+    closeModal(ev.target); ev.target.reset(); $("#inv-tva").value = "19";
+    renderInvoices();
+    if (inv) openPrintDoc("فاتورة " + number, invoiceHtml(inv));
+  } catch (err) { toast(err.message); }
+});
+async function renderDebts() {
+  try {
+    cacheDebts = await apiGet("debts?select=*&order=created_at.desc&limit=200") || [];
+    const rem = d => Number(d.amount_total) - Number(d.amount_paid);
+    const recRem = cacheDebts.filter(d => d.direction === "receivable").reduce((s, d) => s + Math.max(0, rem(d)), 0);
+    const payRem = cacheDebts.filter(d => d.direction === "payable").reduce((s, d) => s + Math.max(0, rem(d)), 0);
+    $("#debts-summary").innerHTML = `<div class="rowline muted"><span>ديون لنا (باقي): <strong>${fmt(recRem)}</strong></span><span>ديون علينا (باقي): <strong>${fmt(payRem)}</strong></span></div>`;
+    const today = finDateStr(new Date());
+    const in2 = finDateStr(new Date(Date.now() + 2 * 864e5));
+    $("#debts-list").innerHTML = cacheDebts.length ? cacheDebts.map(d => {
+      const r = rem(d);
+      const dueBadge = r > 0 && d.due_date ? (d.due_date < today ? '<span class="badge b-canc">متأخر</span>' : (d.due_date <= in2 ? '<span class="badge b-pre">قريب الاستحقاق</span>' : "")) : "";
+      return `<div class="rowline" style="padding:7px 0;border-bottom:1px solid var(--border)">
+        <span class="badge ${d.direction === "receivable" ? "b-paid" : "b-conf"}">${d.direction === "receivable" ? "لنا" : "علينا"}</span>
+        <span class="grow"><strong>${esc(d.party_name)}</strong> ${esc(d.label || "")} ${dueBadge}<br>
+        <span class="muted">الكلي ${fmt(Number(d.amount_total))} — مسدد ${fmt(Number(d.amount_paid))} — <strong>الباقي ${fmt(r)}</strong>${d.due_date ? ' — الاستحقاق <span class="ltr">' + esc(d.due_date) + "</span>" : ""}</span></span>
+        ${r > 0 ? `<button class="btn small" type="button" data-debtpay="${d.id}">تسديد</button>` : '<span class="badge b-conf">مسدد</span>'}
+        ${(isManager() || d.recorded_by_id === me.id) ? `<button class="btn small red" type="button" data-debtdel="${d.id}">حذف</button>` : ""}
+      </div>`;
+    }).join("") : "<p class='muted'>لا توجد ديون مسجلة.</p>";
+    $$("#debts-list [data-debtpay]").forEach(btn => btn.addEventListener("click", () => {
+      const d = cacheDebts.find(x => x.id === Number(btn.dataset.debtpay));
+      if (!d) return;
+      $("#debtpay-id").value = d.id;
+      $("#debtpay-info").textContent = d.party_name + " — الباقي: " + fmt(Number(d.amount_total) - Number(d.amount_paid));
+      openModal("#modal-debtpay");
+    }));
+    $$("#debts-list [data-debtdel]").forEach(btn => btn.addEventListener("click", async () => {
+      if (!confirm("حذف هذا الدين نهائيا؟")) return;
+      try { await apiDelete("debts?id=eq." + btn.dataset.debtdel); toast("تحذف الدين"); renderDebts(); }
+      catch (err) { toast(err.message); }
+    }));
+  } catch (e) { $("#debts-list").innerHTML = "<p class='muted'>الديون تتفعل بعد تشغيل ترحيل المالية.</p>"; }
+}
+$("#btn-new-debt").addEventListener("click", () => openModal("#modal-debt"));
+$("#form-debt").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    await apiPost("debts", {
+      direction: $("#debt-direction").value, party_name: $("#debt-party").value.trim(),
+      label: $("#debt-label").value.trim(), amount_total: Number($("#debt-total").value),
+      amount_paid: Number($("#debt-paid").value || 0), due_date: $("#debt-due").value || null,
+      notes: $("#debt-notes").value.trim(), recorded_by_id: me.id
+    });
+    toast("تسجل الدين"); closeModal(ev.target); ev.target.reset(); $("#debt-paid").value = "0"; renderDebts();
+  } catch (err) { toast(err.message); }
+});
+$("#form-debtpay").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    const d = cacheDebts.find(x => x.id === Number($("#debtpay-id").value));
+    if (!d) throw new Error("الدين غير موجود");
+    const newPaid = Math.min(Number(d.amount_total), Number(d.amount_paid) + Number($("#debtpay-amount").value));
+    await apiPatch("debts?id=eq." + d.id, { amount_paid: newPaid });
+    toast("تسجل التسديد — الباقي: " + fmt(Number(d.amount_total) - newPaid));
+    closeModal(ev.target); ev.target.reset(); renderDebts();
+  } catch (err) { toast(err.message); }
+});
+function finPeriodRange(type) {
+  const now = new Date();
+  const start = new Date(now);
+  if (type === "daily") start.setHours(0, 0, 0, 0);
+  else if (type === "weekly") { start.setDate(start.getDate() - 6); start.setHours(0, 0, 0, 0); }
+  else if (type === "half_monthly") { start.setDate(now.getDate() <= 15 ? 1 : 16); start.setHours(0, 0, 0, 0); }
+  else { start.setDate(1); start.setHours(0, 0, 0, 0); }
+  return { from: start, to: now };
+}
+async function sendFinReport(type) {
+  const { from, to } = finPeriodRange(type);
+  const pays = (await apiGet("payments?select=*&order=created_at.desc&limit=1000") || [])
+    .filter(p => { const d = new Date(p.created_at); return d >= from && d <= to; });
+  const exps = (await apiGet("expenses?select=*&order=created_at.desc&limit=1000") || [])
+    .filter(x => { const d = new Date(String(x.spent_on) + "T12:00:00"); return d >= from && d <= to; });
+  const turnover = pays.reduce((s, p) => s + Number(p.amount), 0);
+  const profit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
+  const expTotal = exps.reduce((s, x) => s + Number(x.amount), 0);
+  const label = PERIOD_LABEL[type] || type;
+  const notes = "تقرير مالي " + label + " من المحاسبة (" + staffName(me.id) + "): رقم الأعمال " + fmt(turnover) + " — مجموع الأرباح " + fmt(profit) + " — مجموع المصاريف " + fmt(expTotal) + " — الصافي " + fmt(profit - expTotal);
+  await apiPost("reports", {
+    author_employee_id: me.id, author_agent: null, period_type: type,
+    conversations: 0, qualified_requests: 0, sales_count: pays.length,
+    sales_amount: turnover, profit, expenses: expTotal, transfers: 0,
+    special_cases: "", notes
+  });
+  await notify(managers(), "report", notes, null, null);
+  toast("تبعث التقرير المالي " + label + " للمدير");
+  renderFinReportStatus();
+}
+$$("[data-freport]").forEach(btn => btn.addEventListener("click", async () => {
+  try { await sendFinReport(btn.dataset.freport); } catch (err) { toast(err.message); }
+}));
+async function renderFinReportStatus() {
+  const el = $("#fin-reports-status");
+  if (!el) return;
+  try {
+    const rows = await apiGet("reports?select=period_type,created_at,author_employee_id&order=created_at.desc&limit=100") || [];
+    const acctIds = staff.filter(e => e.role === "accounting").map(e => e.id);
+    const parts = [];
+    for (const t of ["daily", "weekly", "half_monthly", "monthly"]) {
+      const last = rows.find(r => r.period_type === t && acctIds.includes(r.author_employee_id));
+      parts.push((PERIOD_LABEL[t] || t) + ": " + (last ? fmtDate(last.created_at) : "لم يرسل بعد"));
+    }
+    el.textContent = "آخر إرسال — " + parts.join(" · ");
+  } catch (e) { el.textContent = ""; }
+}
+async function checkAccountingReminders() {
+  try {
+    if (!isManager() && me.role !== "accounting") return;
+    const today = finDateStr(new Date());
+    const already = async type => {
+      const rows = await apiGet("notifications?select=id,created_at&type=eq." + type + "&employee_id=eq." + me.id + "&order=created_at.desc&limit=5");
+      return (rows || []).some(n => String(n.created_at).slice(0, 10) === today);
+    };
+    const recipients = [...new Set([...staff.filter(e => e.role === "accounting").map(e => e.id), ...managers()])];
+    const pays = await apiGet("payments?select=amount,method&limit=1000") || [];
+    const exps = await apiGet("expenses?select=amount,method&limit=1000") || [];
+    const cashAll = pays.filter(p => p.method !== "bank").reduce((s, p) => s + Number(p.amount), 0)
+      - exps.filter(x => x.method !== "bank").reduce((s, x) => s + Number(x.amount), 0);
+    const thr = settings && settings.cash_alert_threshold != null ? Number(settings.cash_alert_threshold) : 500000;
+    if (cashAll >= thr && !(await already("cash_alert"))) {
+      await notify(recipients, "cash_alert", "تنبيه الصندوق: الرصيد النقدي وصل " + fmt(cashAll) + " (العتبة " + fmt(thr) + ") — لازم إرسال الأموال إلى الحساب البنكي لتفادي بقاء مبلغ كبير في الصندوق.", null, null);
+    }
+    const debts = await apiGet("debts?select=*&limit=200") || [];
+    const in2 = finDateStr(new Date(Date.now() + 2 * 864e5));
+    const due = debts.filter(d => (Number(d.amount_total) - Number(d.amount_paid)) > 0 && d.due_date && d.due_date <= in2);
+    if (due.length && !(await already("debt_alert"))) {
+      const tot = due.reduce((s, d) => s + (Number(d.amount_total) - Number(d.amount_paid)), 0);
+      await notify(recipients, "debt_alert", "تذكير ديون: " + due.length + " دين قريب/متأخر الاستحقاق بمجموع باقي " + fmt(tot) + " — أولها: " + due[0].party_name + " (استحقاق " + (due[0].due_date || "") + ").", null, null);
+    }
+    refreshNotifBadge();
+  } catch (e) { /* التنبيهات ما توقفش الخدمة */ }
 }
 /* ============================================================
    المحاسبة — تسجيل الدفعات
@@ -1044,7 +1339,9 @@ async function renderPayments() {
     const p = cachePayments.find(x => x.id === Number(btn.dataset.receipt));
     if (p) openReceipt(p, p.bookings || {});
   }));
+  if (canAccount()) { renderInvoices(); renderDebts(); renderFinReportStatus(); }
   const finBox = $("#fin-dash");
+  $$(".acct-only").forEach(el => { if (el.id !== "cash-alert") el.style.display = canAccount() ? "" : "none"; });
   if (canAccount()) {
     finBox.classList.remove("hidden");
     cachePaymentsAll = await apiGet("payments?select=*,bookings(service,specialty,created_by_id,stage)&order=created_at.desc&limit=1000");
@@ -1128,6 +1425,7 @@ function renderFinance() {
     finCard("wallet", "الأرباح في الصندوق", cashProfit - expCash, "ربح الدفعات النقدية − الأعباء النقدية") +
     finCard("percent", "الأرباح في البنك", bankProfit - expBank, "ربح الدفعات البنكية − الأعباء البنكية") +
     finCard("receipt", "مجموع الأعباء", expCash + expBank, "نقدا " + fmt(expCash) + " — بنك " + fmt(expBank)) +
+    finCard("profit", "صافي الربح بعد الأعباء", profit - (expCash + expBank), "مجموع الأرباح − مجموع الأعباء في الفترة") +
     finWide("pie", "مجموع الأرباح حسب التخصص", specTable(v => v.p)) +
     finWide("layers", "رقم الأعمال حسب كل تخصص", specTable(v => v.t)) +
     finWide("users", "رقم الأعمال ومجموع الأرباح حسب كل موظف", empTable);
@@ -1142,6 +1440,16 @@ function renderFinance() {
     try { await apiDelete("expenses?id=eq." + btn.dataset.expDel); toast("تحذف العبء"); renderPayments(); }
     catch (err) { toast(err.message); }
   }));
+  const thr = settings && settings.cash_alert_threshold != null ? Number(settings.cash_alert_threshold) : 500000;
+  const cashAllTime = cachePaymentsAll.filter(p => !isCancelled(p) && (p.method || "cash") === "cash").reduce((s, p) => s + Number(p.amount), 0)
+    - cacheExpenses.filter(e => e.method === "cash").reduce((s, e) => s + Number(e.amount), 0);
+  const ca = $("#cash-alert");
+  if (ca) {
+    if (cashAllTime >= thr) {
+      ca.style.display = "";
+      ca.textContent = "تنبيه الصندوق: الرصيد النقدي وصل " + fmt(cashAllTime) + " (العتبة " + fmt(thr) + ") — لازم إرسال الأموال إلى الحساب البنكي لتفادي بقاء مبلغ كبير في الصندوق.";
+    } else ca.style.display = "none";
+  }
 }
 function finDateStr(d) {
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -1256,7 +1564,7 @@ async function renderReports() {
       <div class="rowline muted" style="margin-top:6px">
         <span>محادثات: ${r.conversations}</span><span>طلبات مؤهلة: ${r.qualified_requests}</span>
         <span>مبيعات: ${r.sales_count} (${fmt(r.sales_amount)})</span>
-        <span>الربح: ${fmt(r.profit)}</span><span>تحويلات: ${r.transfers}</span>
+        <span>الربح: ${fmt(r.profit)}</span><span>المصاريف: ${fmt(r.expenses || 0)}</span><span>تحويلات: ${r.transfers}</span>
       </div>
       ${r.special_cases ? `<p class="muted" style="margin:6px 0 0">حالات خاصة: ${esc(r.special_cases)}</p>` : ""}
       ${r.notes ? `<p class="muted" style="margin:4px 0 0">${esc(r.notes)}</p>` : ""}
@@ -1340,6 +1648,7 @@ async function renderAdmin() {
   $("#set-rate").value = settings.commission_rate == null ? "" : settings.commission_rate;
   $("#set-bonus").value = settings.quality_bonus == null ? "" : settings.quality_bonus;
   $("#set-target").value = settings.monthly_target == null ? "" : settings.monthly_target;
+  $("#set-threshold").value = settings.cash_alert_threshold == null ? 500000 : settings.cash_alert_threshold;
   const all = await apiGet("employees?select=id,name,role,job_title,can_sell,active&order=id.asc");
   $("#accounts-list").innerHTML = all.map(e => `
     <div class="rowline" style="padding:9px 0; border-bottom:1px solid var(--border)">
@@ -1369,7 +1678,8 @@ $("#form-settings").addEventListener("submit", async ev => {
     commission_base: $("#set-base").value,
     commission_rate: $("#set-rate").value === "" ? null : Number($("#set-rate").value),
     quality_bonus: $("#set-bonus").value === "" ? null : Number($("#set-bonus").value),
-    monthly_target: $("#set-target").value === "" ? null : Number($("#set-target").value)
+    monthly_target: $("#set-target").value === "" ? null : Number($("#set-target").value),
+    cash_alert_threshold: $("#set-threshold").value === "" ? 500000 : Number($("#set-threshold").value)
   };
   try {
     await apiPatch("settings?id=eq.1", body);
