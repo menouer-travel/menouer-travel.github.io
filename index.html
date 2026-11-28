@@ -4,6 +4,9 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>منصة منور ترافل — Menouer Travel</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#6d28d9">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root{
     --purple:#6d28d9; --purple-dark:#4c1d95; --purple-light:#ede9fe;
@@ -373,6 +376,13 @@
     <!-- الإشعارات -->
     <section id="tab-notifications" class="tabview hidden">
       <h2 class="viewtitle">الإشعارات</h2>
+      <div class="card">
+        <div class="rowline">
+          <span class="grow">تنبيهات الهاتف: صوت واهتزاز عند وصول إشعار جديد، وعدد غير المقروءة على أيقونة التطبيق.</span>
+          <button class="btn small" id="btn-notif-enable" type="button">تفعيل تنبيهات الهاتف</button>
+        </div>
+        <p class="muted" style="margin:8px 0 0">لتثبيت المنصة كتطبيق بأيقونة على شاشة الهاتف: من قائمة المتصفح اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</p>
+      </div>
       <button class="btn secondary block" id="btn-read-all" type="button" style="margin-bottom:12px">تعليم الكل كمقروء</button>
       <div id="notifications-list"></div>
     </section>
@@ -916,6 +926,7 @@ async function enterApp() {
   buildNav();
   switchTab(isManager() ? "dashboard" : (me.role === "accounting" ? "payments" : (canSell() ? "clients" : "payments")));
   refreshNotifBadge();
+  startNotifWatcher();
   checkTripReminders();
   checkAccountingReminders();
   checkSmartAlerts();
@@ -962,6 +973,7 @@ async function refreshNotifBadge() {
     const rows = await apiGet("notifications?select=id&employee_id=eq." + me.id + "&is_read=eq.false");
     const n = rows ? rows.length : 0;
     badge.textContent = n; badge.classList.toggle("hidden", n === 0);
+    if ("setAppBadge" in navigator) { try { if (n > 0) navigator.setAppBadge(n); else navigator.clearAppBadge(); } catch (e) {} }
   } catch (e) { /* ignore */ }
 }
 
@@ -2511,6 +2523,55 @@ async function renderReports() {
 /* ============================================================
    الإشعارات
    ============================================================ */
+/* ---------- تنبيهات الهاتف (صوت/اهتزاز/إشعار نظام) ---------- */
+let lastNotifId = 0, notifWatchTimer = null;
+async function startNotifWatcher() {
+  try {
+    const rows = await apiGet("notifications?select=id&employee_id=eq." + me.id + "&order=id.desc&limit=1");
+    lastNotifId = rows && rows.length ? rows[0].id : 0;
+  } catch (e) {}
+  if (notifWatchTimer) clearInterval(notifWatchTimer);
+  notifWatchTimer = setInterval(checkNewNotifs, 30000);
+}
+async function checkNewNotifs() {
+  if (!me) return;
+  try {
+    const rows = await apiGet("notifications?select=id,message&employee_id=eq." + me.id + "&id=gt." + lastNotifId + "&order=id.asc&limit=5");
+    if (rows && rows.length) {
+      lastNotifId = rows[rows.length - 1].id;
+      const latest = rows[rows.length - 1];
+      beepAlert();
+      if (navigator.vibrate) navigator.vibrate(200);
+      toast("إشعار جديد: " + latest.message);
+      if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+        try {
+          if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
+            const reg = await navigator.serviceWorker.ready;
+            reg.showNotification("منور ترافل — إشعار جديد", { body: latest.message, icon: "icon-192.png", dir: "rtl", lang: "ar" });
+          } else {
+            new Notification("منور ترافل — إشعار جديد", { body: latest.message, icon: "icon-192.png" });
+          }
+        } catch (e) {}
+      }
+      refreshNotifBadge();
+    }
+  } catch (e) {}
+}
+function beepAlert() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return;
+    const ctx = new Ctx();
+    const note = (f, t, d) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.connect(g); g.connect(ctx.destination); o.type = "sine"; o.frequency.value = f; g.gain.setValueAtTime(0.12, ctx.currentTime + t); o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + d); };
+    note(880, 0, 0.22); note(1174, 0.28, 0.32);
+  } catch (e) {}
+}
+$("#btn-notif-enable") && $("#btn-notif-enable").addEventListener("click", async () => {
+  if (!("Notification" in window)) { toast("المتصفح هذا ما يدعمش تنبيهات الهاتف"); return; }
+  const p = await Notification.requestPermission();
+  toast(p === "granted" ? "تفعلت تنبيهات الهاتف" : "التنبيهات مرفوضة — فعلها من إعدادات الموقع في المتصفح");
+});
+if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js"); } catch (e) {} }
+
 async function renderNotifications() {
   const rows = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=100");
   $("#notifications-list").innerHTML = rows.length ? rows.map(n => `
