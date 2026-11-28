@@ -203,7 +203,11 @@
             <div class="form-btns"><button class="btn small" type="submit">تسجيل الملاحظة</button></div>
           </form>
         </details>
-        <p class="muted">طريقة الحساب (النظام العادل): الخصم = قيمة الوقت الضائع فعليا بسعر ساعة الموظفة (الراتب ÷ (أيام عملها × 7.5))، مع 10 دقائق سماح للتأخر. البريما الخاصة: تنقص 50% عن كل غياب بلا عذر، 20% عن كل خطأ متوسط، وتضيع كاملة عند خطأ خطير. التقييم /100: مبيعات وربح 30 — حضور وانضباط 25 — اهتمام بالزبائن 20 — جودة ISO ‏25.</p>
+        <p class="muted">طريقة الحساب (النظام العادل): الخصم = قيمة الوقت الضائع فعليا بسعر ساعة الموظفة (الراتب ÷ (أيام عملها × 7.5))، مع 10 دقائق سماح للتأخر. البريما الخاصة (منحة الجودة): أي خطأ مسجل في الشهر ولا غياب بلا عذر = المنحة تتنحى كاملة أوتوماتيكيا. التقييم /100: مبيعات وربح 30 — حضور وانضباط 25 — اهتمام بالزبائن 20 — جودة ISO ‏25.</p>
+      </div>
+      <div class="card">
+        <h3>مؤشرات الجودة ISO والذكاء التسييري</h3>
+        <div id="iso-body"></div>
       </div>
       <div class="card"><h3>زبائن «الأكثر أهمية» يستناو المتابعة</h3><div id="dash-top"></div></div>
       <div class="card"><h3>حجوزات عالقة (أكثر من 48 ساعة)</h3><div id="dash-stale"></div></div>
@@ -212,6 +216,10 @@
     <!-- الزبائن -->
     <section id="tab-clients" class="tabview hidden">
       <h2 class="viewtitle">سجل الزبائن</h2>
+      <div class="card" id="missions-card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">مهامي اليوم — رادار المتابعة الذكي</h3>
+        <div id="missions-body"></div>
+      </div>
       <div class="toolbar">
         <input id="client-search" class="finput" type="search" placeholder="ابحث بالاسم ولا الرقم...">
         <select id="client-filter" class="finput">
@@ -603,6 +611,31 @@
   </div>
 </div>
 
+<div id="modal-satisfaction" class="modal hidden">
+  <div class="box">
+    <h3>رضا الزبون بعد الرحلة</h3>
+    <form id="form-satisfaction">
+      <input id="sat-booking" type="hidden">
+      <div class="muted" id="sat-info"></div>
+      <label class="flabel">تقييم الزبون للخدمة</label>
+      <select id="sat-rating" class="finput">
+        <option value="5">5 — ممتاز</option>
+        <option value="4">4 — جيد جدا</option>
+        <option value="3">3 — مقبول</option>
+        <option value="2">2 — ضعيف</option>
+        <option value="1">1 — سيء جدا</option>
+      </select>
+      <label class="flabel">ملاحظة الزبون</label>
+      <input id="sat-comment" class="finput" type="text">
+      <label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="sat-complaint"> هذه شكوى رسمية (تتسجل كحالة جودة ISO)</label>
+      <div class="form-btns">
+        <button class="btn" type="submit">حفظ التقييم</button>
+        <button class="btn gray" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div id="modal-receipt" class="modal hidden">
   <div class="box">
     <h3 id="receipt-title">وصل الدفع</h3>
@@ -810,6 +843,7 @@ async function enterApp() {
   refreshNotifBadge();
   checkTripReminders();
   checkAccountingReminders();
+  checkSmartAlerts();
 }
 
 /* ============================================================
@@ -870,6 +904,7 @@ function fillAssigneeSelect(sel, current) {
   sel.innerHTML = staff.map(e => `<option value="${e.id}" ${e.id === current ? "selected" : ""}>${esc(e.name)}</option>`).join("");
 }
 async function renderClients() {
+  renderMissions();
   const q = ($("#client-search").value || "").trim().toLowerCase();
   const f = $("#client-filter").value;
   cacheClients = await apiGet("clients?select=*&order=created_at.desc&limit=500");
@@ -982,12 +1017,13 @@ function bookingCard(b, actionsHtml) {
     <div class="muted" style="margin-top:5px">${esc(b.service || "")} <span class="badge b-int">${esc(b.specialty || "أخرى")}</span> — <span class="ltr">${esc(c.phone || "")}</span></div>
     <div class="muted">البائعة: ${esc(staffName(b.created_by_id))} — ${fmtDate(b.created_at)}</div>
     ${b.trip_date ? `<div class="muted">تاريخ الرحلة: <span class="ltr">${esc(b.trip_date)}</span></div>` : ""}
+    ${(b.satisfaction && b.satisfaction.length) ? `<div class="muted">رضا الزبون: ${b.satisfaction[0].rating}/5${b.satisfaction[0].is_complaint ? ' — <span style="color:#dc2626;font-weight:700">شكوى</span>' : ""}</div>` : ""}
     ${b.payments && b.payments.length ? `<div class="muted">الدفع: <span class="money">${fmt(b.payments[0].amount)}</span> — الربح: <span class="money">${fmt(Number(b.payments[0].amount) - Number(b.payments[0].cost || 0))}</span> — وصل رقم <span class="ltr">${esc(b.payments[0].receipt_number)}</span></div>` : ""}
     ${actionsHtml ? `<div class="rowline" style="margin-top:10px">${actionsHtml}</div>` : ""}
   </div>`;
 }
 async function loadBookingsJoined() {
-  cacheBookings = await apiGet("bookings?select=*,clients(first_name,last_name,phone,interest),payments(amount,cost,receipt_number,recorded_by_id,created_at,method)&order=created_at.desc&limit=500");
+  cacheBookings = await apiGet("bookings?select=*,clients(first_name,last_name,phone,interest),payments(amount,cost,receipt_number,recorded_by_id,created_at,method),satisfaction(rating,is_complaint)&order=created_at.desc&limit=500");
   return cacheBookings;
 }
 async function renderBookings() {
@@ -1003,6 +1039,8 @@ async function renderBookings() {
       actions += `<button class="btn small" data-act="confirm" data-id="${b.id}">تأكيد البيع النهائي</button>`;
     if (b.stage === "confirmed" && b.trip_date)
       actions += `<button class="btn small green" data-act="waremind" data-id="${b.id}">تذكير واتساب بالرحلة</button>`;
+    if (b.stage === "confirmed" && b.trip_date && b.trip_date < finDateStr(new Date()) && !(b.satisfaction && b.satisfaction.length))
+      actions += `<button class="btn small secondary" data-act="satisf" data-id="${b.id}">تسجيل رضا الزبون</button>`;
     if (b.stage !== "confirmed" && b.stage !== "cancelled")
       actions += `<button class="btn small red" data-act="cancel" data-id="${b.id}">إلغاء الحجز</button>`;
     return bookingCard(b, actions);
@@ -1014,6 +1052,11 @@ async function renderBookings() {
       if (btn.dataset.act === "pay") openPaymentModal(b);
       else if (btn.dataset.act === "confirm") { await confirmSale(b); renderBookings(); }
       else if (btn.dataset.act === "waremind") openWaModal("تذكير بالرحلة — رسالة جاهزة للزبون", waRemindMsg(b), (b.clients || {}).phone);
+      else if (btn.dataset.act === "satisf") {
+        $("#sat-booking").value = b.id;
+        $("#sat-info").textContent = fullName(b.clients || {}) + " — " + (b.service || "") + " — رحلة " + (b.trip_date || "");
+        openModal("#modal-satisfaction");
+      }
       else if (btn.dataset.act === "cancel") {
         if (!confirm("متأكد من إلغاء هذا الحجز؟")) return;
         await apiPatch("bookings?id=eq." + b.id, { stage: "cancelled", updated_at: new Date().toISOString() });
@@ -1375,8 +1418,8 @@ function evalFigures(emp, ctx) {
   const hourly = salary != null && ctx.schedDays > 0 ? salary / (ctx.schedDays * 7.5) : null;
   const deduction = hourly == null ? null : Math.round(hourly * (ctx.lateMin / 60) + hourly * 7.5 * (ctx.justAbs + ctx.unjustAbs));
   const bonusBase = settings && settings.quality_bonus != null ? Number(settings.quality_bonus) : null;
-  const bonusFactor = Math.max(0, 1 - 0.5 * ctx.unjustAbs - 0.2 * ctx.medium - 1 * ctx.serious);
-  const bonus = bonusBase == null ? null : Math.round(bonusBase * bonusFactor);
+  const bonusLost = (ctx.light + ctx.medium + ctx.serious) > 0 || ctx.unjustAbs > 0;
+  const bonus = bonusBase == null ? null : (bonusLost ? 0 : bonusBase);
   const target = settings && settings.monthly_target != null ? Number(settings.monthly_target) : null;
   let salesScore = 0;
   if (target && target > 0) salesScore = 30 * Math.min(1, ctx.salesAmount / target);
@@ -1652,6 +1695,116 @@ async function renderPayroll() {
   } catch (err) { bodyEl.innerHTML = "<p class='muted'>الرواتب تتفعل بعد تشغيل ترحيل KPI: " + esc(err.message) + "</p>"; }
 }
 $("#btn-pay-refresh") && $("#btn-pay-refresh").addEventListener("click", () => renderPayroll());
+
+/* ============================================================
+   رادار المتابعة (مهامي اليوم) — مؤشرات ISO — تنبيهات ذكية — رضا الزبائن
+   ============================================================ */
+async function renderMissions() {
+  const card = $("#missions-card"), body = $("#missions-body");
+  if (!card || !body) return;
+  if (isManager()) { card.style.display = "none"; return; }
+  card.style.display = "";
+  try {
+    await loadBookingsJoined();
+    const clients = await apiGet("clients?select=*&assigned_employee_id=eq." + me.id + "&limit=500") || [];
+    const now = Date.now(), today = finDateStr(new Date());
+    const tomorrow = finDateStr(new Date(now + 864e5));
+    const mine = cacheBookings.filter(b => b.created_by_id === me.id);
+    const stale = mine.filter(b => b.stage === "preliminary" && (now - new Date(b.created_at).getTime()) > 48 * 3600e3);
+    const paidWait = mine.filter(b => b.stage === "paid");
+    const bookedClientIds = new Set(cacheBookings.filter(b => b.stage !== "cancelled").map(b => b.client_id));
+    const topClients = clients.filter(c => c.priority === "top" && !bookedClientIds.has(c.id)).slice(0, 5);
+    const trips = mine.filter(b => b.stage === "confirmed" && b.trip_date && (b.trip_date === today || b.trip_date === tomorrow));
+    const waBtn = phone => phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(phone)}">واتساب</a>` : "";
+    const sec = (title, items) => items.length ? `<div style="margin-top:8px"><strong>${title} (${items.length})</strong>${items.join("")}</div>` : "";
+    body.innerHTML =
+      sec("حجوزات أولية عالقة أكثر من 48 ساعة — تابعيها اليوم", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
+      sec("دفعات مسجلة تستنى تأكيدك للبيع النهائي", paidWait.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span><span class="muted">من تبويب الحجوزات: تأكيد البيع النهائي</span></div>`)) +
+      sec("زبائن «الأكثر أهمية» بلا حجز — اتصلي بيهم", topClients.map(c => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}</span>${waBtn(c.phone)}</div>`)) +
+      sec("رحلات زبائنك اليوم/غدا", trips.map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} — ${esc(b.trip_date)}</span><button class="btn small green" type="button" data-mtrip="${b.id}">تذكير واتساب</button></div>`)) ||
+      "<p class='muted'>ما عندك حتى مهمة عاجلة — نهارك مرتب. كملي متابعة زبائنك من السجل.</p>";
+    $$("#missions-body [data-mtrip]").forEach(btn => btn.addEventListener("click", () => {
+      const b = cacheBookings.find(x => x.id === Number(btn.dataset.mtrip));
+      if (b) openWaModal("تذكير بالرحلة — رسالة جاهزة للزبون", waRemindMsg(b), (b.clients || {}).phone);
+    }));
+  } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; }
+}
+async function renderIsoIndicators() {
+  const el = $("#iso-body");
+  if (!el) return;
+  try {
+    const ym = finDateStr(new Date()).slice(0, 7);
+    const b = monthBounds(ym);
+    const allBookings = await apiGet("bookings?select=stage,created_at&limit=1000") || [];
+    const active = allBookings.filter(x => x.stage !== "cancelled");
+    const conv = active.length ? Math.round(100 * allBookings.filter(x => x.stage === "confirmed").length / active.length) : 0;
+    let satHtml = "<span>رضا الزبائن: لا تقييمات هذا الشهر بعد</span>";
+    try {
+      const sats = (await apiGet("satisfaction?select=rating,is_complaint,created_at&limit=500") || []).filter(s => String(s.created_at).slice(0, 10) >= b.first && String(s.created_at).slice(0, 10) < b.next);
+      if (sats.length) {
+        const avg = (sats.reduce((s, x) => s + Number(x.rating), 0) / sats.length).toFixed(1);
+        satHtml = `<span>رضا الزبائن: <strong>${avg}/5</strong> (${sats.length} تقييم — شكاوى: ${sats.filter(s => s.is_complaint).length})</span>`;
+      }
+    } catch (e) { satHtml = "<span>رضا الزبائن: يتفعل بعد ترحيل الجودة</span>"; }
+    let incHtml = "";
+    try {
+      const incs = (await apiGet("incidents?select=severity,closed,incident_date&limit=500") || []).filter(i => i.incident_date >= b.first && i.incident_date < b.next);
+      const open = incs.filter(i => !i.closed);
+      incHtml = `<span>حالات جودة هذا الشهر: ${incs.length} (مفتوحة: ${open.length} — خطيرة مفتوحة: ${open.filter(i => i.severity === "serious").length})</span>`;
+    } catch (e) {}
+    const yest = finDateStr(new Date(Date.now() - 864e5));
+    const reps = await apiGet("reports?select=author_employee_id,period_type,created_at&limit=200") || [];
+    const expected = staff.filter(e => e.role !== "manager");
+    const submitted = new Set(reps.filter(r => r.period_type === "daily" && String(r.created_at).slice(0, 10) === yest).map(r => r.author_employee_id));
+    const compHtml = `<span>تقارير البارح اليومية: <strong>${expected.filter(e => submitted.has(e.id)).length}/${expected.length}</strong> أرسلو</span>`;
+    const pays = (await apiGet("payments?select=amount,cost,created_at,bookings(stage)&limit=1000") || []).filter(p => { const d = String(p.created_at).slice(0, 10); return d >= b.first && d < b.next && !isCancelled(p); });
+    const monthProfit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
+    const prelim = allBookings.filter(x => x.stage === "preliminary").length;
+    const avgProfit = pays.length ? monthProfit / pays.length : 0;
+    const forecast = Math.round(monthProfit + prelim * avgProfit * (conv / 100));
+    el.innerHTML = `<div class="rowline muted" style="flex-wrap:wrap;gap:6px 16px">
+      <span>نسبة التحويل (حجز ← بيع مؤكد): <strong>${conv}%</strong></span>${satHtml}${incHtml}${compHtml}
+      <span>ربح الشهر حتى الآن: <strong>${fmt(monthProfit)}</strong></span>
+      <span>المتوقع نهاية الشهر: <strong>${fmt(forecast)}</strong> (الربح الحالي + ${prelim} حجز أولي × متوسط الربح × نسبة التحويل)</span>
+    </div>`;
+  } catch (err) { el.innerHTML = "<p class='muted'>المؤشرات ما تحملتش: " + esc(err.message) + "</p>"; }
+}
+async function checkSmartAlerts() {
+  try {
+    const today = finDateStr(new Date());
+    const rows = await apiGet("bookings?select=*,clients(first_name,last_name,phone),payments(created_at),satisfaction(id)&order=created_at.desc&limit=500") || [];
+    const d1 = finDateStr(new Date(Date.now() - 864e5)), d3 = finDateStr(new Date(Date.now() - 3 * 864e5));
+    const postTrip = rows.filter(b => b.stage === "confirmed" && b.trip_date && b.trip_date <= d1 && b.trip_date >= d3 && !(b.satisfaction && b.satisfaction.length));
+    for (const b of postTrip) {
+      const seen = await apiGet("notifications?select=id&type=eq.post_trip&booking_id=eq." + b.id + "&limit=1");
+      if (seen && seen.length) continue;
+      await notify([...new Set([b.created_by_id, ...managers()])], "post_trip", "ما بعد الرحلة: الزبون " + fullName(b.clients || {}) + " (" + (b.service || "") + ") رجع من رحلتو (" + b.trip_date + ") — اتصلي بيه، سجلي رضاه من تبويب الحجوزات، وابعثيلو عرض جديد.", b.id, b.client_id);
+    }
+    const stuck = rows.filter(b => b.stage === "paid" && b.payments && b.payments[0] && (Date.now() - new Date(b.payments[0].created_at).getTime()) > 24 * 3600e3);
+    for (const b of stuck) {
+      const seen = await apiGet("notifications?select=id,created_at&type=eq.paid_stuck&booking_id=eq." + b.id + "&order=created_at.desc&limit=1");
+      if (seen && seen.length && String(seen[0].created_at).slice(0, 10) === today) continue;
+      await notify([...new Set([b.created_by_id, ...managers()])], "paid_stuck", "تنبيه تشغيلي: دفع الزبون " + fullName(b.clients || {}) + " (" + (b.service || "") + ") تسجل من أكثر من 24 ساعة والبيع النهائي ما تأكدش — أكدوه ولا راجعو المحاسبة.", b.id, b.client_id);
+    }
+    refreshNotifBadge();
+  } catch (e) { /* صامت */ }
+}
+$("#form-satisfaction").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    const b = cacheBookings.find(x => x.id === Number($("#sat-booking").value));
+    if (!b) throw new Error("الحجز غير موجود");
+    const rating = Number($("#sat-rating").value);
+    const complaint = $("#sat-complaint").checked;
+    const comment = $("#sat-comment").value.trim();
+    await apiPost("satisfaction", { booking_id: b.id, client_id: b.client_id, rating, comment, is_complaint: complaint, recorded_by_id: me.id });
+    if (complaint || rating <= 2) {
+      await apiPost("incidents", { employee_id: b.created_by_id, incident_date: finDateStr(new Date()), type: "شكوى زبون", severity: complaint ? "medium" : "light", description: "تقييم زبون " + rating + "/5 على حجز " + (b.service || "") + " — " + comment, recorded_by_id: me.id });
+      await notify(managers(), "quality", "حالة جودة: تقييم " + rating + "/5" + (complaint ? " (شكوى رسمية)" : "") + " على حجز " + fullName(b.clients || {}) + " — البائعة: " + staffName(b.created_by_id), b.id, b.client_id);
+    }
+    toast("تسجل رضا الزبون"); closeModal(ev.target); ev.target.reset(); renderBookings();
+  } catch (err) { toast(err.message); }
+});
 /* ============================================================
    المحاسبة — تسجيل الدفعات
    ============================================================ */
@@ -2009,6 +2162,7 @@ async function renderDashboard() {
   $("#dash-stale").innerHTML = stale.length ? stale.map(b => bookingCard(b, "")).join("")
     : "<p class='muted'>لا توجد حجوزات عالقة.</p>";
   renderKpi();
+  renderIsoIndicators();
 }
 
 /* ============================================================
