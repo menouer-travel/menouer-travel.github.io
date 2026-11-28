@@ -346,6 +346,27 @@
       <div id="reports-list"></div>
     </section>
 
+    <!-- طلبات البحث -->
+    <section id="tab-requests" class="tabview hidden">
+      <h2 class="viewtitle">طلبات البحث — اسألي موس</h2>
+      <div class="card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">طلب بحث جديد</h3>
+        <p class="muted">موس مرتبط بالمنصات (بحث التذاكر، إيميل الوكالة وعروض الشركاء...). اكتبي واش تحوسي — أسعار تذاكر، عروض، تأشيرات — والرد يوصلك هنا وفي الإشعارات.</p>
+        <form id="form-request">
+          <label class="flabel">الموضوع / الوجهة</label>
+          <input id="rq-topic" class="finput" type="text" maxlength="200" placeholder="مثال: تذاكر الجزائر – قوانزو" required>
+          <label class="flabel">التواريخ</label>
+          <input id="rq-dates" class="finput" type="text" maxlength="100" placeholder="مثال: 10 – 25 جانفي 2027 (مرنة ±3 أيام)">
+          <label class="flabel">عدد المسافرين</label>
+          <input id="rq-pax" class="finput" type="number" min="1" max="50" value="1">
+          <label class="flabel">تفاصيل إضافية</label>
+          <textarea id="rq-details" class="finput" maxlength="500" placeholder="حقائب، مباشر ولا توقف، ميزانية الزبون..."></textarea>
+          <div class="form-btns"><button class="btn" type="submit">إرسال الطلب إلى موس</button></div>
+        </form>
+      </div>
+      <div id="requests-list"></div>
+    </section>
+
     <!-- الإشعارات -->
     <section id="tab-notifications" class="tabview hidden">
       <h2 class="viewtitle">الإشعارات</h2>
@@ -879,6 +900,7 @@ const TABS = [
   { id: "payments",      label: "المحاسبة",     show: () => canAccount() || canSell() },
   { id: "commissions",   label: "العمولات",     show: () => canSell() || isManager() },
   { id: "reports",       label: "التقارير",     show: () => true },
+  { id: "requests",      label: "طلبات البحث",  show: () => true },
   { id: "notifications", label: "الإشعارات",    show: () => true },
   { id: "admin",         label: "الإدارة",      show: () => isManager() }
 ];
@@ -896,7 +918,7 @@ function switchTab(id) {
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
   ({ dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings,
-     payments: renderPayments, commissions: renderCommissions, reports: renderReports,
+     payments: renderPayments, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
      notifications: renderNotifications, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
   refreshNotifBadge();
@@ -1969,6 +1991,40 @@ async function sendAutoReport() {
   } catch (err) { toast(err.message); }
 }
 $$("#auto-reports-card [data-auto-rep]").forEach(b => b.addEventListener("click", () => previewAutoReport(b.dataset.autoRep)));
+/* ---------- طلبات البحث (مرتبطة بموس) ---------- */
+async function renderRequests() {
+  const list = $("#requests-list");
+  if (!list) return;
+  try {
+    const q = isManager()
+      ? "search_requests?select=*&order=created_at.desc&limit=100"
+      : "search_requests?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=100";
+    const rows = await apiGet(q) || [];
+    list.innerHTML = rows.length ? rows.map(r => `
+      <div class="card">
+        <div class="rowline"><strong class="grow">${esc(r.topic)}</strong>
+        <span class="badge ${r.status === "answered" ? "b-conf" : "b-pend"}">${r.status === "answered" ? "تم الرد" : "قيد البحث"}</span></div>
+        <div class="muted">${isManager() ? "من: " + esc(staffName(r.employee_id)) + " — " : ""}${r.travel_dates ? "التواريخ: " + esc(r.travel_dates) + " — " : ""}مسافرون: ${r.passengers} — ${esc(String(r.created_at).slice(0, 10))}</div>
+        ${r.details ? `<div class="muted">${esc(r.details)}</div>` : ""}
+        ${r.status === "answered" && r.answer ? `<div style="margin-top:8px;padding:10px;border:1px solid var(--border);border-radius:10px"><strong>رد موس:</strong><br>${esc(r.answer).replace(/\n/g, "<br>")}</div>` : ""}
+      </div>`).join("") : "<p class='muted'>لا توجد طلبات بعد.</p>";
+  } catch (err) { list.innerHTML = "<p class='muted'>" + esc(err.message) + "</p>"; }
+}
+$("#form-request").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    const topic = $("#rq-topic").value.trim();
+    if (!topic) throw new Error("اكتبي الموضوع");
+    await apiPost("search_requests", {
+      employee_id: me.id, topic,
+      travel_dates: $("#rq-dates").value.trim(),
+      passengers: Number($("#rq-pax").value || 1),
+      details: $("#rq-details").value.trim()
+    });
+    await notify(managers(), "search_request", "طلب بحث جديد من " + me.name + ": " + topic, null, null);
+    toast("تبعث الطلب — الرد يوصلك في الإشعارات"); ev.target.reset(); $("#rq-pax").value = 1; renderRequests();
+  } catch (err) { toast(err.message); }
+});
 $("#form-satisfaction").addEventListener("submit", async ev => {
   ev.preventDefault();
   try {
