@@ -1039,16 +1039,16 @@ function waClientLink(c) {
 function clientDealStatus(c) {
   const mine = (cacheBookings || []).filter(b => b.client_id === c.id && b.stage !== "cancelled");
   if (!mine.length) return "—";
-  if (mine.some(b => b.stage === "confirmed")) return "تم الدفع — البيع مغلق";
-  if (mine.some(b => b.stage === "paid")) return "تم الدفع — بانتظار تأكيد البيع";
-  return "بانتظار الدفع";
+  if (mine.some(b => b.stage === "confirmed")) return "تم البيع";
+  if (mine.some(b => b.stage === "paid")) return "في انتظار التسوية";
+  return "في انتظار الدفع";
 }
 let clientsViewMode = "table";
 let currentDetailClient = null;
 function renderClientsTable(list) {
   $("#clients-list").innerHTML = list.length ? `
     <div style="overflow-x:auto"><table class="btable">
-      <tr><th>الزبون</th><th>الهاتف</th><th>القناة</th><th>الاهتمام</th><th>تاريخ الطلب (من/إلى)</th><th>الشراء</th><th>البيع</th><th>الربح</th><th>الدفع/البيع</th><th>التذكير</th><th>التصنيف</th><th>المتابعة</th><th>مسند إلى</th><th>اتصال</th></tr>
+      <tr><th>الزبون</th><th>الهاتف</th><th>القناة</th><th>الاهتمام</th><th>تاريخ الطلب (من/إلى)</th><th>الشراء</th><th>البيع</th><th>الربح</th><th>حالة البيع</th><th>التذكير</th><th>التصنيف</th><th>المتابعة</th><th>مسند إلى</th><th>اتصال</th></tr>
       ${list.map(c => `<tr data-crow="${c.id}" style="cursor:pointer">
         <td><strong>${esc(fullName(c))}</strong></td>
         <td class="ltr">${esc(c.phone || "")}</td>
@@ -1087,7 +1087,7 @@ async function openClientDetail(c) {
     <div class="rowline muted"><span>الاهتمام: <strong style="color:var(--text)">${esc(c.interest || "")}</strong></span><span>المتابعة: ${FOLLOW_LABEL[c.follow_status] || ""}</span></div>
     ${c.trip_from ? `<div class="rowline muted"><span>تاريخ الطلب: من <span class="ltr">${esc(c.trip_from)}</span>${c.trip_to ? ` إلى <span class="ltr">${esc(c.trip_to)}</span>` : ""}</span></div>` : ""}
     ${c.deal_buy != null || c.deal_sell != null ? `<div class="rowline muted"><span>مبلغ الشراء: ${c.deal_buy != null ? fmt(c.deal_buy) : "—"}</span><span>مبلغ البيع: ${c.deal_sell != null ? fmt(c.deal_sell) : "—"}</span><span>الربح: ${c.deal_buy != null && c.deal_sell != null ? fmt(Number(c.deal_sell) - Number(c.deal_buy)) : "—"}</span></div>` : ""}
-    <div class="rowline muted"><span>حالة الدفع/البيع: <strong style="color:var(--text)">${clientDealStatus(c)}</strong></span>${c.reminder_date ? `<span>التذكير: <span class="ltr">${esc(c.reminder_date)}</span></span>` : ""}</div>
+    <div class="rowline muted"><span>حالة البيع: <strong style="color:var(--text)">${clientDealStatus(c)}</strong></span>${c.reminder_date ? `<span>التذكير: <span class="ltr">${esc(c.reminder_date)}</span></span>` : ""}</div>
     <div class="rowline muted"><span>مسند إلى: ${esc(staffName(c.assigned_employee_id))}</span><span>تاريخ التسجيل: ${esc(String(c.created_at).slice(0, 10))}</span></div>
     ${c.notes ? `<p class="muted">ملاحظات: ${esc(c.notes)}</p>` : ""}
     <h4 style="margin:12px 0 6px">حجوزات الزبون (${mine.length}) — مجموع المدفوع: ${fmt(paid)}</h4>
@@ -1108,7 +1108,7 @@ function clientsExportRows() {
     "الاهتمام": c.interest || "", "تاريخ الطلب من": c.trip_from || "", "تاريخ الطلب إلى": c.trip_to || "",
     "مبلغ الشراء": c.deal_buy != null ? Number(c.deal_buy) : "", "مبلغ البيع": c.deal_sell != null ? Number(c.deal_sell) : "",
     "الربح": c.deal_buy != null && c.deal_sell != null ? Number(c.deal_sell) - Number(c.deal_buy) : "",
-    "حالة الدفع/البيع": clientDealStatus(c), "تاريخ التذكير": c.reminder_date || "",
+    "حالة البيع": clientDealStatus(c), "تاريخ التذكير": c.reminder_date || "",
     "التصنيف": PRIORITY_LABEL[c.priority] || "",
     "المتابعة": FOLLOW_LABEL[c.follow_status] || "", "مسند إلى": staffName(c.assigned_employee_id),
     "ملاحظات": c.notes || "", "تاريخ التسجيل": String(c.created_at).slice(0, 10)
@@ -1151,7 +1151,7 @@ $("#btn-clients-pdf") && $("#btn-clients-pdf").addEventListener("click", () => {
   const html = `<h2 style="text-align:center">منور ترافل — سجل الزبائن (${list.length}) — ${finDateStr(new Date())}</h2>
     <p style="text-align:center">تاريخ التصدير: ${st.date} — ${st.time} · صدّر بواسطة: ${esc(me.name)} · عدد الزبائن: ${list.length}</p>
     <table style="border-collapse:collapse;width:100%;font-size:12px" dir="rtl">
-    <tr><th ${th}>الزبون</th><th ${th}>الهاتف</th><th ${th}>القناة</th><th ${th}>الاهتمام</th><th ${th}>تاريخ الطلب</th><th ${th}>الشراء</th><th ${th}>البيع</th><th ${th}>الربح</th><th ${th}>الدفع/البيع</th><th ${th}>التصنيف</th><th ${th}>المتابعة</th><th ${th}>مسند إلى</th></tr>
+    <tr><th ${th}>الزبون</th><th ${th}>الهاتف</th><th ${th}>القناة</th><th ${th}>الاهتمام</th><th ${th}>تاريخ الطلب</th><th ${th}>الشراء</th><th ${th}>البيع</th><th ${th}>الربح</th><th ${th}>حالة البيع</th><th ${th}>التصنيف</th><th ${th}>المتابعة</th><th ${th}>مسند إلى</th></tr>
     ${list.map(c => `<tr><td ${td}>${esc(fullName(c))}</td><td ${td}>${esc(c.phone || "")}</td><td ${td}>${CHANNEL_LABEL[c.channel] || ""}</td><td ${td}>${esc(c.interest || "")}</td><td ${td}>${c.trip_from ? esc(c.trip_from) + (c.trip_to ? " / " + esc(c.trip_to) : "") : ""}</td><td ${td}>${c.deal_buy != null ? fmt(c.deal_buy) : ""}</td><td ${td}>${c.deal_sell != null ? fmt(c.deal_sell) : ""}</td><td ${td}>${c.deal_buy != null && c.deal_sell != null ? fmt(Number(c.deal_sell) - Number(c.deal_buy)) : ""}</td><td ${td}>${clientDealStatus(c)}</td><td ${td}>${PRIORITY_LABEL[c.priority] || ""}</td><td ${td}>${FOLLOW_LABEL[c.follow_status] || ""}</td><td ${td}>${esc(staffName(c.assigned_employee_id))}</td></tr>`).join("")}
     </table>`;
   openPrintDoc("سجل الزبائن", html);
