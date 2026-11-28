@@ -234,6 +234,10 @@
         <h3 style="margin-top:0">مهامي اليوم — رادار المتابعة الذكي</h3>
         <div id="missions-body"></div>
       </div>
+      <div class="card" id="reactivation-card" style="border:1.5px solid var(--amber)">
+        <h3 style="margin-top:0">إعادة التنشيط — حتى زبون ما يتنسى</h3>
+        <div id="reactivation-body"></div>
+      </div>
       <div class="toolbar">
         <input id="client-search" class="finput" type="search" placeholder="ابحث بالاسم ولا الرقم...">
         <select id="client-filter" class="finput">
@@ -994,6 +998,7 @@ function fillAssigneeSelect(sel, current) {
 }
 async function renderClients() {
   renderMissions();
+  renderReactivation();
   const q = ($("#client-search").value || "").trim().toLowerCase();
   const f = $("#client-filter").value;
   cacheClients = await apiGet("clients?select=*&order=created_at.desc&limit=500");
@@ -1042,6 +1047,44 @@ $("#client-filter").addEventListener("change", () => renderClients().catch(e => 
 $("#btn-add-client").addEventListener("click", () => openClientModal(null));
 
 /* ---------- جدول الزبائن + ملف الزبون + التصدير ---------- */
+function waReactivateLink(c) {
+  const msg = "سلام " + fullName(c) + "، معاك فريق Menouer Travel. " + (c.interest ? "كنت مهتم بـ: " + c.interest + ". " : "") + "عندنا عروض جديدة لهذا الموسم تناسبك — إذا تحب نبعثولك التفاصيل والأسعار. مرحبا بيك في أي وقت.";
+  return "https://wa.me/" + waPhone(c.phone || "") + "?text=" + encodeURIComponent(msg);
+}
+function waReferralMsg(b) {
+  const c = b.clients || {};
+  return "سلام " + fullName(c) + "، شكرا لثقتك في Menouer Travel — نتمنى رحلتك كانت في المستوى. إذا عجبتك خدمتنا، تقييمك يهمنا بزاف ويعاون زبائن آخرين يختارونا. وإذا تعرف شكون يحب يسافر ولا عندو مشروع سفر، عرفو بينا ومرحبا بيه عندنا. شكرا مرة أخرى.";
+}
+async function renderReactivation() {
+  const box = $("#reactivation-body");
+  if (!box) return;
+  if (isManager()) { box.innerHTML = "<p class='muted'>تظهر هنا لكل موظفة قائمة زبائنها اللي لازم يتعاود تنشيطهم.</p>"; return; }
+  try {
+    const clients = await apiGet("clients?select=id,first_name,last_name,phone,interest,priority,follow_status,created_at&assigned_to_id=eq." + me.id + "&order=created_at.asc&limit=500") || [];
+    const bookings = await apiGet("bookings?select=client_id,stage,trip_date,created_at&limit=500") || [];
+    const d14 = finDateStr(new Date(Date.now() - 14 * 864e5));
+    const d60 = finDateStr(new Date(Date.now() - 60 * 864e5));
+    const byClient = {};
+    bookings.forEach(b => { (byClient[b.client_id] = byClient[b.client_id] || []).push(b); });
+    const stale = [], dormant = [];
+    clients.forEach(c => {
+      const bs = byClient[c.id] || [];
+      const active = bs.filter(b => b.stage !== "cancelled");
+      const confirmed = bs.filter(b => b.stage === "confirmed");
+      if (!active.length && c.follow_status !== "converted" && String(c.created_at).slice(0, 10) <= d14) stale.push(c);
+      else if (confirmed.length) {
+        const lastTrip = confirmed.map(b => b.trip_date || "").sort().pop();
+        const recent = active.some(b => String(b.created_at).slice(0, 10) > d60);
+        if (lastTrip && lastTrip <= d60 && !recent) dormant.push(c);
+      }
+    });
+    const line = (c, link, label) => `<div class="rowline"><span class="grow"><b>${esc(fullName(c))}</b> — ${esc(c.interest || "بلا اهتمام مسجل")} <span class="muted">(${esc(c.phone || "")})</span></span><a class="btn small green" href="${link}" target="_blank" rel="noopener">${label}</a></div>`;
+    let h = "";
+    if (stale.length) h += "<p style='margin:6px 0'><b>مهتمون بلا متابعة منذ أكثر من 14 يوم (" + stale.length + "):</b></p>" + stale.slice(0, 5).map(c => line(c, waReactivateLink(c), "واتساب تنشيط")).join("");
+    if (dormant.length) h += "<p style='margin:10px 0 6px'><b>زبائن سافروا وما رجعوش منذ أكثر من 60 يوم (" + dormant.length + "):</b></p>" + dormant.slice(0, 5).map(c => line(c, waReactivateLink(c), "واتساب تنشيط")).join("");
+    box.innerHTML = h || "<p class='muted'>ما كاش زبائن للتنشيط درك — كلش متابَع. يعطيك الصحة.</p>";
+  } catch (e) { box.innerHTML = "<p class='muted'>تعذر تحميل قائمة التنشيط.</p>"; }
+}
 function waClientLink(c) {
   const parts = ["السلام عليكم " + fullName(c) + "، معاك وكالة منور ترافل."];
   if (c.interest) parts.push("بخصوص طلبك: " + c.interest + (c.trip_from ? " (من " + c.trip_from + (c.trip_to ? " إلى " + c.trip_to : "") + ")" : "") + ".");
@@ -2226,6 +2269,8 @@ $("#form-satisfaction").addEventListener("submit", async ev => {
       await notify(managers(), "quality", "حالة جودة: تقييم " + rating + "/5" + (complaint ? " (شكوى رسمية)" : "") + " على حجز " + fullName(b.clients || {}) + " — البائعة: " + staffName(b.created_by_id), b.id, b.client_id);
     }
     toast("تسجل رضا الزبون"); closeModal(ev.target); ev.target.reset(); renderBookings();
+    if (!complaint && rating >= 4 && b.clients && b.clients.phone)
+      openWaModal("زبون راضٍ (" + rating + "/5) — طلب تقييم وإحالة", waReferralMsg(b), b.clients.phone);
   } catch (err) { toast(err.message); }
 });
 /* ============================================================
