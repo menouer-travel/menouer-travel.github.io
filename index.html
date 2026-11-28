@@ -332,6 +332,17 @@
     <section id="tab-reports" class="tabview hidden">
       <h2 class="viewtitle">التقارير</h2>
       <button class="btn block" id="btn-add-report" type="button" style="margin-bottom:12px">+ تقرير جديد</button>
+      <div class="card hidden" id="auto-reports-card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">تقاريري الجاهزة — تتحسب وحدها من المنصة</h3>
+        <p class="muted">اختاري الفترة: المنصة تحسب مبيعاتك وأرباحك وزبائنك وعمولاتك وحدها، تراجعيهم وتبعثي بنقرة وحدة. يوصلو تلقائيا للمدير والمحاسبة (الشهري يدخل عمولاتك في الراتب).</p>
+        <div class="form-btns">
+          <button class="btn small" type="button" data-auto-rep="daily">تقرير اليوم</button>
+          <button class="btn small" type="button" data-auto-rep="weekly">تقرير الأسبوع</button>
+          <button class="btn small" type="button" data-auto-rep="half_monthly">نصف شهري</button>
+          <button class="btn small" type="button" data-auto-rep="monthly">شهري</button>
+        </div>
+        <div id="auto-rep-preview"></div>
+      </div>
       <div id="reports-list"></div>
     </section>
 
@@ -1874,6 +1885,90 @@ async function renderStaffDash() {
   } catch (err) { el.innerHTML = "<p class='muted'>" + esc(err.message) + "</p>"; }
 }
 $("#btn-sd-refresh") && $("#btn-sd-refresh").addEventListener("click", () => renderStaffDash());
+
+/* ---------- تقارير البائعة الآلية (جاهزة بنقرة) ---------- */
+function accountingIds() { return staff.filter(e => e.role === "accounting").map(e => e.id); }
+function reportRange(type) {
+  const now = new Date(); const today = finDateStr(now);
+  if (type === "daily") return { from: today, to: today, label: "اليوم " + today };
+  if (type === "weekly") { const f = finDateStr(new Date(now.getTime() - 6 * 864e5)); return { from: f, to: today, label: "الأسبوع " + f + " ← " + today }; }
+  const ym = today.slice(0, 7); const b = monthBounds(ym);
+  const last = finDateStr(new Date(new Date(b.next).getTime() - 864e5));
+  if (type === "monthly") return { from: b.first, to: last, label: "شهر " + ym };
+  const day = Number(today.slice(8, 10));
+  if (day <= 15) return { from: b.first, to: ym + "-15", label: "النصف الأول " + ym };
+  return { from: ym + "-16", to: last, label: "النصف الثاني " + ym };
+}
+let pendingAutoReport = null;
+async function computeSellerReport(type) {
+  const r = reportRange(type);
+  const inRange = ds => { const d = String(ds).slice(0, 10); return d >= r.from && d <= r.to; };
+  const pays = (await apiGet("payments?select=amount,cost,created_at,bookings(created_by_id,stage)&limit=1000") || [])
+    .filter(p => p.bookings && p.bookings.created_by_id === me.id && p.bookings.stage !== "cancelled" && inRange(p.created_at));
+  const salesAmount = pays.reduce((s, p) => s + Number(p.amount), 0);
+  const profit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
+  const clients = await apiGet("clients?select=*&limit=1000") || [];
+  const received = clients.filter(c => c.created_by_id === me.id && inRange(c.created_at));
+  const byPr = { interested: 0, very_interested: 0, top: 0 };
+  received.forEach(c => { if (byPr[c.priority] != null) byPr[c.priority]++; });
+  const waiting = clients.filter(c => c.assigned_employee_id === me.id && c.follow_status === "new").length;
+  const comms = (await apiGet("commissions?select=amount,created_at&employee_id=eq." + me.id + "&limit=500") || []).filter(x => x.amount != null && inRange(x.created_at));
+  const commTotal = comms.reduce((s, x) => s + Number(x.amount), 0);
+  const bookingsOpened = (await apiGet("bookings?select=id,created_at&created_by_id=eq." + me.id + "&limit=500") || []).filter(x => inRange(x.created_at)).length;
+  const notes = [
+    "تقرير آلي — " + r.label,
+    "حجوزات فتحتها: " + bookingsOpened,
+    "زبائن استقبلتهم: " + received.length + " (مهتم " + byPr.interested + " — مهتم جدا " + byPr.very_interested + " — الأكثر أهمية " + byPr.top + ")",
+    "عمولات الفترة: " + fmt(commTotal) + (type === "monthly" ? " — للإدراج في الراتب" : ""),
+    "زبائن في انتظار المتابعة الآن: " + waiting
+  ].join(" — ");
+  return {
+    label: r.label, commTotal,
+    body: {
+      author_employee_id: me.id, author_agent: null, period_type: type,
+      conversations: received.length, qualified_requests: byPr.very_interested + byPr.top,
+      sales_count: pays.length, sales_amount: salesAmount, profit,
+      transfers: 0, expenses: 0, special_cases: "", notes
+    }
+  };
+}
+async function previewAutoReport(type) {
+  const box = $("#auto-rep-preview");
+  if (!box) return;
+  box.innerHTML = "<p class='muted'>يتحسب...</p>";
+  try {
+    pendingAutoReport = await computeSellerReport(type);
+    const b = pendingAutoReport.body;
+    const others = staff.filter(e => e.id !== me.id && e.role !== "manager" && e.role !== "accounting");
+    box.innerHTML = `
+      <div class="card" style="margin-top:10px">
+        <strong>${PERIOD_LABEL[type] || type} — ${esc(pendingAutoReport.label)}</strong>
+        <p style="margin:6px 0">مبيعات: ${b.sales_count} (${fmt(b.sales_amount)}) — ربح: ${fmt(b.profit)} — زبائن جدد: ${b.conversations} — عمولات الفترة: ${fmt(pendingAutoReport.commTotal)}</p>
+        <p class="muted">${esc(b.notes)}</p>
+        <p class="muted">يرسل تلقائيا إلى: المدير + المحاسبة${type === "monthly" ? " (عمولاتك تدخل في الراتب)" : ""}</p>
+        ${others.length ? `<div class="muted">مستقبلون إضافيون (اختياري):</div>` + others.map(e => `<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 8px 4px 0"><input type="checkbox" class="auto-rep-extra" value="${e.id}"> ${esc(e.name)}</label>`).join("") : ""}
+        <div class="form-btns" style="margin-top:8px"><button class="btn" type="button" id="btn-send-auto-rep">إرسال التقرير</button></div>
+      </div>`;
+    $("#btn-send-auto-rep").addEventListener("click", sendAutoReport);
+  } catch (err) { box.innerHTML = "<p class='muted'>" + esc(err.message) + "</p>"; }
+}
+async function sendAutoReport() {
+  if (!pendingAutoReport) return;
+  try {
+    await apiPost("reports", pendingAutoReport.body);
+    const extras = $$(".auto-rep-extra").filter(x => x.checked).map(x => Number(x.value));
+    const targets = [...new Set([...managers(), ...accountingIds(), ...extras])];
+    const type = pendingAutoReport.body.period_type;
+    let msg = "تقرير " + (PERIOD_LABEL[type] || type) + " آلي جديد من " + me.name + " — مبيعات " + fmt(pendingAutoReport.body.sales_amount) + "، ربح " + fmt(pendingAutoReport.body.profit);
+    if (type === "monthly") msg += " — عمولات الشهر " + fmt(pendingAutoReport.commTotal) + " للإدراج في الراتب";
+    await notify(targets, "report", msg, null, null);
+    toast("تبعث التقرير للمدير والمحاسبة");
+    pendingAutoReport = null;
+    const box = $("#auto-rep-preview"); if (box) box.innerHTML = "";
+    renderReports();
+  } catch (err) { toast(err.message); }
+}
+$$("#auto-reports-card [data-auto-rep]").forEach(b => b.addEventListener("click", () => previewAutoReport(b.dataset.autoRep)));
 $("#form-satisfaction").addEventListener("submit", async ev => {
   ev.preventDefault();
   try {
@@ -2159,11 +2254,13 @@ $("#form-report").addEventListener("submit", async ev => {
   };
   try {
     await apiPost("reports", body);
-    await notify(managers(), "report", "تقرير " + PERIOD_LABEL[body.period_type] + " جديد من " + (body.author_agent || me.name), null, null);
+    await notify([...new Set([...managers(), ...accountingIds()])], "report", "تقرير " + PERIOD_LABEL[body.period_type] + " جديد من " + (body.author_agent || me.name), null, null);
     toast("تبعث التقرير"); closeModal(ev.target); renderReports();
   } catch (err) { toast(err.message); }
 });
 async function renderReports() {
+  const arc = $("#auto-reports-card");
+  if (arc) arc.classList.toggle("hidden", !(canSell() && !isManager()));
   const rows = await apiGet("reports?select=*&order=created_at.desc&limit=100");
   $("#reports-list").innerHTML = rows.length ? rows.map(r => `
     <div class="card">
