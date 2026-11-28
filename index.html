@@ -240,6 +240,9 @@
           <option value="interested">مهتم</option>
         </select>
         <button class="btn" id="btn-add-client" type="button">+ زبون جديد</button>
+        <button class="btn secondary" id="btn-clients-view" type="button">عرض: جدول</button>
+        <button class="btn secondary" id="btn-clients-xlsx" type="button">تصدير Excel</button>
+        <button class="btn secondary" id="btn-clients-pdf" type="button">تصدير PDF</button>
       </div>
       <div id="clients-list"></div>
     </section>
@@ -654,6 +657,18 @@
   </div>
 </div>
 
+<div id="modal-client-detail" class="modal hidden">
+  <div class="box">
+    <h3 id="cd-title">ملف الزبون</h3>
+    <div id="cd-body"></div>
+    <div class="form-btns">
+      <button class="btn" type="button" id="cd-book">حجز أولي</button>
+      <button class="btn secondary" type="button" id="cd-edit">تعديل الزبون</button>
+      <button class="btn gray" type="button" data-close>إغلاق</button>
+    </div>
+  </div>
+</div>
+
 <div id="modal-satisfaction" class="modal hidden">
   <div class="box">
     <h3>رضا الزبون بعد الرحلة</h3>
@@ -962,6 +977,8 @@ async function renderClients() {
   let list = cacheClients;
   if (f) list = list.filter(c => c.priority === f);
   if (q) list = list.filter(c => fullName(c).toLowerCase().includes(q) || (c.phone || "").includes(q) || (c.interest || "").toLowerCase().includes(q));
+  window._clientsFiltered = list;
+  if (clientsViewMode === "table") { renderClientsTable(list); return; }
   $("#clients-list").innerHTML = list.length ? list.map(c => `
     <div class="card">
       <div class="rowline">
@@ -979,6 +996,7 @@ async function renderClients() {
       </div>
       ${c.notes ? `<p class="muted" style="margin:7px 0 0">${esc(c.notes)}</p>` : ""}
       <div class="rowline" style="margin-top:10px">
+        <button class="btn small secondary" data-act="view" data-id="${c.id}">عرض الملف</button>
         ${canSell() ? `<button class="btn small" data-act="book" data-id="${c.id}">حجز أولي</button>` : ""}
         <button class="btn small secondary" data-act="edit" data-id="${c.id}">تعديل</button>
         <a class="btn small green" style="text-decoration:none" target="_blank" rel="noopener"
@@ -991,11 +1009,94 @@ async function renderClients() {
     if (!c) return;
     if (b.dataset.act === "edit") openClientModal(c);
     if (b.dataset.act === "book") openBookingModal(c);
+    if (b.dataset.act === "view") openClientDetail(c);
   }));
 }
 $("#client-search").addEventListener("input", () => renderClients().catch(e => toast(e.message)));
 $("#client-filter").addEventListener("change", () => renderClients().catch(e => toast(e.message)));
 $("#btn-add-client").addEventListener("click", () => openClientModal(null));
+
+/* ---------- جدول الزبائن + ملف الزبون + التصدير ---------- */
+let clientsViewMode = "table";
+let currentDetailClient = null;
+function renderClientsTable(list) {
+  $("#clients-list").innerHTML = list.length ? `
+    <div style="overflow-x:auto"><table class="btable">
+      <tr><th>الزبون</th><th>الهاتف</th><th>القناة</th><th>الاهتمام</th><th>التصنيف</th><th>المتابعة</th><th>مسند إلى</th><th>اتصال</th></tr>
+      ${list.map(c => `<tr data-crow="${c.id}" style="cursor:pointer">
+        <td><strong>${esc(fullName(c))}</strong></td>
+        <td class="ltr">${esc(c.phone || "")}</td>
+        <td>${CHANNEL_LABEL[c.channel] || ""}</td>
+        <td>${esc(c.interest || "")}</td>
+        <td><span class="badge ${PRIORITY_CLASS[c.priority]}">${PRIORITY_LABEL[c.priority]}</span></td>
+        <td>${FOLLOW_LABEL[c.follow_status] || ""}</td>
+        <td>${esc(staffName(c.assigned_employee_id))}</td>
+        <td>${c.phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(c.phone)}">واتساب</a>` : ""}</td>
+      </tr>`).join("")}
+    </table></div>
+    <p class="muted">اضغطي على أي سطر في الجدول باش يفتح ملف الزبون كامل (معلوماتو + حجوزاتو + الاتصال بيه).</p>`
+    : "<div class='empty'>لا يوجد زبائن بهذا البحث.</div>";
+  $$("#clients-list [data-crow]").forEach(tr => tr.addEventListener("click", ev => {
+    if (ev.target.closest("a")) return;
+    const c = cacheClients.find(x => x.id === Number(tr.dataset.crow));
+    if (c) openClientDetail(c);
+  }));
+}
+async function openClientDetail(c) {
+  currentDetailClient = c;
+  $("#cd-title").textContent = "ملف الزبون — " + fullName(c);
+  try { await loadBookingsJoined(); } catch (e) {}
+  const mine = (cacheBookings || []).filter(b => b.client_id === c.id);
+  const paid = mine.filter(b => b.stage !== "cancelled").reduce((s, b) => s + (b.payments || []).reduce((x, p) => x + Number(p.amount), 0), 0);
+  $("#cd-body").innerHTML = `
+    <div class="rowline muted"><span>الهاتف: <span class="ltr">${esc(c.phone || "")}</span></span>
+      ${c.phone ? `<span><a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(c.phone)}">واتساب</a> <a class="btn small secondary" href="tel:${esc((c.phone || "").replace(/\s/g, ""))}">اتصال</a></span>` : ""}</div>
+    <div class="rowline muted"><span>القناة: ${CHANNEL_LABEL[c.channel] || ""}</span><span>التصنيف: ${PRIORITY_LABEL[c.priority] || ""}</span></div>
+    <div class="rowline muted"><span>الاهتمام: <strong style="color:var(--text)">${esc(c.interest || "")}</strong></span><span>المتابعة: ${FOLLOW_LABEL[c.follow_status] || ""}</span></div>
+    <div class="rowline muted"><span>مسند إلى: ${esc(staffName(c.assigned_employee_id))}</span><span>تاريخ التسجيل: ${esc(String(c.created_at).slice(0, 10))}</span></div>
+    ${c.notes ? `<p class="muted">ملاحظات: ${esc(c.notes)}</p>` : ""}
+    <h4 style="margin:12px 0 6px">حجوزات الزبون (${mine.length}) — مجموع المدفوع: ${fmt(paid)}</h4>
+    ${mine.length ? mine.map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(b.service || "")}${b.trip_date ? " — رحلة " + esc(b.trip_date) : ""}</span><span class="badge ${STAGE_CLASS[b.stage]}">${STAGE_LABEL[b.stage]}</span></div>`).join("") : "<p class='muted'>لا توجد حجوزات بعد.</p>"}`;
+  openModal("#modal-client-detail");
+}
+$("#cd-book") && $("#cd-book").addEventListener("click", () => { if (currentDetailClient) { $("#modal-client-detail").classList.add("hidden"); openBookingModal(currentDetailClient); } });
+$("#cd-edit") && $("#cd-edit").addEventListener("click", () => { if (currentDetailClient) { $("#modal-client-detail").classList.add("hidden"); openClientModal(currentDetailClient); } });
+$("#btn-clients-view") && $("#btn-clients-view").addEventListener("click", ev => {
+  clientsViewMode = clientsViewMode === "table" ? "cards" : "table";
+  ev.target.textContent = "عرض: " + (clientsViewMode === "table" ? "جدول" : "بطاقات");
+  renderClients();
+});
+function clientsExportRows() {
+  const list = window._clientsFiltered || cacheClients || [];
+  return list.map(c => ({
+    "الزبون": fullName(c), "الهاتف": c.phone || "", "القناة": CHANNEL_LABEL[c.channel] || "",
+    "الاهتمام": c.interest || "", "التصنيف": PRIORITY_LABEL[c.priority] || "",
+    "المتابعة": FOLLOW_LABEL[c.follow_status] || "", "مسند إلى": staffName(c.assigned_employee_id),
+    "ملاحظات": c.notes || "", "تاريخ التسجيل": String(c.created_at).slice(0, 10)
+  }));
+}
+$("#btn-clients-xlsx") && $("#btn-clients-xlsx").addEventListener("click", () => {
+  if (typeof XLSX === "undefined") { toast("مكتبة الإكسال ما تحملتش — تأكدي من الإنترنت وعاودي"); return; }
+  const rows = clientsExportRows();
+  if (!rows.length) { toast("لا يوجد زبائن للتصدير"); return; }
+  const ws = XLSX.utils.json_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "الزبائن");
+  XLSX.writeFile(wb, "سجل_زبائن_منور_ترافل.xlsx");
+  toast("تحمل ملف الإكسال");
+});
+$("#btn-clients-pdf") && $("#btn-clients-pdf").addEventListener("click", () => {
+  const list = window._clientsFiltered || cacheClients || [];
+  if (!list.length) { toast("لا يوجد زبائن للتصدير"); return; }
+  const th = "style='border:1px solid #999;padding:5px;background:#eee'";
+  const td = "style='border:1px solid #999;padding:5px'";
+  const html = `<h2 style="text-align:center">منور ترافل — سجل الزبائن (${list.length}) — ${finDateStr(new Date())}</h2>
+    <table style="border-collapse:collapse;width:100%;font-size:12px" dir="rtl">
+    <tr><th ${th}>الزبون</th><th ${th}>الهاتف</th><th ${th}>القناة</th><th ${th}>الاهتمام</th><th ${th}>التصنيف</th><th ${th}>المتابعة</th><th ${th}>مسند إلى</th></tr>
+    ${list.map(c => `<tr><td ${td}>${esc(fullName(c))}</td><td ${td}>${esc(c.phone || "")}</td><td ${td}>${CHANNEL_LABEL[c.channel] || ""}</td><td ${td}>${esc(c.interest || "")}</td><td ${td}>${PRIORITY_LABEL[c.priority] || ""}</td><td ${td}>${FOLLOW_LABEL[c.follow_status] || ""}</td><td ${td}>${esc(staffName(c.assigned_employee_id))}</td></tr>`).join("")}
+    </table>`;
+  openPrintDoc("سجل الزبائن", html);
+});
 
 function openClientModal(c) {
   $("#client-modal-title").textContent = c ? "تعديل زبون" : "زبون جديد";
