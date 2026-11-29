@@ -575,6 +575,7 @@
           <label class="flabel">النوع</label><select id="td-kind" class="finput"><option value="tender">صفقة</option><option value="consultation">استشارة</option></select>
           <label class="flabel">الحالة</label><select id="td-status" class="finput"><option value="preparation">قيد التحضير</option><option value="ready">جاهز للإيداع</option><option value="deposited">تم الإيداع</option><option value="won">فزنا بها</option><option value="lost">خسرناها</option><option value="cancelled">ملغية</option></select>
           <label class="flabel">آخر أجل للإيداع</label><input id="td-deadline" class="finput" type="date">
+          <label class="flabel">التصنيف</label><select id="td-priority" class="finput"><option value="available">متاحة</option><option value="proposed">مقترحة للمشاركة</option><option value="important">مهمة</option><option value="very_important">مهمة جداً</option><option value="top">الأكثر أهمية</option></select>
           <label class="flabel">قيمة الصفقة (دج)</label><input id="td-amount" class="finput" type="number" min="0" step="1">
           <label class="flabel">الربح عند الفوز (دج)</label><input id="td-profit" class="finput" type="number" min="0" step="1">
           <label class="flabel">مصاريف الخسارة (دج)</label><input id="td-loss" class="finput" type="number" min="0" step="1">
@@ -2553,7 +2554,7 @@ async function renderKpi() {
 }
 $("#btn-kpi-refresh") && $("#btn-kpi-refresh").addEventListener("click", () => renderKpi());
 $("#form-company-doc") && $("#form-company-doc").addEventListener("submit", async ev => { ev.preventDefault(); try { await apiPost("company_documents", { name: $("#cd-name").value.trim(), company: $("#cd-company").value, category: $("#cd-category").value, expiry_date: $("#cd-expiry").value || null, notes: $("#cd-notes").value.trim() || null }); ev.target.reset(); toast("تزادت الوثيقة"); renderTenders(); } catch (e) { toast(e.message); } });
-$("#form-tender") && $("#form-tender").addEventListener("submit", async ev => { ev.preventDefault(); try { const num = id => $("#" + id).value === "" ? null : Number($("#" + id).value); const body = { title: $("#td-title").value.trim(), client_org: $("#td-org").value.trim() || null, reference: $("#td-ref").value.trim() || null, deposit_deadline: $("#td-deadline").value || null, notes: $("#td-notes").value.trim() || null, kind: $("#td-kind").value, status: $("#td-status").value, amount: num("td-amount"), profit: num("td-profit"), loss_cost: num("td-loss") }; if (editingTenderId) { await apiPatch("tenders?id=eq." + editingTenderId, body); editingTenderId = null; $("#td-submit").textContent = "إضافة صفقة"; toast("تعدلت الصفقة"); } else { body.created_by_id = me.id; await apiPost("tenders", body); toast("تزادت الصفقة"); } ev.target.reset(); renderTenders(); } catch (e) { toast(e.message); } });
+$("#form-tender") && $("#form-tender").addEventListener("submit", async ev => { ev.preventDefault(); try { const num = id => $("#" + id).value === "" ? null : Number($("#" + id).value); const body = { title: $("#td-title").value.trim(), client_org: $("#td-org").value.trim() || null, reference: $("#td-ref").value.trim() || null, deposit_deadline: $("#td-deadline").value || null, notes: $("#td-notes").value.trim() || null, kind: $("#td-kind").value, status: $("#td-status").value, priority: $("#td-priority").value, amount: num("td-amount"), profit: num("td-profit"), loss_cost: num("td-loss") }; if (editingTenderId) { await apiPatch("tenders?id=eq." + editingTenderId, body); editingTenderId = null; $("#td-submit").textContent = "إضافة صفقة"; toast("تعدلت الصفقة"); } else { body.created_by_id = me.id; await apiPost("tenders", body); toast("تزادت الصفقة"); } ev.target.reset(); renderTenders(); } catch (e) { toast(e.message); } });
 $("#form-tender-doc") && $("#form-tender-doc").addEventListener("submit", async ev => { ev.preventDefault(); if (!selectedTenderId) { toast("افتح صفقة أولا"); return; } try { await apiPost("tender_documents", { tender_id: selectedTenderId, name: $("#tdd-name").value.trim(), file_part: $("#tdd-part").value, status: "missing" }); ev.target.reset(); renderTenders(); } catch (e) { toast(e.message); } });
 $("#btn-dash-notify") && $("#btn-dash-notify").addEventListener("click", async () => {
   const txt = ($("#dash-notify-text").value || "").trim();
@@ -3154,18 +3155,42 @@ async function computeHrReport(type) {
   ].join(" — ");
   return { label: r.label, commTotal: 0, body: { author_employee_id: me.id, author_agent: null, period_type: type, conversations: 0, qualified_requests: 0, sales_count: 0, sales_amount: 0, profit: 0, transfers: 0, expenses: 0, special_cases: "حضور " + att.length + " — غياب " + absences + " — تأخر " + lates + " — حوادث " + incs.length, notes } };
 }
+async function computeTendersReport(type) {
+  const r = reportRange(type);
+  const inRange = ds => { const d = String(ds).slice(0, 10); return d >= r.from && d <= r.to; };
+  const all = await apiGet("tenders?select=*&limit=500") || [];
+  const fresh = all.filter(t => inRange(t.created_at));
+  const isOpen = t => !["deposited", "won", "lost", "cancelled"].includes(t.status);
+  const won = fresh.filter(t => t.status === "won");
+  const lost = fresh.filter(t => t.status === "lost");
+  const deposited = fresh.filter(t => t.status === "deposited");
+  const wonProfit = won.reduce((s, t) => s + Number(t.profit || 0), 0);
+  const lostCost = lost.reduce((s, t) => s + Number(t.loss_cost || 0), 0);
+  const depAmount = deposited.concat(won).reduce((s, t) => s + Number(t.amount || 0), 0);
+  const in7 = new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10);
+  const todayS = new Date().toISOString().slice(0, 10);
+  const dueSoon = all.filter(t => isOpen(t) && t.deposit_deadline && t.deposit_deadline >= todayS && t.deposit_deadline <= in7);
+  const notes = [
+    "تقرير مناقصات آلي — " + r.label,
+    "مناقصات جديدة في الفترة: " + fresh.length + " (صفقات " + fresh.filter(t => (t.kind || "tender") === "tender").length + " — استشارات " + fresh.filter(t => t.kind === "consultation").length + ")",
+    "أودعت: " + deposited.length + " — ناجحة: " + won.length + " بأرباح " + fmt(wonProfit) + " — خاسرة: " + lost.length + " بمصاريف " + fmt(lostCost),
+    "المتاحة الآن: " + all.filter(isOpen).length + " — منها «الأكثر أهمية»: " + all.filter(t => t.priority === "top" && isOpen(t)).length,
+    "آجال في الأسبوع الجاي: " + (dueSoon.length ? dueSoon.map(t => t.title + " (" + t.deposit_deadline + ")").join("؛ ") : "لا شيء")
+  ].join(" — ");
+  return { label: r.label, commTotal: 0, body: { author_employee_id: me.id, author_agent: null, period_type: type, conversations: fresh.length, qualified_requests: fresh.filter(t => ["proposed", "important", "very_important", "top"].includes(t.priority)).length, sales_count: deposited.length + won.length, sales_amount: depAmount, profit: wonProfit, transfers: lost.length, expenses: lostCost, special_cases: "", notes } };
+}
 async function previewAutoReport(type) {
   const box = $("#auto-rep-preview");
   if (!box) return;
   box.innerHTML = "<p class='muted'>يتحسب...</p>";
   try {
-    pendingAutoReport = await (me.role === "hr" ? computeHrReport(type) : computeSellerReport(type));
+    pendingAutoReport = await (me.role === "hr" ? computeHrReport(type) : me.role === "tenders" ? computeTendersReport(type) : computeSellerReport(type));
     const b = pendingAutoReport.body;
     const others = staff.filter(e => e.id !== me.id && e.role !== "manager" && e.role !== "accounting");
     box.innerHTML = `
       <div class="card" style="margin-top:10px">
         <strong>${PERIOD_LABEL[type] || type} — ${esc(pendingAutoReport.label)}</strong>
-        ${me.role === "hr" ? `<p style="margin:6px 0">${esc(b.notes)}</p>` : `<p style="margin:6px 0">مبيعات: ${b.sales_count} (${fmt(b.sales_amount)}) — ربح: ${fmt(b.profit)} — زبائن جدد: ${b.conversations} — عمولات الفترة: ${fmt(pendingAutoReport.commTotal)}</p><p class="muted">${esc(b.notes)}</p>`}
+        ${(me.role === "hr" || me.role === "tenders") ? `<p style="margin:6px 0">${esc(b.notes)}</p>` : `<p style="margin:6px 0">مبيعات: ${b.sales_count} (${fmt(b.sales_amount)}) — ربح: ${fmt(b.profit)} — زبائن جدد: ${b.conversations} — عمولات الفترة: ${fmt(pendingAutoReport.commTotal)}</p><p class="muted">${esc(b.notes)}</p>`}
         <p class="muted">يرسل تلقائيا إلى: المدير + المحاسبة + الموارد البشرية${type === "monthly" ? " (عمولاتك تدخل في الراتب)" : ""}</p>
         ${others.length ? `<div class="muted">مستقبلون إضافيون (اختياري):</div>` + others.map(e => `<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 8px 4px 0"><input type="checkbox" class="auto-rep-extra" value="${e.id}"> ${esc(e.name)}</label>`).join("") : ""}
         <div class="form-btns" style="margin-top:8px"><button class="btn" type="button" id="btn-send-auto-rep">إرسال التقرير</button></div>
@@ -3704,6 +3729,15 @@ async function renderCommissions() {
 $("#btn-add-report").addEventListener("click", () => {
   $("#rp-source").innerHTML = `<option value="me">أنا — ${esc(me.name)}</option>` +
     AGENTS.map(a => `<option value="agent:${esc(a)}">${esc(a)}</option>`).join("");
+  if (me && me.role === "tenders") {
+    const setLbl = (id, txt) => { const el = $("#" + id); if (el && el.previousElementSibling) el.previousElementSibling.textContent = txt; };
+    setLbl("rp-conv", "مناقصات درستها / دخلت في الفترة");
+    setLbl("rp-qual", "مناقصات مقترحة للمشاركة");
+    setLbl("rp-salescount", "عروض أودعتها");
+    setLbl("rp-salesamount", "قيمة العروض المودعة والناجحة (دج)");
+    setLbl("rp-profit", "أرباح الصفقات الناجحة (دج)");
+    setLbl("rp-transfers", "عروض خسرتها");
+  }
   openModal("#modal-report");
 });
 $("#form-report").addEventListener("submit", async ev => {
@@ -3762,7 +3796,8 @@ function reportPrintHtml(r) {
 }
 async function renderReports() {
   const arc = $("#auto-reports-card");
-  if (arc) arc.classList.toggle("hidden", !((canSell() || (me && me.role === "hr")) && !isManager()));
+  if (arc) arc.classList.toggle("hidden", !((canSell() || (me && (me.role === "hr" || me.role === "tenders"))) && !isManager()));
+  if (arc && me && me.role === "tenders") { const p = arc.querySelector("p.muted"); if (p) p.textContent = "اختاري الفترة: المنصة تحسب مناقصاتك وحدها — الجديدة، المودعة، الناجحة بأرباحها، الخاسرة بمصاريفها، والآجال القريبة — تراجعيهم وتبعثي بنقرة وحدة. يوصلو تلقائيا للمدير والمحاسبة."; }
   const allRows = await apiGet("reports?select=*&order=created_at.desc&limit=100");
   const rows = isManager() ? allRows : allRows.filter(r => r.author_employee_id === me.id);
   $("#reports-list").innerHTML = rows.length ? rows.map(r => `
@@ -4072,7 +4107,7 @@ async function renderHome() {
       cards.push(card(salDue, "رواتب مستحقة قريبة"));
       cards.push(card(unread.length, "إشعارات غير مقروءة"));
     } else if (me.role === "tenders") {
-      const trows = await apiGet("tenders?select=status,kind,profit,loss_cost&limit=500") || [];
+      const trows = await apiGet("tenders?select=status,kind,profit,loss_cost,priority&limit=500") || [];
       const isOpen = t => !["deposited", "won", "lost", "cancelled"].includes(t.status);
       cards.push(card(trows.filter(t => (t.kind || "tender") === "tender" && isOpen(t)).length, "صفقات متاحة"));
       cards.push(card(trows.filter(t => t.kind === "consultation" && isOpen(t)).length, "استشارات متاحة"));
@@ -4080,6 +4115,7 @@ async function renderHome() {
       cards.push(card(trows.filter(t => t.status === "won").length, "عروض ناجحة"));
       cards.push(card(fmt(trows.filter(t => t.status === "won").reduce((s, t) => s + Number(t.profit || 0), 0)), "أرباح الصفقات الناجحة"));
       cards.push(card(fmt(trows.filter(t => t.status === "lost").reduce((s, t) => s + Number(t.loss_cost || 0), 0)), "خسائر العروض الخاسرة"));
+      cards.push(card(trows.filter(t => t.priority === "top" && isOpen(t)).length, "مناقصات «الأكثر أهمية» الآن"));
       cards.push(card(unread.length, "إشعارات غير مقروءة"));
     } else {
       const mine = cacheBookings.filter(b => b.created_by_id === me.id);
@@ -4327,6 +4363,9 @@ let editingTenderId = null;
 const DOC_CAT_LABEL = { administrative: "إدارية", technique: "تقنية", financiere: "مالية", autre: "أخرى" };
 const COMPANY_LABEL = { menouer: "منور ترافل", ziama: "ZIAMA GROUP", both: "الزوج" };
 const TENDER_STATUS = { preparation: "قيد التحضير", ready: "جاهز للإيداع", deposited: "تم الإيداع", won: "فزنا بها", lost: "خسرناها", cancelled: "ملغية" };
+const TENDER_PRIORITY = { available: "متاحة", proposed: "مقترحة للمشاركة", important: "مهمة", very_important: "مهمة جداً", top: "الأكثر أهمية" };
+const TENDER_PRIO_W = { top: 0, very_important: 1, important: 2, proposed: 3, available: 4 };
+const TENDER_PRIO_STYLE = { top: "background:#dc2626;color:#fff", very_important: "background:#ea580c;color:#fff", important: "background:#7c3aed;color:#fff", proposed: "background:#2563eb;color:#fff", available: "" };
 const PART_LABEL = { administratif: "الملف الإداري", technique: "الملف التقني", financier: "الملف المالي" };
 function docExpiryBadge(d) {
   if (!d.expiry_date) return '<span class="badge">بدون تاريخ انتهاء</span>';
@@ -4348,19 +4387,19 @@ async function renderTenders() {
       <button class="btn small danger" type="button" data-cd-del="${d.id}">حذف</button>
     </div>`).join("") : `<p class="muted">لا وثائق مسجلة بعد — زيدوا الوثائق الدائمة للشركة (سجل تجاري، شهادات، كشوف...).</p>`;
   $$("#company-docs-list [data-cd-del]").forEach(b => b.addEventListener("click", async () => { if (!confirm("حذف هذه الوثيقة من السجل؟")) return; await apiDelete("company_documents?id=eq." + b.dataset.cdDel); renderTenders().catch(e => toast(e.message)); }));
-  const tenders = await apiGet("tenders?select=*&order=created_at.desc&limit=100") || [];
+  const tenders = (await apiGet("tenders?select=*&order=created_at.desc&limit=100") || []).sort((a, b) => ((TENDER_PRIO_W[a.priority] != null ? TENDER_PRIO_W[a.priority] : 4) - (TENDER_PRIO_W[b.priority] != null ? TENDER_PRIO_W[b.priority] : 4)) || String(a.deposit_deadline || "9999") < String(b.deposit_deadline || "9999") ? -1 : 1);
   $("#tenders-list").innerHTML = tenders.length ? tenders.map(t => {
     const dl = t.deposit_deadline ? Math.round((new Date(t.deposit_deadline) - new Date(today)) / 864e5) : null;
     const dlBadge = dl === null ? "" : dl < 0 ? `<span class="badge" style="background:#6b7280;color:#fff">فات الأجل منذ ${-dl} يوم</span>` : dl <= 3 ? `<span class="badge" style="background:#dc2626;color:#fff">الأجل خلال ${dl} يوم — ${t.deposit_deadline}</span>` : `<span class="badge">الأجل: ${t.deposit_deadline}</span>`;
     return `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)">
       <span class="grow"><strong>${esc(t.title)}</strong> <span class="muted">${t.client_org ? "— " + esc(t.client_org) : ""}${t.reference ? " — مرجع " + esc(t.reference) : ""}</span></span>
-      ${dlBadge}<span class="badge">${t.kind === "consultation" ? "استشارة" : "صفقة"}</span><span class="badge b-conf">${TENDER_STATUS[t.status] || t.status}</span>${t.amount ? `<span class="muted">${fmt(t.amount)}</span>` : ""}
+      ${dlBadge}<span class="badge" style="${TENDER_PRIO_STYLE[t.priority] || ""}">${TENDER_PRIORITY[t.priority] || "متاحة"}</span><span class="badge">${t.kind === "consultation" ? "استشارة" : "صفقة"}</span><span class="badge b-conf">${TENDER_STATUS[t.status] || t.status}</span>${t.amount ? `<span class="muted">${fmt(t.amount)}</span>` : ""}
       <button class="btn small" type="button" data-td-open="${t.id}">الوثائق المطلوبة</button>
       <button class="btn small secondary" type="button" data-td-edit="${t.id}">تعديل</button>
     </div>`;
   }).join("") : `<p class="muted">لا صفقات مسجلة بعد.</p>`;
   $$("#tenders-list [data-td-open]").forEach(b => b.addEventListener("click", () => { selectedTenderId = Number(b.dataset.tdOpen); renderTenderDocs(tenders).catch(e => toast(e.message)); }));
-  $$("#tenders-list [data-td-edit]").forEach(b => b.addEventListener("click", () => { const t = tenders.find(x => x.id === Number(b.dataset.tdEdit)); if (!t) return; editingTenderId = t.id; $("#td-title").value = t.title || ""; $("#td-org").value = t.client_org || ""; $("#td-ref").value = t.reference || ""; $("#td-deadline").value = t.deposit_deadline || ""; $("#td-notes").value = t.notes || ""; $("#td-kind").value = t.kind || "tender"; $("#td-status").value = TENDER_STATUS[t.status] ? t.status : "preparation"; $("#td-amount").value = t.amount == null ? "" : t.amount; $("#td-profit").value = t.profit == null ? "" : t.profit; $("#td-loss").value = t.loss_cost == null ? "" : t.loss_cost; $("#td-submit").textContent = "حفظ التعديل"; $("#form-tender").scrollIntoView({ behavior: "smooth", block: "center" }); }));
+  $$("#tenders-list [data-td-edit]").forEach(b => b.addEventListener("click", () => { const t = tenders.find(x => x.id === Number(b.dataset.tdEdit)); if (!t) return; editingTenderId = t.id; $("#td-title").value = t.title || ""; $("#td-org").value = t.client_org || ""; $("#td-ref").value = t.reference || ""; $("#td-deadline").value = t.deposit_deadline || ""; $("#td-notes").value = t.notes || ""; $("#td-kind").value = t.kind || "tender"; $("#td-status").value = TENDER_STATUS[t.status] ? t.status : "preparation"; $("#td-priority").value = TENDER_PRIORITY[t.priority] ? t.priority : "available"; $("#td-amount").value = t.amount == null ? "" : t.amount; $("#td-profit").value = t.profit == null ? "" : t.profit; $("#td-loss").value = t.loss_cost == null ? "" : t.loss_cost; $("#td-submit").textContent = "حفظ التعديل"; $("#form-tender").scrollIntoView({ behavior: "smooth", block: "center" }); }));
   if (selectedTenderId) renderTenderDocs(tenders).catch(() => {});
 }
 async function renderTenderDocs(tenders) {
