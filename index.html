@@ -324,7 +324,11 @@
           <option value="confirmed">بيع مؤكد</option>
           <option value="cancelled">ملغي</option>
         </select>
+        <select id="booking-seller" class="finput">
+          <option value="">كل البائعين</option>
+        </select>
       </div>
+      <div id="bookings-summary" style="margin:4px 0 10px"></div>
       <div id="bookings-list"></div>
     </section>
 
@@ -1759,9 +1763,19 @@ async function loadBookingsJoined() {
 }
 async function renderBookings() {
   const f = $("#booking-filter").value;
+  const selEl = $("#booking-seller");
+  const curSel = selEl.value;
+  selEl.innerHTML = '<option value="">كل البائعين</option>' + staff.filter(e => e.active !== false).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("");
+  selEl.value = curSel;
   await loadBookingsJoined();
   let list = cacheBookings;
   if (f) list = list.filter(b => b.stage === f);
+  if (curSel) list = list.filter(b => b.created_by_id === Number(curSel));
+  const conf = list.filter(b => b.stage === "confirmed");
+  let paidSum = 0, profSum = 0;
+  list.forEach(b => (b.payments || []).forEach(p => { paidSum += Number(p.amount || 0); profSum += Number(p.amount || 0) - Number(p.cost || 0); }));
+  const who = curSel ? ("مبيعات " + staffName(Number(curSel))) : "كل البائعين";
+  $("#bookings-summary").innerHTML = `<div class="chips"><span class="chip">${who}: ${list.length} حجز</span><span class="chip">بيع مؤكد: ${conf.length}</span><span class="chip">مجموع المدفوع: ${fmt(paidSum)}</span><span class="chip">الربح: ${fmt(profSum)}</span></div>`;
   $("#bookings-list").innerHTML = list.length ? list.map(b => {
     let actions = "";
     if (b.stage === "preliminary" && canAccount())
@@ -1797,6 +1811,7 @@ async function renderBookings() {
   }));
 }
 $("#booking-filter").addEventListener("change", () => renderBookings().catch(e => toast(e.message)));
+$("#booking-seller").addEventListener("change", () => renderBookings().catch(e => toast(e.message)));
 
 async function confirmSale(b) {
   const pay = b.payments && b.payments[0];
