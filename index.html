@@ -3956,6 +3956,9 @@ async function renderHome() {
       cards.push(card(fmt(profit), "ربح " + pLbl));
       cards.push(card(cacheBookings.filter(b => b.stage === "preliminary").length, "حجوزات بانتظار الدفع"));
       cards.push(card(unread.length, "إشعارات غير مقروءة"));
+      const debtsAll = await apiGet("debts?select=amount_total,amount_paid,direction&limit=500") || [];
+      const debtTotal = debtsAll.filter(d => d.direction === "receivable").reduce((s, d) => s + Math.max(0, Number(d.amount_total) - Number(d.amount_paid)), 0);
+      cards.push(card(fmt(debtTotal), "ديون مستحقة غير مسددة"));
     } else if (isHR()) {
       let pend = 0;
       try { pend = (await apiGet("hr_approvals?select=id&status=eq.pending&limit=200") || []).length; } catch (e) {}
