@@ -431,13 +431,26 @@
         <p class="muted">موس مرتبط بالمنصات (بحث التذاكر، إيميل الوكالة وعروض الشركاء...). اكتبي واش تحوسي — أسعار تذاكر، عروض، تأشيرات — والرد يوصلك هنا وفي الإشعارات.</p>
         <form id="form-request">
           <label class="flabel">الموضوع / الوجهة</label>
-          <input id="rq-topic" class="finput" type="text" maxlength="200" placeholder="مثال: تذاكر الجزائر – قوانزو" required>
+          <input id="rq-topic" class="finput" type="text" maxlength="200" placeholder="مثال: تذاكر الجزائر – قوانزو">
           <label class="flabel">التواريخ</label>
           <input id="rq-dates" class="finput" type="text" maxlength="100" placeholder="مثال: 10 – 25 جانفي 2027 (مرنة ±3 أيام)">
           <label class="flabel">عدد المسافرين</label>
           <input id="rq-pax" class="finput" type="number" min="1" max="50" value="1">
           <label class="flabel">تفاصيل إضافية</label>
           <textarea id="rq-details" class="finput" maxlength="500" placeholder="حقائب، مباشر ولا توقف، ميزانية الزبون..."></textarea>
+          <div style="margin-top:10px;padding:10px;border:1.5px dashed var(--violet);border-radius:10px">
+            <div style="font-weight:700">🎙 ولا ابعثي طلبك بصوتك</div>
+            <p class="muted" style="margin:4px 0 8px">اضغطي «بدء التسجيل»، اهدري طلبك بصوتك، ومن بعد «إيقاف». الصوت يتحول لنص وموس يبحث ويرد عليك — والموضوع ما يوليش إجباري إذا سجلتي.</p>
+            <div class="form-btns">
+              <button class="btn small" type="button" id="rq-rec-start">🎙 بدء التسجيل</button>
+              <button class="btn small secondary hidden" type="button" id="rq-rec-stop">⏹ إيقاف التسجيل</button>
+              <span id="rq-rec-status" class="muted"></span>
+            </div>
+            <div id="rq-rec-preview" class="hidden" style="margin-top:8px">
+              <audio id="rq-audio" controls style="width:100%"></audio>
+              <div class="form-btns" style="margin-top:6px"><button class="btn small secondary" type="button" id="rq-rec-del">حذف التسجيل</button></div>
+            </div>
+          </div>
           <div class="form-btns"><button class="btn" type="submit">إرسال الطلب إلى موس</button></div>
         </form>
       </div>
@@ -2644,24 +2657,75 @@ async function renderRequests() {
         <div class="rowline"><strong class="grow">${esc(r.topic)}</strong>
         <span class="badge ${r.status === "answered" ? "b-conf" : "b-pend"}">${r.status === "answered" ? "تم الرد" : "قيد البحث"}</span></div>
         <div class="muted">${isManager() ? "من: " + esc(staffName(r.employee_id)) + " — " : ""}${r.travel_dates ? "التواريخ: " + esc(r.travel_dates) + " — " : ""}مسافرون: ${r.passengers} — ${esc(String(r.created_at).slice(0, 10))}</div>
-        ${r.details ? `<div class="muted">${esc(r.details)}</div>` : ""}
+        ${(() => { const d = r.details ? String(r.details) : ""; const m = d.match(/AUDIO_URL:\s*(\S+)/); const clean = d.replace(/AUDIO_URL:\s*\S+/, "").trim(); return (m ? `<audio controls src="${esc(m[1])}" style="width:100%;margin-top:6px"></audio>` : "") + (clean ? `<div class="muted">${esc(clean)}</div>` : ""); })()}
         ${r.status === "answered" && r.answer ? `<div style="margin-top:8px;padding:10px;border:1px solid var(--border);border-radius:10px"><strong>رد موس:</strong><br>${esc(r.answer).replace(/\n/g, "<br>")}</div>` : ""}
       </div>`).join("") : "<p class='muted'>لا توجد طلبات بعد.</p>";
   } catch (err) { list.innerHTML = "<p class='muted'>" + esc(err.message) + "</p>"; }
 }
+/* ---------- طلب صوتي: تسجيل من المتصفح ---------- */
+let rqMediaRecorder = null, rqAudioChunks = [], rqAudioBlob = null, rqRecTimer = null, rqRecSecs = 0;
+const rqRecStartBtn = $("#rq-rec-start"), rqRecStopBtn = $("#rq-rec-stop"), rqRecStatusEl = $("#rq-rec-status");
+if (rqRecStartBtn) rqRecStartBtn.addEventListener("click", async () => {
+  try {
+    if (!navigator.mediaDevices || !window.MediaRecorder) throw new Error("المتصفح هذا ما يدعمش التسجيل — جربي Chrome");
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    rqAudioChunks = [];
+    rqMediaRecorder = new MediaRecorder(stream);
+    rqMediaRecorder.ondataavailable = e => { if (e.data && e.data.size) rqAudioChunks.push(e.data); };
+    rqMediaRecorder.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      rqAudioBlob = new Blob(rqAudioChunks, { type: rqMediaRecorder.mimeType || "audio/webm" });
+      const au = $("#rq-audio"); if (au) au.src = URL.createObjectURL(rqAudioBlob);
+      const pv = $("#rq-rec-preview"); if (pv) pv.classList.remove("hidden");
+      if (rqRecStatusEl) rqRecStatusEl.textContent = "التسجيل جاهز — يتبعث مع الطلب";
+    };
+    rqMediaRecorder.start();
+    rqRecSecs = 0; if (rqRecStatusEl) rqRecStatusEl.textContent = "يسجل… 0 ثا";
+    rqRecTimer = setInterval(() => { rqRecSecs++; if (rqRecStatusEl) rqRecStatusEl.textContent = "يسجل… " + rqRecSecs + " ثا"; }, 1000);
+    rqRecStartBtn.classList.add("hidden"); if (rqRecStopBtn) rqRecStopBtn.classList.remove("hidden");
+  } catch (err) { toast("ما قدرناش نوصل للميكرو: " + err.message); }
+});
+if (rqRecStopBtn) rqRecStopBtn.addEventListener("click", () => {
+  if (rqMediaRecorder && rqMediaRecorder.state !== "inactive") rqMediaRecorder.stop();
+  if (rqRecTimer) clearInterval(rqRecTimer);
+  rqRecStopBtn.classList.add("hidden"); if (rqRecStartBtn) rqRecStartBtn.classList.remove("hidden");
+});
+const rqRecDelBtn = $("#rq-rec-del");
+if (rqRecDelBtn) rqRecDelBtn.addEventListener("click", () => {
+  rqAudioBlob = null;
+  const au = $("#rq-audio"); if (au) au.removeAttribute("src");
+  const pv = $("#rq-rec-preview"); if (pv) pv.classList.add("hidden");
+  if (rqRecStatusEl) rqRecStatusEl.textContent = "";
+});
+
 $("#form-request").addEventListener("submit", async ev => {
   ev.preventDefault();
   try {
-    const topic = $("#rq-topic").value.trim();
-    if (!topic) throw new Error("اكتبي الموضوع");
+    let topic = $("#rq-topic").value.trim();
+    if (!topic && !rqAudioBlob) throw new Error("اكتبي الموضوع ولا سجلي طلبك بصوتك");
+    let audioUrl = "";
+    if (rqAudioBlob) {
+      const path = "req-" + me.id + "-" + Date.now() + ".webm";
+      const up = await fetch(SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/voice-requests/" + path, {
+        method: "POST",
+        headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": rqAudioBlob.type || "audio/webm" },
+        body: rqAudioBlob
+      });
+      if (!up.ok) throw new Error("فشل رفع التسجيل الصوتي — عاودي المحاولة");
+      audioUrl = SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/public/voice-requests/" + path;
+    }
+    if (!topic) topic = "🎙 طلب صوتي";
+    const detailsText = $("#rq-details").value.trim();
     await apiPost("search_requests", {
       employee_id: me.id, topic,
       travel_dates: $("#rq-dates").value.trim(),
       passengers: Number($("#rq-pax").value || 1),
-      details: $("#rq-details").value.trim()
+      details: (audioUrl ? "AUDIO_URL: " + audioUrl : "") + (detailsText ? (audioUrl ? "\n" : "") + detailsText : "")
     });
     await notify(managers(), "search_request", "طلب بحث جديد من " + me.name + ": " + topic, null, null);
-    toast("تبعث الطلب — الرد يوصلك في الإشعارات"); ev.target.reset(); $("#rq-pax").value = 1; renderRequests();
+    toast("تبعث الطلب — الرد يوصلك في الإشعارات"); ev.target.reset(); $("#rq-pax").value = 1;
+    rqAudioBlob = null; const pv2 = $("#rq-rec-preview"); if (pv2) pv2.classList.add("hidden"); if (rqRecStatusEl) rqRecStatusEl.textContent = "";
+    renderRequests();
   } catch (err) { toast(err.message); }
 });
 $("#form-satisfaction").addEventListener("submit", async ev => {
