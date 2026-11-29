@@ -805,7 +805,20 @@
     <div id="cd-body"></div>
     <div class="form-btns">
       <button class="btn" type="button" id="cd-book">حجز أولي</button>
+      <button class="btn secondary" type="button" id="cd-delegate">تفويض المتابعة</button>
       <button class="btn secondary" type="button" id="cd-edit">تعديل الزبون</button>
+      <button class="btn gray" type="button" data-close>إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<div id="modal-delegate" class="modal hidden">
+  <div class="box">
+    <h3>تفويض متابعة الزبون — <span id="dg-client-name"></span></h3>
+    <p class="muted">اختار الحسابات اللي تتابع هذا الزبون معاك — تقدر تختار حسابين أو أكثر. المفوَّض ليهم يبان ليهم الزبون في قائمة زبائنهم ويقدروا يخدموا عليه، وتقدر تنحي التفويض وقت ما تحب من نفس البلاصة.</p>
+    <div id="dg-list"></div>
+    <div class="form-btns">
+      <button class="btn" type="button" id="btn-dg-save">حفظ التفويض</button>
       <button class="btn gray" type="button" data-close>إغلاق</button>
     </div>
   </div>
@@ -1200,7 +1213,8 @@ async function renderClients() {
   const q = ($("#client-search").value || "").trim().toLowerCase();
   const f = $("#client-filter").value;
   cacheClients = await apiGet("clients?select=*&order=created_at.desc&limit=500");
-  if (clientsScope() === "own") cacheClients = (cacheClients || []).filter(c => c.assigned_employee_id === me.id);
+  await loadShares();
+  if (clientsScope() === "own") cacheClients = (cacheClients || []).filter(c => c.assigned_employee_id === me.id || sharedWithMe(c.id));
   if (canAccount()) renderAcctDash().catch(() => {});
   if (!(cacheBookings || []).length) { try { await loadBookingsJoined(); } catch (e) {} }
   let list = cacheClients;
@@ -1213,6 +1227,7 @@ async function renderClients() {
       <div class="rowline">
         <strong class="grow">${esc(fullName(c))}</strong>
         <span class="badge ${PRIORITY_CLASS[c.priority]}">${PRIORITY_LABEL[c.priority]}</span>
+        ${c.assigned_employee_id !== me.id && sharedWithMe(c.id) ? '<span class="badge b-paid">مفوَّض لي</span>' : ""}
       </div>
       <div class="rowline muted" style="margin-top:5px">
         <span class="ltr">📞 ${esc(c.phone)}</span>
@@ -1345,6 +1360,7 @@ async function openClientDetail(c) {
   currentDetailClient = c;
   $("#cd-title").textContent = "ملف الزبون — " + fullName(c);
   try { await loadBookingsJoined(); } catch (e) {}
+  try { await loadShares(); } catch (e) {}
   const mine = (cacheBookings || []).filter(b => b.client_id === c.id);
   const paid = mine.filter(b => b.stage !== "cancelled").reduce((s, b) => s + (b.payments || []).reduce((x, p) => x + Number(p.amount), 0), 0);
   $("#cd-body").innerHTML = `
@@ -1356,6 +1372,7 @@ async function openClientDetail(c) {
     ${c.deal_buy != null || c.deal_sell != null ? `<div class="rowline muted"><span>مبلغ الشراء: ${c.deal_buy != null ? fmt(c.deal_buy) : "—"}</span><span>مبلغ البيع: ${c.deal_sell != null ? fmt(c.deal_sell) : "—"}</span><span>الربح: ${c.deal_buy != null && c.deal_sell != null ? fmt(Number(c.deal_sell) - Number(c.deal_buy)) : "—"}</span></div>` : ""}
     <div class="rowline muted"><span>حالة البيع: <strong style="color:var(--text)">${clientDealStatus(c)}</strong></span>${c.reminder_date ? `<span>التذكير: <span class="ltr">${esc(c.reminder_date)}</span></span>` : ""}</div>
     <div class="rowline muted"><span>مسند إلى: ${esc(staffName(c.assigned_employee_id))}</span><span>تاريخ التسجيل: ${esc(String(c.created_at).slice(0, 10))}</span></div>
+    ${sharesFor(c.id).length ? `<div class="rowline muted"><span>متابعة مفوَّضة إلى: ${sharesFor(c.id).map(s => esc(staffName(s.to_employee_id))).join("، ")}</span></div>` : ""}
     ${c.notes ? `<p class="muted">ملاحظات: ${esc(c.notes)}</p>` : ""}
     <h4 style="margin:12px 0 6px">حجوزات الزبون (${mine.length}) — مجموع المدفوع: ${fmt(paid)}</h4>
     ${mine.length ? mine.map(b => `<div style="padding:5px 0;border-bottom:1px solid var(--border)"><div class="rowline"><span class="grow">${esc(b.service || "")}${b.trip_date ? " — رحلة " + esc(b.trip_date) : ""}</span><span class="badge ${STAGE_CLASS[b.stage]}">${STAGE_LABEL[b.stage]}</span>${canAccount() && b.stage === "preliminary" ? `<button class="btn small green" type="button" data-cd-pay="${b.id}">تم الدفع</button>` : ""}</div>${(b.payments || []).map(p => `<div class="rowline muted" style="padding:3px 0"><span class="grow">دفعة: ${fmt(Number(p.amount))} — وصل <span class="ltr">${esc(p.receipt_number || "")}</span> — ${esc(String(p.created_at).slice(0, 10))}</span>${canAccount() ? `<button class="btn small secondary" type="button" data-cd-rcpt="${p.id}" data-bk="${b.id}">طباعة وصل الدفع</button>` : ""}</div>`).join("")}</div>`).join("") : "<p class='muted'>لا توجد حجوزات بعد.</p>"}`;
@@ -1372,6 +1389,38 @@ async function openClientDetail(c) {
 }
 $("#cd-book") && $("#cd-book").addEventListener("click", () => { if (currentDetailClient) { $("#modal-client-detail").classList.add("hidden"); openBookingModal(currentDetailClient); } });
 $("#cd-edit") && $("#cd-edit").addEventListener("click", () => { if (currentDetailClient) { $("#modal-client-detail").classList.add("hidden"); openClientModal(currentDetailClient); } });
+/* ---------- تفويض متابعة الزبون ---------- */
+let allShares = [];
+async function loadShares() {
+  try { allShares = await apiGet("client_shares?select=*&order=created_at.asc") || []; }
+  catch (e) { allShares = allShares || []; }
+}
+function sharesFor(clientId) { return (allShares || []).filter(s => s.client_id === clientId); }
+function sharedWithMe(clientId) { return (allShares || []).some(s => s.client_id === clientId && s.to_employee_id === (me && me.id)); }
+let dgClient = null;
+function openDelegateModal(c) {
+  dgClient = c;
+  $("#dg-client-name").textContent = fullName(c);
+  const mine = sharesFor(c.id).filter(s => s.from_employee_id === me.id).map(s => s.to_employee_id);
+  $("#dg-list").innerHTML = (staff || []).filter(e => e.active !== false && e.id !== me.id).map(e =>
+    `<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)"><input type="checkbox" data-dg-emp="${e.id}" ${mine.includes(e.id) ? "checked" : ""}> ${esc(e.name)} <span class="muted">${esc(e.job_title || ROLE_LABEL[e.role] || "")}</span></label>`).join("") || "<p class='muted'>لا توجد حسابات أخرى.</p>";
+  $("#modal-client-detail").classList.add("hidden");
+  openModal("#modal-delegate");
+}
+$("#cd-delegate") && $("#cd-delegate").addEventListener("click", () => { if (currentDetailClient) openDelegateModal(currentDetailClient); });
+$("#btn-dg-save") && $("#btn-dg-save").addEventListener("click", async () => {
+  if (!dgClient) return;
+  try {
+    const checked = $$("#dg-list [data-dg-emp]").filter(cb => cb.checked).map(cb => Number(cb.dataset.dgEmp));
+    const before = sharesFor(dgClient.id).filter(s => s.from_employee_id === me.id).map(s => s.to_employee_id);
+    await apiDelete("client_shares?client_id=eq." + dgClient.id + "&from_employee_id=eq." + me.id);
+    for (const toId of checked) await apiPost("client_shares", { client_id: dgClient.id, from_employee_id: me.id, to_employee_id: toId });
+    const added = checked.filter(x => !before.includes(x));
+    if (added.length) await notify(added, "delegation", "فوّضت ليك " + me.name + " متابعة الزبون " + fullName(dgClient) + " — يبان ليك في قائمة زبائنك", null, dgClient.id);
+    toast("تحفظ التفويض"); closeModal($("#btn-dg-save")); await loadShares(); renderClients();
+  } catch (err) { toast(err.message); }
+});
+
 $("#btn-clients-view") && $("#btn-clients-view").addEventListener("click", ev => {
   clientsViewMode = clientsViewMode === "table" ? "cards" : "table";
   ev.target.textContent = "عرض: " + (clientsViewMode === "table" ? "جدول" : "بطاقات");
