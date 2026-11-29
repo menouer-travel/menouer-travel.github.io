@@ -572,9 +572,14 @@
           <label class="flabel">عنوان الصفقة</label><input id="td-title" class="finput" required>
           <label class="flabel">الجهة صاحبة الصفقة</label><input id="td-org" class="finput">
           <label class="flabel">المرجع</label><input id="td-ref" class="finput">
+          <label class="flabel">النوع</label><select id="td-kind" class="finput"><option value="tender">صفقة</option><option value="consultation">استشارة</option></select>
+          <label class="flabel">الحالة</label><select id="td-status" class="finput"><option value="preparation">قيد التحضير</option><option value="ready">جاهز للإيداع</option><option value="deposited">تم الإيداع</option><option value="won">فزنا بها</option><option value="lost">خسرناها</option><option value="cancelled">ملغية</option></select>
           <label class="flabel">آخر أجل للإيداع</label><input id="td-deadline" class="finput" type="date">
+          <label class="flabel">قيمة الصفقة (دج)</label><input id="td-amount" class="finput" type="number" min="0" step="1">
+          <label class="flabel">الربح عند الفوز (دج)</label><input id="td-profit" class="finput" type="number" min="0" step="1">
+          <label class="flabel">مصاريف الخسارة (دج)</label><input id="td-loss" class="finput" type="number" min="0" step="1">
           <label class="flabel">ملاحظات</label><input id="td-notes" class="finput">
-          <button class="btn" type="submit" style="margin-top:8px">إضافة صفقة</button>
+          <button class="btn" type="submit" id="td-submit" style="margin-top:8px">إضافة صفقة</button>
         </form>
       </div>
       <div class="card hidden" id="tender-docs-card">
@@ -2548,7 +2553,7 @@ async function renderKpi() {
 }
 $("#btn-kpi-refresh") && $("#btn-kpi-refresh").addEventListener("click", () => renderKpi());
 $("#form-company-doc") && $("#form-company-doc").addEventListener("submit", async ev => { ev.preventDefault(); try { await apiPost("company_documents", { name: $("#cd-name").value.trim(), company: $("#cd-company").value, category: $("#cd-category").value, expiry_date: $("#cd-expiry").value || null, notes: $("#cd-notes").value.trim() || null }); ev.target.reset(); toast("تزادت الوثيقة"); renderTenders(); } catch (e) { toast(e.message); } });
-$("#form-tender") && $("#form-tender").addEventListener("submit", async ev => { ev.preventDefault(); try { await apiPost("tenders", { title: $("#td-title").value.trim(), client_org: $("#td-org").value.trim() || null, reference: $("#td-ref").value.trim() || null, deposit_deadline: $("#td-deadline").value || null, notes: $("#td-notes").value.trim() || null, created_by_id: me.id }); ev.target.reset(); toast("تزادت الصفقة"); renderTenders(); } catch (e) { toast(e.message); } });
+$("#form-tender") && $("#form-tender").addEventListener("submit", async ev => { ev.preventDefault(); try { const num = id => $("#" + id).value === "" ? null : Number($("#" + id).value); const body = { title: $("#td-title").value.trim(), client_org: $("#td-org").value.trim() || null, reference: $("#td-ref").value.trim() || null, deposit_deadline: $("#td-deadline").value || null, notes: $("#td-notes").value.trim() || null, kind: $("#td-kind").value, status: $("#td-status").value, amount: num("td-amount"), profit: num("td-profit"), loss_cost: num("td-loss") }; if (editingTenderId) { await apiPatch("tenders?id=eq." + editingTenderId, body); editingTenderId = null; $("#td-submit").textContent = "إضافة صفقة"; toast("تعدلت الصفقة"); } else { body.created_by_id = me.id; await apiPost("tenders", body); toast("تزادت الصفقة"); } ev.target.reset(); renderTenders(); } catch (e) { toast(e.message); } });
 $("#form-tender-doc") && $("#form-tender-doc").addEventListener("submit", async ev => { ev.preventDefault(); if (!selectedTenderId) { toast("افتح صفقة أولا"); return; } try { await apiPost("tender_documents", { tender_id: selectedTenderId, name: $("#tdd-name").value.trim(), file_part: $("#tdd-part").value, status: "missing" }); ev.target.reset(); renderTenders(); } catch (e) { toast(e.message); } });
 $("#btn-dash-notify") && $("#btn-dash-notify").addEventListener("click", async () => {
   const txt = ($("#dash-notify-text").value || "").trim();
@@ -4066,6 +4071,16 @@ async function renderHome() {
       cards.push(card(overdue, "ديون متأخرة للتحصيل"));
       cards.push(card(salDue, "رواتب مستحقة قريبة"));
       cards.push(card(unread.length, "إشعارات غير مقروءة"));
+    } else if (me.role === "tenders") {
+      const trows = await apiGet("tenders?select=status,kind,profit,loss_cost&limit=500") || [];
+      const isOpen = t => !["deposited", "won", "lost", "cancelled"].includes(t.status);
+      cards.push(card(trows.filter(t => (t.kind || "tender") === "tender" && isOpen(t)).length, "صفقات متاحة"));
+      cards.push(card(trows.filter(t => t.kind === "consultation" && isOpen(t)).length, "استشارات متاحة"));
+      cards.push(card(trows.filter(t => ["deposited", "won", "lost"].includes(t.status)).length, "عروض مشارك فيها"));
+      cards.push(card(trows.filter(t => t.status === "won").length, "عروض ناجحة"));
+      cards.push(card(fmt(trows.filter(t => t.status === "won").reduce((s, t) => s + Number(t.profit || 0), 0)), "أرباح الصفقات الناجحة"));
+      cards.push(card(fmt(trows.filter(t => t.status === "lost").reduce((s, t) => s + Number(t.loss_cost || 0), 0)), "خسائر العروض الخاسرة"));
+      cards.push(card(unread.length, "إشعارات غير مقروءة"));
     } else {
       const mine = cacheBookings.filter(b => b.created_by_id === me.id);
       const mySales = mine.filter(b => b.stage === "confirmed" && inMonth(b.created_at)).length;
@@ -4308,6 +4323,7 @@ $("#btn-perm-save") && $("#btn-perm-save").addEventListener("click", async () =>
 });
 
 let selectedTenderId = null;
+let editingTenderId = null;
 const DOC_CAT_LABEL = { administrative: "إدارية", technique: "تقنية", financiere: "مالية", autre: "أخرى" };
 const COMPANY_LABEL = { menouer: "منور ترافل", ziama: "ZIAMA GROUP", both: "الزوج" };
 const TENDER_STATUS = { preparation: "قيد التحضير", ready: "جاهز للإيداع", deposited: "تم الإيداع", won: "فزنا بها", lost: "خسرناها", cancelled: "ملغية" };
@@ -4338,11 +4354,13 @@ async function renderTenders() {
     const dlBadge = dl === null ? "" : dl < 0 ? `<span class="badge" style="background:#6b7280;color:#fff">فات الأجل منذ ${-dl} يوم</span>` : dl <= 3 ? `<span class="badge" style="background:#dc2626;color:#fff">الأجل خلال ${dl} يوم — ${t.deposit_deadline}</span>` : `<span class="badge">الأجل: ${t.deposit_deadline}</span>`;
     return `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)">
       <span class="grow"><strong>${esc(t.title)}</strong> <span class="muted">${t.client_org ? "— " + esc(t.client_org) : ""}${t.reference ? " — مرجع " + esc(t.reference) : ""}</span></span>
-      ${dlBadge}<span class="badge b-conf">${TENDER_STATUS[t.status] || t.status}</span>
+      ${dlBadge}<span class="badge">${t.kind === "consultation" ? "استشارة" : "صفقة"}</span><span class="badge b-conf">${TENDER_STATUS[t.status] || t.status}</span>${t.amount ? `<span class="muted">${fmt(t.amount)}</span>` : ""}
       <button class="btn small" type="button" data-td-open="${t.id}">الوثائق المطلوبة</button>
+      <button class="btn small secondary" type="button" data-td-edit="${t.id}">تعديل</button>
     </div>`;
   }).join("") : `<p class="muted">لا صفقات مسجلة بعد.</p>`;
   $$("#tenders-list [data-td-open]").forEach(b => b.addEventListener("click", () => { selectedTenderId = Number(b.dataset.tdOpen); renderTenderDocs(tenders).catch(e => toast(e.message)); }));
+  $$("#tenders-list [data-td-edit]").forEach(b => b.addEventListener("click", () => { const t = tenders.find(x => x.id === Number(b.dataset.tdEdit)); if (!t) return; editingTenderId = t.id; $("#td-title").value = t.title || ""; $("#td-org").value = t.client_org || ""; $("#td-ref").value = t.reference || ""; $("#td-deadline").value = t.deposit_deadline || ""; $("#td-notes").value = t.notes || ""; $("#td-kind").value = t.kind || "tender"; $("#td-status").value = TENDER_STATUS[t.status] ? t.status : "preparation"; $("#td-amount").value = t.amount == null ? "" : t.amount; $("#td-profit").value = t.profit == null ? "" : t.profit; $("#td-loss").value = t.loss_cost == null ? "" : t.loss_cost; $("#td-submit").textContent = "حفظ التعديل"; $("#form-tender").scrollIntoView({ behavior: "smooth", block: "center" }); }));
   if (selectedTenderId) renderTenderDocs(tenders).catch(() => {});
 }
 async function renderTenderDocs(tenders) {
