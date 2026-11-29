@@ -1154,7 +1154,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261129-2130";
+const BUILD_ID = "20261129-2215";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3181,13 +3181,28 @@ async function computeSellerReport(type) {
   const comms = (await apiGet("commissions?select=amount,created_at&employee_id=eq." + me.id + "&limit=500") || []).filter(x => x.amount != null && inRange(x.created_at));
   const commTotal = comms.reduce((s, x) => s + Number(x.amount), 0);
   const bookingsOpened = (await apiGet("bookings?select=id,created_at&created_by_id=eq." + me.id + "&limit=500") || []).filter(x => inRange(x.created_at)).length;
+  let attLine = "", kpiLine = "";
+  try {
+    const att = (await apiGet("attendance?select=status,late_minutes,work_date&employee_id=eq." + me.id + "&limit=500") || []).filter(x => inRange(x.work_date));
+    const lateMinP = att.reduce((s, a) => s + Number(a.late_minutes || 0), 0);
+    const absNP = att.filter(a => a.status === "absent_justified" || a.status === "absent_unjustified").length;
+    const incsP = (await apiGet("incidents?select=id,incident_date&employee_id=eq." + me.id + "&limit=200") || []).filter(x => inRange(x.incident_date));
+    attLine = "حضوري في الفترة: " + att.length + " سجل — تأخر " + lateMinP + " دقيقة — غياب " + absNP + " — حوادث جودة " + incsP.length;
+  } catch (e) {}
+  try {
+    const ymK = finDateStr(new Date()).slice(0, 7);
+    const { ctxBy } = await collectMonthCtx(ymK);
+    const ctxK = ctxBy[me.id];
+    if (ctxK) { const f = evalFigures(me, ctxK); kpiLine = "تقييم KPI — شهر " + ymK + " حتى الآن: " + f.total + "/100 (" + gradeOf(f.total) + ") — مبيعات " + f.scores.sales + "/30، انضباط " + f.scores.disc + "/25، زبائن " + f.scores.client + "/20، جودة " + f.scores.qual + "/25 — الخصم التقديري " + (f.deduction == null ? "غير محسوب (الراتب غير مضبوط)" : fmt(f.deduction)) + " — منحة الجودة " + (f.bonus == null ? "غير مضبوطة في الإدارة" : fmt(f.bonus)); }
+  } catch (e) {}
   const notes = [
     "تقرير آلي — " + r.label,
     "حجوزات فتحتها: " + bookingsOpened,
     "زبائن استقبلتهم: " + received.length + " (مهتم " + byPr.interested + " — مهتم جدا " + byPr.very_interested + " — الأكثر أهمية " + byPr.top + ")",
     "عمولات الفترة: " + fmt(commTotal) + (type === "monthly" ? " — للإدراج في الراتب" : ""),
-    "زبائن في انتظار المتابعة الآن: " + waiting
-  ].join(" — ");
+    "زبائن في انتظار المتابعة الآن: " + waiting,
+    attLine, kpiLine
+  ].filter(Boolean).join(" — ");
   return {
     label: r.label, commTotal,
     body: {
