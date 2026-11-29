@@ -327,7 +327,7 @@
         <label class="flabel">تحميل ملف إكسال آلة البوانتاج بالبصمة (.xlsx / .xls)</label>
         <input id="pay-file" class="finput" type="file" accept=".xlsx,.xls">
         <div id="pointage-preview" style="margin-top:8px"></div>
-        <div class="rowline" style="margin-top:12px"><label class="flabel" style="margin:0">شهر الرواتب</label><input id="pay-month" class="finput" type="month" style="max-width:200px"><button class="btn small" type="button" id="btn-pay-refresh">حساب الرواتب</button></div>
+        <div class="rowline" style="margin-top:12px"><label class="flabel" style="margin:0">شهر الرواتب</label><input id="pay-month" class="finput" type="month" style="max-width:200px"><button class="btn small" type="button" id="btn-pay-refresh">حساب الرواتب</button><button class="btn small secondary" type="button" id="btn-pay-send-hr">إرسال للمصادقة عند عادل (الموارد البشرية)</button></div>
         <div id="payroll-body" style="margin-top:8px"></div>
         <p class="muted">الصافي هنا داخلي ومبسط: الراتب الأساسي + البريما الخاصة + عمولات الشهر − خصم التأخر والغياب (بالنظام العادل). البيلتان الرسمي (CNAS/IRG) يبقى عند المحاسبة.</p>
       </div>
@@ -472,6 +472,20 @@
     </section>
 
     <!-- الإدارة -->
+    <section id="tab-hr" class="tabview hidden">
+      <h2 class="viewtitle">الموارد البشرية</h2>
+      <div class="card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">مصادقات الرواتب والبريما والغيابات</h3>
+        <p class="muted">المحاسبة تبعث ملخص الشهر من بطاقة الرواتب، ومدير الموارد البشرية يصادق عليه ولا يرجعو بملاحظة.</p>
+        <div id="hr-approvals"></div>
+      </div>
+      <div class="card">
+        <h3>مراجعة الرواتب والبريما والغيابات</h3>
+        <div class="rowline"><label class="flabel" style="margin:0">الشهر</label><input id="hr-month" class="finput" type="month" style="max-width:200px"><button class="btn small" type="button" id="btn-hr-refresh">تحديث المراجعة</button></div>
+        <div id="hr-payroll-body" style="margin-top:10px"></div>
+        <div id="hr-att-body" style="margin-top:12px"></div>
+      </div>
+    </section>
     <section id="tab-admin" class="tabview hidden">
       <h2 class="viewtitle">الإدارة</h2>
       <div class="card">
@@ -852,7 +866,7 @@ const CLIENT_TYPE_LABEL = { individual: "فردي", group: "مجموعة", org: 
 const STAGE_LABEL = { preliminary: "حجز أولي — بانتظار الدفع", paid: "مدفوع — بانتظار تأكيد البيع", confirmed: "بيع مؤكد", cancelled: "ملغي" };
 const STAGE_CLASS = { preliminary: "b-pre", paid: "b-paid", confirmed: "b-conf", cancelled: "b-canc" };
 const FOLLOW_LABEL = { new: "جديد", following: "قيد المتابعة", converted: "تحوّل لمشتري" };
-const ROLE_LABEL = { manager: "المدير العام", reception: "الاستقبال والتسويق والمبيعات", accounting: "المحاسبة" };
+const ROLE_LABEL = { manager: "المدير العام", reception: "الاستقبال والتسويق والمبيعات", accounting: "المحاسبة", hr: "مدير الموارد البشرية" };
 const PERIOD_LABEL = { daily: "يومي", weekly: "أسبوعي", half_monthly: "نصف شهري", monthly: "شهري" };
 const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل جانت", "وكيل الصين", "وكيل الشركات", "وكيل الفريق", "وكيل المدير المشرف"];
 
@@ -893,6 +907,7 @@ function staffName(id) { const e = staff.find(x => x.id === id); return e ? e.na
 function isManager() { return me && me.role === "manager"; }
 function canSell() { return !!me && (me.role === "manager" || me.role === "reception" || me.can_sell === true); }
 function canAccount() { return !!me && (me.role === "manager" || me.role === "accounting"); }
+function isHR() { return !!me && me.role === "hr"; }
 
 /* ---------- Supabase REST ---------- */
 async function api(path, opts) {
@@ -1028,14 +1043,15 @@ async function enterApp() {
 const TABS = [
   { id: "home",          label: "الرئيسية",     show: () => true },
   { id: "dashboard",     label: "لوحة القيادة", show: () => isManager() },
-  { id: "mydash",        label: "لوحتي",       show: () => !isManager() },
-  { id: "clients",       label: "الزبائن",      show: () => true },
-  { id: "bookings",      label: "الحجوزات",     show: () => true },
+  { id: "mydash",        label: "لوحتي",       show: () => !isManager() && !isHR() },
+  { id: "clients",       label: "الزبائن",      show: () => !isHR() },
+  { id: "bookings",      label: "الحجوزات",     show: () => !isHR() },
   { id: "payments",      label: "المحاسبة",     show: () => canAccount() || canSell() },
   { id: "commissions",   label: "العمولات",     show: () => canSell() || isManager() },
-  { id: "reports",       label: "التقارير",     show: () => true },
+  { id: "reports",       label: "التقارير",     show: () => !isHR() },
   { id: "requests",      label: "طلبات البحث",  show: () => true },
   { id: "notifications", label: "الإشعارات",    show: () => true },
+  { id: "hr",            label: "الموارد البشرية", show: () => isManager() || isHR() },
   { id: "admin",         label: "الإدارة",      show: () => isManager() }
 ];
 function buildNav() {
@@ -1046,14 +1062,14 @@ function buildNav() {
   $$("button", nav).forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
 }
 function switchTab(id) {
-  if (!TABS.find(t => t.id === id && t.show())) id = "clients";
+  if (!TABS.find(t => t.id === id && t.show())) id = "home";
   currentTab = id;
   $$(".tabview").forEach(v => v.classList.add("hidden"));
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
   ({ home: renderHome, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings,
      payments: renderPayments, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
-     notifications: renderNotifications, admin: renderAdmin }[id] || (() => {}))()
+     notifications: renderNotifications, hr: renderHR, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
   refreshNotifBadge();
 }
@@ -3126,6 +3142,21 @@ async function renderHome() {
       cards.push(card(fmt(profit), "ربح هذا الشهر"));
       cards.push(card(cacheBookings.filter(b => b.stage === "preliminary").length, "حجوزات بانتظار الدفع"));
       cards.push(card(unread.length, "إشعارات غير مقروءة"));
+    } else if (isHR()) {
+      let pend = 0;
+      try { pend = (await apiGet("hr_approvals?select=id&status=eq.pending&limit=200") || []).length; } catch (e) {}
+      const ymNow = finDateStr(new Date()).slice(0, 7);
+      const b = monthBounds(ymNow);
+      let abs = 0, incs = 0;
+      try {
+        const atts = await apiGet("attendance?select=status&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=1000") || [];
+        abs = atts.filter(a => a.status === "absent_justified" || a.status === "absent_unjustified").length;
+      } catch (e) {}
+      try { incs = (await apiGet("incidents?select=id&incident_date=gte." + b.first + "&incident_date=lt." + b.next + "&limit=500") || []).length; } catch (e) {}
+      cards.push(card(pend, "مصادقات بانتظار قرارك"));
+      cards.push(card(abs, "غيابات هذا الشهر"));
+      cards.push(card(incs, "حوادث جودة هذا الشهر"));
+      cards.push(card(unread.length, "إشعارات غير مقروءة"));
     } else if (me.role === "accounting") {
       const payments = await apiGet("payments?select=amount,method,created_at,bookings(stage)&limit=1000") || [];
       const exps = await apiGet("expenses?select=amount,method&limit=1000") || [];
@@ -3229,6 +3260,112 @@ async function renderDashboard() {
 /* ============================================================
    الإدارة — الإعدادات والحسابات
    ============================================================ */
+
+/* ============================================================
+   الموارد البشرية — مصادقات المحاسبة ومراجعة الرواتب والغيابات
+   ============================================================ */
+const HR_STATUS = { pending: "بانتظار المصادقة", approved: "تمت المصادقة", returned: "مرجع بملاحظة" };
+async function renderHR() {
+  const box = $("#hr-approvals");
+  try {
+    const rows = await apiGet("hr_approvals?select=*&order=created_at.desc&limit=50") || [];
+    box.innerHTML = rows.length ? rows.map(r => `
+      <div class="card" style="margin-bottom:8px;${r.status === "pending" ? "border:1.5px solid #dc2626;background:#fef2f2" : ""}">
+        <div class="rowline"><strong class="grow">ملخص رواتب شهر <span dir="ltr">${esc(r.month)}</span></strong>
+        <span class="badge ${r.status === "approved" ? "b-conf" : r.status === "returned" ? "b-canc" : "b-pend"}">${HR_STATUS[r.status] || esc(r.status)}</span></div>
+        <div class="muted">حضراتو: ${esc(staffName(r.prepared_by_id))} — ${fmtDate(r.created_at)}${r.decided_by_id ? " — القرار: " + esc(staffName(r.decided_by_id)) + " (" + fmtDate(r.decided_at) + ")" : ""}</div>
+        <div style="white-space:pre-wrap;margin-top:6px">${esc(r.summary)}</div>
+        ${r.note ? `<div class="muted" style="margin-top:6px">ملاحظة: ${esc(r.note)}</div>` : ""}
+        ${isHR() && r.status === "pending" ? `<div class="form-btns" style="margin-top:8px">
+          <button class="btn small" type="button" data-hr-approve="${r.id}">✔ مصادقة</button>
+          <button class="btn small secondary" type="button" data-hr-return="${r.id}">↩ إرجاع بملاحظة</button>
+        </div>` : ""}
+      </div>`).join("") : "<p class='muted'>لا توجد طلبات مصادقة بعد — المحاسبة تبعث ملخص الشهر من بطاقة الرواتب.</p>";
+    $$("#hr-approvals [data-hr-approve]").forEach(btn => btn.addEventListener("click", () => hrDecide(Number(btn.dataset.hrApprove), "approved")));
+    $$("#hr-approvals [data-hr-return]").forEach(btn => btn.addEventListener("click", () => hrDecide(Number(btn.dataset.hrReturn), "returned")));
+  } catch (e) { box.innerHTML = "<p class='muted'>المصادقات تتفعل بعد ترحيل قاعدة البيانات (hr_approvals).</p>"; }
+  renderHRReview();
+}
+async function hrDecide(id, decision) {
+  try {
+    let note = "";
+    if (decision === "returned") {
+      note = prompt("سبب الإرجاع / ملاحظتك للمحاسبة:") || "";
+      if (!note.trim()) { toast("اكتب ملاحظة باش المحاسبة تعرف واش تصلح"); return; }
+    }
+    const rows = await apiGet("hr_approvals?select=*&id=eq." + id) || [];
+    const r = rows[0]; if (!r) throw new Error("الطلب غير موجود");
+    await apiPatch("hr_approvals?id=eq." + id, { status: decision, decided_by_id: me.id, decided_at: new Date().toISOString(), note });
+    const targets = [r.prepared_by_id, ...managers()];
+    await notify(targets, "hr_approval",
+      decision === "approved"
+        ? "✔ صادق " + me.name + " (الموارد البشرية) على ملخص رواتب شهر " + r.month
+        : "↩ رجع " + me.name + " (الموارد البشرية) ملخص رواتب شهر " + r.month + " بملاحظة: " + note,
+      null, null);
+    toast(decision === "approved" ? "تمت المصادقة" : "تم الإرجاع");
+    renderHR();
+  } catch (err) { toast(err.message); }
+}
+async function renderHRReview() {
+  const bodyEl = $("#hr-payroll-body"), attEl = $("#hr-att-body");
+  if (!bodyEl) return;
+  const inp = $("#hr-month");
+  if (inp && !inp.value) inp.value = finDateStr(new Date()).slice(0, 7);
+  const ym = (inp && inp.value) || finDateStr(new Date()).slice(0, 7);
+  try {
+    const { emps, ctxBy, bounds } = await collectMonthCtx(ym);
+    const comms = (await apiGet("commissions?select=employee_id,amount,created_at&limit=1000") || [])
+      .filter(x => { const d = String(x.created_at).slice(0, 10); return d >= bounds.first && d < bounds.next && x.amount != null; });
+    const commBy = {};
+    comms.forEach(x => { commBy[x.employee_id] = (commBy[x.employee_id] || 0) + Number(x.amount); });
+    bodyEl.innerHTML = emps.length ? `<table class="btable"><tr><th>الموظفة</th><th>الأساسي</th><th>تأخر (د)</th><th>غياب مبرر</th><th>غياب بلا عذر</th><th>حوادث</th><th>الخصم</th><th>البريما</th><th>العمولات</th><th>الصافي</th></tr>` +
+      emps.map(e => {
+        const c = ctxBy[e.id], f = evalFigures(e, c), comm = commBy[e.id] || 0;
+        const net = f.salary == null ? null : (f.salary || 0) + (f.bonus || 0) + comm - (f.deduction || 0);
+        return `<tr><td>${esc(e.name)}</td><td class="money">${f.salary == null ? "غير مضبوط" : fmt(f.salary)}</td><td>${c.lateMin}</td><td>${c.justAbs}</td><td>${c.unjustAbs}</td><td>${c.light + c.medium + c.serious}</td><td class="money">${f.deduction == null ? "—" : fmt(f.deduction)}</td><td class="money">${f.bonus == null ? "—" : fmt(f.bonus)}</td><td class="money">${fmt(comm)}</td><td class="money"><strong>${net == null ? "—" : fmt(net)}</strong></td></tr>`;
+      }).join("") + "</table>" : "<p class='muted'>لا توجد موظفات.</p>";
+    const atts = (await apiGet("attendance?select=*&work_date=gte." + bounds.first + "&work_date=lt." + bounds.next + "&order=work_date.desc&limit=300") || [])
+      .filter(a => a.status !== "present");
+    const incs = await apiGet("incidents?select=*&incident_date=gte." + bounds.first + "&incident_date=lt." + bounds.next + "&order=incident_date.desc&limit=100") || [];
+    const ATT_LABEL = { late: "تأخر", absent_justified: "غياب مبرر", absent_unjustified: "غياب بلا عذر", leave: "عطلة" };
+    attEl.innerHTML =
+      "<h4 style='margin:6px 0'>تفاصيل التأخر والغياب (غير الحضور العادي)</h4>" +
+      (atts.length ? `<table class="btable"><tr><th>الموظفة</th><th>التاريخ</th><th>الحالة</th><th>تأخر (د)</th><th>ملاحظة</th></tr>` +
+        atts.map(a => `<tr><td>${esc(staffName(a.employee_id))}</td><td><span dir="ltr">${esc(a.work_date)}</span></td><td>${ATT_LABEL[a.status] || esc(a.status)}</td><td>${a.late_minutes || 0}</td><td>${esc(a.note || "")}</td></tr>`).join("") + "</table>" : "<p class='muted'>لا تأخر ولا غياب في هذا الشهر.</p>") +
+      "<h4 style='margin:12px 0 6px'>حوادث الجودة في الشهر</h4>" +
+      (incs.length ? incs.map(i => `<div class="muted">• <span dir="ltr">${esc(i.incident_date)}</span> — ${esc(staffName(i.employee_id))}: ${esc(i.type || "")} (${esc(i.severity || "")}) — ${esc(i.description || "")}</div>`).join("") : "<p class='muted'>لا حوادث.</p>");
+  } catch (err) { bodyEl.innerHTML = "<p class='muted'>" + esc(err.message) + "</p>"; }
+}
+$("#btn-hr-refresh") && $("#btn-hr-refresh").addEventListener("click", () => renderHRReview());
+$("#btn-pay-send-hr") && $("#btn-pay-send-hr").addEventListener("click", async () => {
+  try {
+    const inp = $("#pay-month");
+    const ym = (inp && inp.value) || finDateStr(new Date()).slice(0, 7);
+    const existing = await apiGet("hr_approvals?select=id&month=eq." + ym + "&status=eq.pending&limit=1") || [];
+    if (existing.length) { toast("كاين طلب مصادقة معلق لشهر " + ym + " — يستنى قرار عادل"); return; }
+    const { emps, ctxBy, bounds } = await collectMonthCtx(ym);
+    const comms = (await apiGet("commissions?select=employee_id,amount,created_at&limit=1000") || [])
+      .filter(x => { const d = String(x.created_at).slice(0, 10); return d >= bounds.first && d < bounds.next && x.amount != null; });
+    const commBy = {};
+    comms.forEach(x => { commBy[x.employee_id] = (commBy[x.employee_id] || 0) + Number(x.amount); });
+    const lines = emps.map(e => {
+      const c = ctxBy[e.id], f = evalFigures(e, c), comm = commBy[e.id] || 0;
+      const net = f.salary == null ? null : (f.salary || 0) + (f.bonus || 0) + comm - (f.deduction || 0);
+      return e.name + ": أساسي " + (f.salary == null ? "غير مضبوط" : fmt(f.salary)) +
+        " — تأخر " + c.lateMin + "د، غياب مبرر " + c.justAbs + "، بلا عذر " + c.unjustAbs +
+        " — خصم " + (f.deduction == null ? "—" : fmt(f.deduction)) +
+        " — بريما " + (f.bonus == null ? "—" : fmt(f.bonus)) +
+        " — عمولات " + fmt(comm) +
+        " — صافي " + (net == null ? "—" : fmt(net));
+    });
+    await apiPost("hr_approvals", { month: ym, prepared_by_id: me.id, summary: lines.join("\n") });
+    const hrIds = staff.filter(s => s.role === "hr").map(s => s.id);
+    if (hrIds.length) await notify(hrIds, "hr_approval", "طلب مصادقة جديد من المحاسبة: ملخص رواتب شهر " + ym + " — راجع تبويب الموارد البشرية", null, null);
+    toast("تبعث طلب المصادقة لعادل");
+    if (currentTab === "hr") renderHR();
+  } catch (err) { toast(err.message); }
+});
+
 async function renderAdmin() {
   await loadSettings();
   $("#set-base").value = settings.commission_base || "profit";
