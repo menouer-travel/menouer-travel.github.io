@@ -518,6 +518,8 @@
           <select id="emp-role" class="finput">
             <option value="reception">استقبال وتسويق ومبيعات</option>
             <option value="accounting">محاسبة</option>
+            <option value="hr">موارد بشرية</option>
+            <option value="tenders">صفقات ومناقصات</option>
             <option value="manager">مدير</option>
           </select>
           <label class="flabel">المنصب</label>
@@ -532,6 +534,22 @@
 </div>
 
 <!-- ================= النوافذ ================= -->
+<div id="modal-perms" class="modal hidden">
+  <div class="box">
+    <h3>صلاحيات الحساب — <span id="perm-emp-name"></span></h3>
+    <p class="muted">علّم التبويبات اللي يقدر الحساب يشوفها، وحدد قائمة الزبائن. التفعيل يسري من الدخول الجاي للحساب.</p>
+    <div id="perm-tabs"></div>
+    <label class="flabel">قائمة الزبائن</label>
+    <select id="perm-scope" class="finput">
+      <option value="all">قائمة زبائن الوكالة كاملة</option>
+      <option value="own">قائمة زبائن الحساب فقط</option>
+    </select>
+    <div class="form-btns">
+      <button class="btn" type="button" id="btn-perm-save">حفظ الصلاحيات</button>
+      <button class="btn gray" type="button" data-close>إغلاق</button>
+    </div>
+  </div>
+</div>
 <div id="modal-client" class="modal hidden">
   <div class="box">
     <h3 id="client-modal-title">زبون جديد</h3>
@@ -866,7 +884,7 @@ const CLIENT_TYPE_LABEL = { individual: "فردي", group: "مجموعة", org: 
 const STAGE_LABEL = { preliminary: "حجز أولي — بانتظار الدفع", paid: "مدفوع — بانتظار تأكيد البيع", confirmed: "بيع مؤكد", cancelled: "ملغي" };
 const STAGE_CLASS = { preliminary: "b-pre", paid: "b-paid", confirmed: "b-conf", cancelled: "b-canc" };
 const FOLLOW_LABEL = { new: "جديد", following: "قيد المتابعة", converted: "تحوّل لمشتري" };
-const ROLE_LABEL = { manager: "المدير العام", reception: "الاستقبال والتسويق والمبيعات", accounting: "المحاسبة", hr: "مدير الموارد البشرية" };
+const ROLE_LABEL = { manager: "المدير العام", reception: "الاستقبال والتسويق والمبيعات", accounting: "المحاسبة", hr: "مدير الموارد البشرية", tenders: "الصفقات والمناقصات" };
 const PERIOD_LABEL = { daily: "يومي", weekly: "أسبوعي", half_monthly: "نصف شهري", monthly: "شهري" };
 const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل جانت", "وكيل الصين", "وكيل الشركات", "وكيل الفريق", "وكيل المدير المشرف"];
 
@@ -991,12 +1009,12 @@ $("#form-pin").addEventListener("submit", async ev => {
   const pin = $("#pin-input").value.trim();
   if (!pin) return;
   try {
-    const rows = await apiGet("employees?select=id,name,role,job_title,can_sell,pin_hash,must_change_pin,active&id=eq." + selectedEmployeeId);
+    const rows = await apiGet("employees?select=id,name,role,job_title,can_sell,pin_hash,must_change_pin,active,permissions&id=eq." + selectedEmployeeId);
     const emp = rows && rows[0];
     if (!emp || !emp.active) throw new Error("الحساب غير موجود ولا موقوف.");
     const hash = await sha256(pin);
     if (hash !== emp.pin_hash) { errBox.textContent = "الرقم السري غالط. عاود المحاولة."; errBox.classList.remove("hidden"); return; }
-    me = { id: emp.id, name: emp.name, role: emp.role, job_title: emp.job_title, can_sell: emp.can_sell === true };
+    me = { id: emp.id, name: emp.name, role: emp.role, job_title: emp.job_title, can_sell: emp.can_sell === true, permissions: emp.permissions || {} };
     if (emp.must_change_pin) { showView("#view-changepin"); return; }
     saveSession(); await enterApp();
   } catch (err) {
@@ -1040,19 +1058,41 @@ async function enterApp() {
 /* ============================================================
    التنقل بين الأقسام
    ============================================================ */
+/* الصلاحيات: المدير يعلّم لكل حساب التبويبات المسموحة ونطاق قائمة الزبائن */
+function permTab(emp, id) {
+  if (!emp) return false;
+  if (emp.role === "manager") return id !== "mydash";
+  const p = emp.permissions || {};
+  if (p.tabs && Object.prototype.hasOwnProperty.call(p.tabs, id)) return !!p.tabs[id];
+  switch (id) {
+    case "home": case "notifications": case "requests": return true;
+    case "mydash": return emp.role !== "hr";
+    case "clients": case "bookings": case "reports": return emp.role !== "hr";
+    case "payments": return emp.role === "accounting" || emp.can_sell === true;
+    case "commissions": return emp.role === "reception" || emp.can_sell === true;
+    case "hr": return emp.role === "hr";
+    default: return false;
+  }
+}
+function canTab(id) { return permTab(me, id); }
+function clientsScope() {
+  if (!me || me.role === "manager") return "all";
+  const p = me.permissions || {};
+  return p.clients_scope === "own" ? "own" : "all";
+}
 const TABS = [
-  { id: "home",          label: "الرئيسية",     show: () => true },
-  { id: "dashboard",     label: "لوحة القيادة", show: () => isManager() },
-  { id: "mydash",        label: "لوحتي",       show: () => !isManager() && !isHR() },
-  { id: "clients",       label: "الزبائن",      show: () => !isHR() },
-  { id: "bookings",      label: "الحجوزات",     show: () => !isHR() },
-  { id: "payments",      label: "المحاسبة",     show: () => canAccount() || canSell() },
-  { id: "commissions",   label: "العمولات",     show: () => canSell() || isManager() },
-  { id: "reports",       label: "التقارير",     show: () => !isHR() },
-  { id: "requests",      label: "طلبات البحث",  show: () => true },
-  { id: "notifications", label: "الإشعارات",    show: () => true },
-  { id: "hr",            label: "الموارد البشرية", show: () => isManager() || isHR() },
-  { id: "admin",         label: "الإدارة",      show: () => isManager() }
+  { id: "home",          label: "الرئيسية",     show: () => canTab("home") },
+  { id: "dashboard",     label: "لوحة القيادة", show: () => canTab("dashboard") },
+  { id: "mydash",        label: "لوحتي",       show: () => canTab("mydash") },
+  { id: "clients",       label: "الزبائن",      show: () => canTab("clients") },
+  { id: "bookings",      label: "الحجوزات",     show: () => canTab("bookings") },
+  { id: "payments",      label: "المحاسبة",     show: () => canTab("payments") },
+  { id: "commissions",   label: "العمولات",     show: () => canTab("commissions") },
+  { id: "reports",       label: "التقارير",     show: () => canTab("reports") },
+  { id: "requests",      label: "طلبات البحث",  show: () => canTab("requests") },
+  { id: "notifications", label: "الإشعارات",    show: () => canTab("notifications") },
+  { id: "hr",            label: "الموارد البشرية", show: () => canTab("hr") },
+  { id: "admin",         label: "الإدارة",      show: () => canTab("admin") }
 ];
 function buildNav() {
   const nav = $("#main-nav");
@@ -1160,6 +1200,7 @@ async function renderClients() {
   const q = ($("#client-search").value || "").trim().toLowerCase();
   const f = $("#client-filter").value;
   cacheClients = await apiGet("clients?select=*&order=created_at.desc&limit=500");
+  if (clientsScope() === "own") cacheClients = (cacheClients || []).filter(c => c.assigned_employee_id === me.id);
   if (canAccount()) renderAcctDash().catch(() => {});
   if (!(cacheBookings || []).length) { try { await loadBookingsJoined(); } catch (e) {} }
   let list = cacheClients;
@@ -3366,6 +3407,35 @@ $("#btn-pay-send-hr") && $("#btn-pay-send-hr").addEventListener("click", async (
   } catch (err) { toast(err.message); }
 });
 
+
+/* ---------- صلاحيات الحسابات (المدير يعلّم لكل حساب) ---------- */
+let adminEmps = [];
+const PERM_TABS = [
+  ["dashboard", "لوحة القيادة"], ["mydash", "لوحتي"], ["clients", "الزبائن"], ["bookings", "الحجوزات"],
+  ["payments", "المحاسبة"], ["commissions", "العمولات"], ["reports", "التقارير"], ["requests", "طلبات البحث"],
+  ["notifications", "الإشعارات"], ["hr", "الموارد البشرية"]
+];
+let permEmpId = null;
+function openPerms(emp) {
+  permEmpId = emp.id;
+  $("#perm-emp-name").textContent = emp.name;
+  $("#perm-tabs").innerHTML = PERM_TABS.map(([id, label]) =>
+    `<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)"><input type="checkbox" data-perm-tab="${id}" ${permTab(emp, id) ? "checked" : ""}> ${label}</label>`).join("");
+  $("#perm-scope").value = (emp.permissions && emp.permissions.clients_scope === "own") ? "own" : "all";
+  openModal("#modal-perms");
+}
+$("#btn-perm-save") && $("#btn-perm-save").addEventListener("click", async () => {
+  if (!permEmpId) return;
+  try {
+    const tabs = {};
+    $$("#perm-tabs [data-perm-tab]").forEach(cb => { tabs[cb.dataset.permTab] = cb.checked; });
+    const permissions = { tabs, clients_scope: $("#perm-scope").value };
+    await apiPatch("employees?id=eq." + permEmpId, { permissions });
+    await notify([permEmpId], "account", "تبدلات صلاحيات حسابك من عند المدير — تسري من الدخول الجاي", null, null);
+    toast("تحفظت الصلاحيات"); closeModal($("#btn-perm-save")); await loadStaff(); renderAdmin();
+  } catch (err) { toast(err.message); }
+});
+
 async function renderAdmin() {
   await loadSettings();
   $("#set-base").value = settings.commission_base || "profit";
@@ -3373,12 +3443,14 @@ async function renderAdmin() {
   $("#set-bonus").value = settings.quality_bonus == null ? "" : settings.quality_bonus;
   $("#set-target").value = settings.monthly_target == null ? "" : settings.monthly_target;
   $("#set-threshold").value = settings.cash_alert_threshold == null ? 500000 : settings.cash_alert_threshold;
-  const all = await apiGet("employees?select=id,name,role,job_title,can_sell,active,monthly_salary&order=id.asc");
+  const all = await apiGet("employees?select=id,name,role,job_title,can_sell,active,monthly_salary,permissions&order=id.asc");
+  adminEmps = all;
   $("#accounts-list").innerHTML = all.map(e => `
     <div class="rowline" style="padding:9px 0; border-bottom:1px solid var(--border)">
       <span class="grow"><strong>${esc(e.name)}</strong> <span class="muted">${esc(e.job_title || ROLE_LABEL[e.role] || "")}</span>
       ${e.can_sell ? '<span class="badge b-paid">تبيع عند التعويض</span>' : ""}${e.active ? "" : '<span class="badge b-canc">موقوف</span>'}</span>
       ${e.role === "accounting" ? `<button class="btn small secondary" data-sell="${e.id}" data-val="${e.can_sell ? "0" : "1"}">${e.can_sell ? "إيقاف البيع" : "تفعيل البيع عند التعويض"}</button>` : ""}
+      ${e.role !== "manager" ? `<button class="btn small secondary" data-perm="${e.id}">الصلاحيات</button>` : ""}
       <button class="btn small ${e.active ? "red" : "green"}" data-active="${e.id}" data-val="${e.active ? "0" : "1"}">${e.active ? "توقيف" : "تفعيل"}</button>
       <span class="muted">الراتب الشهري:</span><input type="number" class="finput" style="max-width:120px" id="sal-${e.id}" value="${e.monthly_salary == null ? "" : e.monthly_salary}" placeholder="دج"><button class="btn small secondary" type="button" data-salary="${e.id}">حفظ الراتب</button>
     </div>`).join("");
@@ -3395,6 +3467,10 @@ async function renderAdmin() {
       await apiPatch("employees?id=eq." + btn.dataset.active, { active: btn.dataset.val === "1" });
       await loadStaff(); toast("تبدلت حالة الحساب"); renderAdmin();
     } catch (err) { toast(err.message); }
+  }));
+  $$("#accounts-list [data-perm]").forEach(btn => btn.addEventListener("click", () => {
+    const emp = adminEmps.find(x => x.id === Number(btn.dataset.perm));
+    if (emp) openPerms(emp);
   }));
   $$("#accounts-list [data-salary]").forEach(btn => btn.addEventListener("click", async () => {
     try {
@@ -3437,7 +3513,8 @@ $("#form-add-employee").addEventListener("submit", async ev => {
     await apiPost("employees", {
       id: newId, name: $("#emp-name").value.trim(), role: $("#emp-role").value,
       job_title: $("#emp-title").value.trim(), can_sell: false,
-      pin_hash: await sha256("1234"), must_change_pin: true, active: true
+      pin_hash: await sha256("1234"), must_change_pin: true, active: true,
+      permissions: $("#emp-role").value === "reception" ? { clients_scope: "own" } : {}
     });
     await loadStaff(); toast("تزاد الحساب — الرقم السري الأولي 1234");
     ev.target.reset(); renderAdmin();
@@ -3452,9 +3529,9 @@ $("#form-add-employee").addEventListener("submit", async ev => {
   if (saved) {
     try {
       me = JSON.parse(saved);
-      const rows = await apiGet("employees?select=id,name,role,job_title,can_sell,active&id=eq." + me.id);
+      const rows = await apiGet("employees?select=id,name,role,job_title,can_sell,active,permissions&id=eq." + me.id);
       if (rows && rows[0] && rows[0].active) {
-        me = { id: rows[0].id, name: rows[0].name, role: rows[0].role, job_title: rows[0].job_title, can_sell: rows[0].can_sell === true };
+        me = { id: rows[0].id, name: rows[0].name, role: rows[0].role, job_title: rows[0].job_title, can_sell: rows[0].can_sell === true, permissions: rows[0].permissions || {} };
         await enterApp(); return;
       }
     } catch (e) { /* جلسة قديمة — نرجعو للدخول */ }
