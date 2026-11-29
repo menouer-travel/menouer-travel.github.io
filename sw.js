@@ -1,5 +1,5 @@
 /* Menouer Travel — service worker minimal: réseau d'abord pour l'app, cache pour les icônes */
-const CACHE = "mt-v1";
+const CACHE = "mt-v2";
 self.addEventListener("install", e => { self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(clients.claim()); });
 self.addEventListener("fetch", e => {
@@ -8,7 +8,8 @@ self.addEventListener("fetch", e => {
     e.respondWith(caches.open(CACHE).then(c => c.match(e.request).then(r => r || fetch(e.request).then(res => { c.put(e.request, res.clone()); return res; }))));
     return;
   }
-  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+  const req = e.request.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname.endsWith("/") ? new Request(e.request, { cache: "no-store" }) : e.request;
+  e.respondWith(fetch(req).catch(() => caches.match(e.request)));
 });
 self.addEventListener("notificationclick", e => {
   e.notification.close();

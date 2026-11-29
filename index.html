@@ -31,6 +31,7 @@
   header button.logout{margin-inline-start:auto; background:rgba(255,255,255,.15); color:#fff; border:1px solid rgba(255,255,255,.4); border-radius:8px; padding:4px 12px; font-size:13px}
 
   main{max-width:860px; margin:0 auto; padding:14px 12px}
+  @media (min-width:1100px){ main{max-width:1500px; padding:18px 22px} .btable{font-size:13.5px} }
   h2.viewtitle{font-size:18px; margin:4px 0 12px}
   .card{background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:14px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.04)}
   .card h3{margin:0 0 8px; font-size:16px}
@@ -1588,7 +1589,7 @@ function bookingCard(b, actionsHtml) {
   </div>`;
 }
 async function loadBookingsJoined() {
-  cacheBookings = await apiGet("bookings?select=*,clients(first_name,last_name,phone,interest),payments(amount,cost,receipt_number,recorded_by_id,created_at,method),satisfaction(rating,is_complaint)&order=created_at.desc&limit=500");
+  cacheBookings = await apiGet("bookings?select=*,clients(first_name,last_name,phone,interest,client_type,deal_sell),payments(amount,cost,receipt_number,recorded_by_id,created_at,method),satisfaction(rating,is_complaint)&order=created_at.desc&limit=500");
   return cacheBookings;
 }
 async function renderBookings() {
@@ -1686,6 +1687,18 @@ function waRemindMsg(b) {
 }
 function receiptHtml(p, b) {
   const c = (b && b.clients) || {};
+  const isOrg = c.client_type === "group" || c.client_type === "org";
+  let balanceRows = "";
+  if (c.deal_sell != null && b && b.client_id) {
+    const cbs = (cacheBookings || []).filter(x => x.client_id === b.client_id && x.stage !== "cancelled");
+    let paidTotal = cbs.reduce((s, x) => s + (x.payments || []).reduce((y, q) => y + Number(q.amount), 0), 0);
+    const inCache = cbs.some(x => (x.payments || []).some(q => String(q.receipt_number || "") === String(p.receipt_number || "") && Number(q.amount) === Number(p.amount)));
+    if (!inCache) paidTotal += Number(p.amount || 0);
+    const total = Number(c.deal_sell);
+    const rest = Math.max(0, total - paidTotal);
+    balanceRows = row("المبلغ الإجمالي للخدمة", fmt(total)) + row("مجموع المدفوع", fmt(paidTotal)) +
+      `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #eee"><span style="color:#666">المبلغ الباقي</span><strong style="color:${rest > 0 ? "#dc2626" : "#16a34a"}">${rest > 0 ? fmt(rest) : "مسدد بالكامل ✓"}</strong></div>`;
+  }
   const row = (k, v) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #eee"><span style="color:#666">${k}</span><strong>${v}</strong></div>`;
   return `<div style="direction:rtl;font-family:sans-serif;max-width:430px;margin:0 auto;border:2px solid #5b21b6;border-radius:12px;padding:18px;background:#fff">
     <div style="text-align:center;border-bottom:1px dashed #999;padding-bottom:10px;margin-bottom:8px">
@@ -1697,12 +1710,14 @@ function receiptHtml(p, b) {
     </div>
     ${row("رقم الوصل", '<span dir="ltr">' + esc(p.receipt_number || "") + "</span>")}
     ${row("التاريخ", fmtDate(p.created_at))}
-    ${row("الزبون", esc(fullName(c)))}
+    ${row(isOrg ? "الشركة / الجهة" : "الزبون", esc(fullName(c)))}
+    ${row("نوع الزبون", CLIENT_TYPE_LABEL[c.client_type] || "فردي")}
     ${row("الخدمة", esc((b && b.service) || ""))}
     ${row("التخصص", esc((b && b.specialty) || "أخرى"))}
     ${b && b.trip_date ? row("تاريخ الرحلة", '<span dir="ltr">' + esc(b.trip_date) + "</span>") : ""}
     ${row("طريقة الدفع", (p.method === "bank" ? "بنك / تحويل" : "نقدا — الصندوق"))}
     <div style="text-align:center;margin:12px 0 4px"><div style="color:#666;font-size:13px">المبلغ المدفوع</div><div style="font-size:26px;font-weight:900;color:#5b21b6">${fmt(Number(p.amount))}</div></div>
+    ${balanceRows}
     ${row("سجل عند", esc(staffName(p.recorded_by_id)))}
     <div style="text-align:center;color:#666;font-size:12px;margin-top:10px">شكرا لثقتكم — هذا الوصل يثبت عملية الدفع</div>
   </div>`;
@@ -2927,7 +2942,7 @@ async function renderPayments() {
     </div>`).join("") : "<p class='muted'>لا توجد دفعات بعد.</p>";
   $$("#payments-recent [data-receipt]").forEach(btn => btn.addEventListener("click", () => {
     const p = cachePayments.find(x => x.id === Number(btn.dataset.receipt));
-    if (p) openReceipt(p, p.bookings || {});
+    if (p) { const fb = (cacheBookings || []).find(x => x.id === p.booking_id); openReceipt(p, fb || p.bookings || {}); }
   }));
   if (canAccount()) { renderInvoices(); renderDebts(); renderFinReportStatus(); renderPayroll(); renderSalaryRequests(); }
   const finBox = $("#fin-dash");
