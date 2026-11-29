@@ -1103,7 +1103,7 @@ let currentDetailClient = null;
 function renderClientsTable(list) {
   $("#clients-list").innerHTML = list.length ? `
     <div style="overflow-x:auto"><table class="btable">
-      <tr><th>الزبون</th><th>الهاتف</th><th>القناة</th><th>الاهتمام</th><th>تاريخ الطلب (من/إلى)</th><th>الشراء</th><th>البيع</th><th>الربح</th><th>حالة البيع</th><th>التذكير</th><th>التصنيف</th><th>المتابعة</th><th>مسند إلى</th><th>اتصال</th></tr>
+      <tr><th>الزبون</th><th>الهاتف</th><th>القناة</th><th>الاهتمام</th><th>تاريخ الطلب (من/إلى)</th><th>الشراء</th><th>البيع</th><th>الربح</th><th>حالة البيع</th><th>التذكير</th><th>التصنيف</th><th>المتابعة</th><th>مسند إلى</th><th>اتصال</th>${canAccount() ? "<th>الدفع والوصل</th>" : ""}</tr>
       ${list.map(c => `<tr data-crow="${c.id}" style="cursor:pointer">
         <td><strong>${esc(fullName(c))}</strong></td>
         <td class="ltr">${esc(c.phone || "")}</td>
@@ -1118,15 +1118,27 @@ function renderClientsTable(list) {
         <td><span class="badge ${PRIORITY_CLASS[c.priority]}">${PRIORITY_LABEL[c.priority]}</span></td>
         <td>${FOLLOW_LABEL[c.follow_status] || ""}</td>
         <td>${esc(staffName(c.assigned_employee_id))}</td>
-        <td>${c.phone ? `<a class="btn small green" target="_blank" rel="noopener" href="${waClientLink(c)}">واتساب</a>` : ""}</td>
+        <td>${c.phone ? `<a class="btn small green" target="_blank" rel="noopener" href="${waClientLink(c)}">واتساب</a>` : ""}</td>${canAccount() ? `<td><button class="btn small green" type="button" data-pay="${c.id}">الدفع</button> <button class="btn small secondary" type="button" data-rcpt="${c.id}">وصل الدفع</button></td>` : ""}
       </tr>`).join("")}
     </table></div>
     <p class="muted">اضغطي على أي سطر في الجدول باش يفتح ملف الزبون كامل (معلوماتو + حجوزاتو + الاتصال بيه).</p>`
     : "<div class='empty'>لا يوجد زبائن بهذا البحث.</div>";
   $$("#clients-list [data-crow]").forEach(tr => tr.addEventListener("click", ev => {
-    if (ev.target.closest("a")) return;
+    if (ev.target.closest("a,button")) return;
     const c = cacheClients.find(x => x.id === Number(tr.dataset.crow));
     if (c) openClientDetail(c);
+  }));
+  $$("#clients-list [data-pay]").forEach(btn => btn.addEventListener("click", () => {
+    const c = cacheClients.find(x => x.id === Number(btn.dataset.pay));
+    if (c) openClientDetail(c);
+  }));
+  $$("#clients-list [data-rcpt]").forEach(btn => btn.addEventListener("click", () => {
+    const cid = Number(btn.dataset.rcpt);
+    const bs = (cacheBookings || []).filter(b => b.client_id === cid && b.stage !== "cancelled");
+    let latest = null, lb = null;
+    bs.forEach(b => (b.payments || []).forEach(p => { if (!latest || String(p.created_at) > String(latest.created_at)) { latest = p; lb = b; } }));
+    if (latest && lb) openReceipt(latest, lb);
+    else { toast("لا توجد دفعات مسجلة لهذا الزبون بعد"); const c = cacheClients.find(x => x.id === cid); if (c) openClientDetail(c); }
   }));
 }
 async function openClientDetail(c) {
@@ -1146,7 +1158,16 @@ async function openClientDetail(c) {
     <div class="rowline muted"><span>مسند إلى: ${esc(staffName(c.assigned_employee_id))}</span><span>تاريخ التسجيل: ${esc(String(c.created_at).slice(0, 10))}</span></div>
     ${c.notes ? `<p class="muted">ملاحظات: ${esc(c.notes)}</p>` : ""}
     <h4 style="margin:12px 0 6px">حجوزات الزبون (${mine.length}) — مجموع المدفوع: ${fmt(paid)}</h4>
-    ${mine.length ? mine.map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(b.service || "")}${b.trip_date ? " — رحلة " + esc(b.trip_date) : ""}</span><span class="badge ${STAGE_CLASS[b.stage]}">${STAGE_LABEL[b.stage]}</span></div>`).join("") : "<p class='muted'>لا توجد حجوزات بعد.</p>"}`;
+    ${mine.length ? mine.map(b => `<div style="padding:5px 0;border-bottom:1px solid var(--border)"><div class="rowline"><span class="grow">${esc(b.service || "")}${b.trip_date ? " — رحلة " + esc(b.trip_date) : ""}</span><span class="badge ${STAGE_CLASS[b.stage]}">${STAGE_LABEL[b.stage]}</span>${canAccount() && b.stage === "preliminary" ? `<button class="btn small green" type="button" data-cd-pay="${b.id}">تم الدفع</button>` : ""}</div>${(b.payments || []).map(p => `<div class="rowline muted" style="padding:3px 0"><span class="grow">دفعة: ${fmt(Number(p.amount))} — وصل <span class="ltr">${esc(p.receipt_number || "")}</span> — ${esc(String(p.created_at).slice(0, 10))}</span>${canAccount() ? `<button class="btn small secondary" type="button" data-cd-rcpt="${p.id}" data-bk="${b.id}">طباعة وصل الدفع</button>` : ""}</div>`).join("")}</div>`).join("") : "<p class='muted'>لا توجد حجوزات بعد.</p>"}`;
+  $$("#cd-body [data-cd-pay]").forEach(btn => btn.addEventListener("click", () => {
+    const b = (cacheBookings || []).find(x => x.id === Number(btn.dataset.cdPay));
+    if (b) { $("#modal-client-detail").classList.add("hidden"); openPaymentModal(b); }
+  }));
+  $$("#cd-body [data-cd-rcpt]").forEach(btn => btn.addEventListener("click", () => {
+    const b = (cacheBookings || []).find(x => x.id === Number(btn.dataset.bk));
+    const p = b && (b.payments || []).find(x => x.id === Number(btn.dataset.cdRcpt));
+    if (p && b) openReceipt(p, b);
+  }));
   openModal("#modal-client-detail");
 }
 $("#cd-book") && $("#cd-book").addEventListener("click", () => { if (currentDetailClient) { $("#modal-client-detail").classList.add("hidden"); openBookingModal(currentDetailClient); } });
