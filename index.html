@@ -298,7 +298,7 @@
         <div id="acct-dash-body" style="margin-top:10px"></div>
       </div>
       <div class="toolbar">
-        <input id="client-search" class="finput" type="search" placeholder="ابحث بالاسم ولا الرقم...">
+        <input id="client-search" class="finput" type="search" placeholder="ابحث بالاسم، الرقم، الاهتمام ولا الخدمة (عمرة، BILLET CAN، Guangzhou...)">
         <select id="client-filter" class="finput">
           <option value="">كل التصنيفات</option>
           <option value="top">الأكثر أهمية</option>
@@ -1393,7 +1393,11 @@ async function renderClients() {
   if (!(cacheBookings || []).length) { try { await loadBookingsJoined(); } catch (e) {} }
   let list = cacheClients;
   if (f) list = list.filter(c => c.priority === f);
-  if (q) list = list.filter(c => fullName(c).toLowerCase().includes(q) || (c.phone || "").includes(q) || (c.interest || "").toLowerCase().includes(q));
+  if (q) {
+    const svcByClient = {};
+    (cacheBookings || []).forEach(b => { svcByClient[b.client_id] = ((svcByClient[b.client_id] || "") + " " + (b.service || "") + " " + (b.specialty || "")).toLowerCase(); });
+    list = list.filter(c => fullName(c).toLowerCase().includes(q) || (c.phone || "").includes(q) || (c.interest || "").toLowerCase().includes(q) || (c.notes || "").toLowerCase().includes(q) || (svcByClient[c.id] || "").includes(q));
+  }
   window._clientsFiltered = list;
   if (clientsViewMode === "table") { renderClientsTable(list); return; }
   $("#clients-list").innerHTML = list.length ? list.map(c => `
