@@ -165,6 +165,19 @@
 
   <main>
     <!-- لوحة قيادة المدير -->
+    <section id="tab-home" class="tabview hidden">
+      <h2 class="viewtitle">الرئيسية</h2>
+      <div class="kpis" id="home-kpis"></div>
+      <div class="card">
+        <h3>آخر الإشعارات</h3>
+        <div id="home-notifs"></div>
+        <p style="margin-top:8px"><button class="btn small" type="button" id="home-goto-notifs">كل الإشعارات</button></p>
+      </div>
+      <div class="card">
+        <h3>التنقل السريع — كل الأقسام</h3>
+        <div id="home-nav" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px"></div>
+      </div>
+    </section>
     <section id="tab-dashboard" class="tabview hidden">
       <h2 class="viewtitle">لوحة القيادة</h2>
       <div class="kpis" id="dash-kpis"></div>
@@ -988,7 +1001,7 @@ async function enterApp() {
   $("#hdr-sell").classList.toggle("hidden", !(me.role === "accounting" && me.can_sell));
   await loadStaff(); await loadSettings();
   buildNav();
-  switchTab(isManager() ? "dashboard" : (me.role === "accounting" ? "payments" : (canSell() ? "clients" : "payments")));
+  switchTab("home");
   refreshNotifBadge();
   startNotifWatcher();
   checkTripReminders();
@@ -1000,6 +1013,7 @@ async function enterApp() {
    التنقل بين الأقسام
    ============================================================ */
 const TABS = [
+  { id: "home",          label: "الرئيسية",     show: () => true },
   { id: "dashboard",     label: "لوحة القيادة", show: () => isManager() },
   { id: "mydash",        label: "لوحتي",       show: () => !isManager() },
   { id: "clients",       label: "الزبائن",      show: () => true },
@@ -1024,7 +1038,7 @@ function switchTab(id) {
   $$(".tabview").forEach(v => v.classList.add("hidden"));
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
-  ({ dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings,
+  ({ home: renderHome, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings,
      payments: renderPayments, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
      notifications: renderNotifications, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
@@ -3026,6 +3040,74 @@ $("#btn-read-all").addEventListener("click", async () => {
     renderNotifications(); refreshNotifBadge();
   } catch (err) { toast(err.message); }
 });
+
+
+/* ============================================================
+   الرئيسية — صفحة الانطلاق لكل حساب: قيادة عامة + إشعارات + تنقل
+   ============================================================ */
+async function renderHome() {
+  const kpis = $("#home-kpis");
+  try {
+    await loadBookingsJoined();
+    const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
+    const inMonth = iso => new Date(iso) >= monthStart;
+    const cards = [];
+    const card = (num, lbl) => `<div class="kpi"><div class="num">${num}</div><div class="lbl">${lbl}</div></div>`;
+    const unread = await apiGet("notifications?select=id&employee_id=eq." + me.id + "&is_read=eq.false") || [];
+    if (isManager()) {
+      const payments = await apiGet("payments?select=amount,cost,created_at,bookings(stage)&limit=1000") || [];
+      const mp = payments.filter(p => inMonth(p.created_at) && !isCancelled(p));
+      const profit = mp.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
+      cards.push(card(mp.length, "مبيعات هذا الشهر"));
+      cards.push(card(fmt(profit), "ربح هذا الشهر"));
+      cards.push(card(cacheBookings.filter(b => b.stage === "preliminary").length, "حجوزات بانتظار الدفع"));
+      cards.push(card(unread.length, "إشعارات غير مقروءة"));
+    } else if (me.role === "accounting") {
+      const payments = await apiGet("payments?select=amount,method,created_at,bookings(stage)&limit=1000") || [];
+      const exps = await apiGet("expenses?select=amount,method&limit=1000") || [];
+      const cash = payments.filter(p => p.method !== "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method !== "bank").reduce((s, x) => s + Number(x.amount), 0);
+      const debts = await apiGet("debts?select=amount_total,amount_paid,due_date,direction&limit=200") || [];
+      const todayS = finDateStr(new Date());
+      const overdue = debts.filter(d => d.direction === "receivable" && (Number(d.amount_total) - Number(d.amount_paid)) > 0 && d.due_date && d.due_date < todayS).length;
+      let salDue = 0;
+      try {
+        const sals = await apiGet("salary_schedule?select=*&active=eq.true&limit=100") || [];
+        const t = new Date(); t.setHours(0, 0, 0, 0);
+        salDue = sals.filter(r => { const c = salaryCycle(r, t); return !c.paidThisCycle && Math.round((c.due - t) / 864e5) <= 5; }).length;
+      } catch (e) {}
+      cards.push(card(fmt(payments.filter(p => inMonth(p.created_at) && !isCancelled(p)).reduce((s, p) => s + Number(p.amount), 0)), "مداخيل هذا الشهر"));
+      cards.push(card(fmt(cash), "رصيد الصندوق النقدي"));
+      cards.push(card(overdue, "ديون متأخرة للتحصيل"));
+      cards.push(card(salDue, "رواتب مستحقة قريبة"));
+      cards.push(card(unread.length, "إشعارات غير مقروءة"));
+    } else {
+      const mine = cacheBookings.filter(b => b.created_by_id === me.id);
+      const mySales = mine.filter(b => b.stage === "confirmed" && inMonth(b.created_at)).length;
+      const comms = await apiGet("commissions?select=amount,status&employee_id=eq." + me.id + "&limit=500") || [];
+      const dueComm = comms.filter(c => c.status === "due").reduce((s, c) => s + Number(c.amount || 0), 0);
+      const myClients = await apiGet("clients?select=id,priority&assigned_employee_id=eq." + me.id + "&limit=500") || [];
+      const bookedIds = new Set(cacheBookings.filter(b => b.stage !== "cancelled").map(b => b.client_id));
+      const topWait = myClients.filter(c => c.priority === "top" && !bookedIds.has(c.id)).length;
+      cards.push(card(mySales, "مبيعاتي هذا الشهر"));
+      cards.push(card(fmt(dueComm), "عمولاتي المستحقة"));
+      cards.push(card(topWait, "زبائن «الأكثر أهمية» بلا حجز"));
+      cards.push(card(unread.length, "إشعارات غير مقروءة"));
+    }
+    kpis.innerHTML = cards.join("");
+  } catch (e) { kpis.innerHTML = ""; }
+  try {
+    const rows = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=6") || [];
+    $("#home-notifs").innerHTML = rows.length ? rows.map(n => `
+      <div class="card ${n.is_read ? "" : "notif-unread"}" style="margin-bottom:8px">
+        <div>${esc(n.message)}</div>
+        <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
+      </div>`).join("") : "<p class='muted'>لا توجد إشعارات.</p>";
+  } catch (e) { $("#home-notifs").innerHTML = ""; }
+  const nav = $("#home-nav");
+  nav.innerHTML = TABS.filter(t => t.show() && t.id !== "home").map(t => `<button class="btn secondary" type="button" data-goto="${t.id}" style="padding:14px 8px">${t.label}</button>`).join("");
+  $$("#home-nav [data-goto]").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.goto)));
+}
+$("#home-goto-notifs") && $("#home-goto-notifs").addEventListener("click", () => switchTab("notifications"));
 
 /* ============================================================
    لوحة قيادة المدير
