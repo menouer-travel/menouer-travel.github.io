@@ -1079,8 +1079,8 @@ function permTab(emp, id) {
   if (p.tabs && Object.prototype.hasOwnProperty.call(p.tabs, id)) return !!p.tabs[id];
   switch (id) {
     case "home": case "notifications": case "requests": return true;
-    case "mydash": return emp.role !== "hr";
-    case "clients": case "bookings": case "reports": return emp.role !== "hr";
+    case "mydash": return true;
+    case "clients": case "bookings": case "reports": return true;
     case "payments": return emp.role === "accounting" || emp.can_sell === true;
     case "commissions": return emp.role === "reception" || emp.can_sell === true;
     case "hr": return emp.role === "hr";
@@ -3498,7 +3498,7 @@ async function renderAdmin() {
     <div class="rowline" style="padding:9px 0; border-bottom:1px solid var(--border)">
       <span class="grow"><strong>${esc(e.name)}</strong> <span class="muted">${esc(e.job_title || ROLE_LABEL[e.role] || "")}</span>
       ${e.can_sell ? '<span class="badge b-paid">تبيع عند التعويض</span>' : ""}${e.active ? "" : '<span class="badge b-canc">موقوف</span>'}</span>
-      ${e.role === "accounting" ? `<button class="btn small secondary" data-sell="${e.id}" data-val="${e.can_sell ? "0" : "1"}">${e.can_sell ? "إيقاف البيع" : "تفعيل البيع عند التعويض"}</button>` : ""}
+      ${e.role !== "manager" ? `<button class="btn small secondary" data-sell="${e.id}" data-val="${e.can_sell ? "0" : "1"}">${e.can_sell ? "إيقاف البيع" : "تفعيل البيع عند التعويض"}</button>` : ""}
       ${e.role !== "manager" ? `<button class="btn small secondary" data-perm="${e.id}">الصلاحيات</button>` : ""}
       <button class="btn small ${e.active ? "red" : "green"}" data-active="${e.id}" data-val="${e.active ? "0" : "1"}">${e.active ? "توقيف" : "تفعيل"}</button>
       <span class="muted">الراتب الشهري:</span><input type="number" class="finput" style="max-width:120px" id="sal-${e.id}" value="${e.monthly_salary == null ? "" : e.monthly_salary}" placeholder="دج"><button class="btn small secondary" type="button" data-salary="${e.id}">حفظ الراتب</button>
