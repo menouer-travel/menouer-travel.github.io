@@ -584,6 +584,7 @@
           <label class="flabel">مبلغ دفتر الشروط (دج) — خليه فارغ = مجاني</label><input id="td-cahier" class="finput" type="number" min="0" step="1">
           <label class="flabel">رقم الحساب الذي يتم الدفع فيه</label><input id="td-payaccount" class="finput" type="text">
           <label class="flabel">طريقة الدفع</label><select id="td-paymethod" class="finput"><option value="">— غير محددة —</option><option value="office">مباشرة عند الصندوق</option><option value="bank">الدفع بالبنك</option></select>
+          <label class="flabel">إيميل الجهة (لطلب دفتر الشروط)</label><input id="td-email" class="finput" type="email" dir="ltr">
           <label class="flabel">ملاحظات</label><input id="td-notes" class="finput">
           <button class="btn" type="submit" id="td-submit" style="margin-top:8px">إضافة صفقة</button>
         </form>
@@ -2585,7 +2586,7 @@ $("#form-company-doc") && $("#form-company-doc").addEventListener("submit", asyn
   }
   ev.target.reset(); toast("تسجلت الوثيقة" + (file ? " وتحمّل ملفها" : "")); renderTenders();
 } catch (e) { toast(e.message); } });
-$("#form-tender") && $("#form-tender").addEventListener("submit", async ev => { ev.preventDefault(); try { const num = id => $("#" + id).value === "" ? null : Number($("#" + id).value); const body = { title: $("#td-title").value.trim(), client_org: $("#td-org").value.trim() || null, reference: $("#td-ref").value.trim() || null, deposit_deadline: $("#td-deadline").value || null, notes: $("#td-notes").value.trim() || null, kind: $("#td-kind").value, status: $("#td-status").value, priority: $("#td-priority").value, amount: num("td-amount"), profit: num("td-profit"), loss_cost: num("td-loss"), source: $("#td-source").value, cahier_amount: num("td-cahier"), pay_account: $("#td-payaccount").value.trim() || null, pay_method: $("#td-paymethod").value || null }; if (editingTenderId) { await apiPatch("tenders?id=eq." + editingTenderId, body); editingTenderId = null; $("#td-submit").textContent = "إضافة صفقة"; toast("تعدلت الصفقة"); } else { body.created_by_id = me.id; await apiPost("tenders", body); toast("تزادت الصفقة"); } ev.target.reset(); renderTenders(); } catch (e) { toast(e.message); } });
+$("#form-tender") && $("#form-tender").addEventListener("submit", async ev => { ev.preventDefault(); try { const num = id => $("#" + id).value === "" ? null : Number($("#" + id).value); const body = { title: $("#td-title").value.trim(), client_org: $("#td-org").value.trim() || null, reference: $("#td-ref").value.trim() || null, deposit_deadline: $("#td-deadline").value || null, notes: $("#td-notes").value.trim() || null, kind: $("#td-kind").value, status: $("#td-status").value, priority: $("#td-priority").value, amount: num("td-amount"), profit: num("td-profit"), loss_cost: num("td-loss"), source: $("#td-source").value, cahier_amount: num("td-cahier"), pay_account: $("#td-payaccount").value.trim() || null, pay_method: $("#td-paymethod").value || null, contact_email: $("#td-email").value.trim() || null }; if (editingTenderId) { await apiPatch("tenders?id=eq." + editingTenderId, body); editingTenderId = null; $("#td-submit").textContent = "إضافة صفقة"; toast("تعدلت الصفقة"); } else { body.created_by_id = me.id; await apiPost("tenders", body); toast("تزادت الصفقة"); } ev.target.reset(); renderTenders(); } catch (e) { toast(e.message); } });
 $("#form-tender-doc") && $("#form-tender-doc").addEventListener("submit", async ev => { ev.preventDefault(); if (!selectedTenderId) { toast("افتح صفقة أولا"); return; } try { await apiPost("tender_documents", { tender_id: selectedTenderId, name: $("#tdd-name").value.trim(), file_part: $("#tdd-part").value, status: "missing" }); ev.target.reset(); renderTenders(); } catch (e) { toast(e.message); } });
 $("#btn-dash-notify") && $("#btn-dash-notify").addEventListener("click", async () => {
   const txt = ($("#dash-notify-text").value || "").trim();
@@ -4430,7 +4431,7 @@ async function renderTenders() {
       <span class="grow"><strong>${esc(t.title)}</strong> <span class="muted">${t.client_org ? "— " + esc(t.client_org) : ""}${t.reference ? " — مرجع " + esc(t.reference) : ""}</span></span>
       ${dlBadge}<span class="badge" style="${TENDER_PRIO_STYLE[t.priority] || ""}">${TENDER_PRIORITY[t.priority] || "متاحة"}</span><span class="badge">${t.kind === "consultation" ? "استشارة" : "صفقة"}</span><span class="badge b-conf">${TENDER_STATUS[t.status] || t.status}</span>${t.amount ? `<span class="muted">${fmt(t.amount)}</span>` : ""}
       <button class="btn small" type="button" data-td-open="${t.id}">الوثائق المطلوبة</button>
-      <button class="btn small secondary" type="button" data-td-edit="${t.id}">تعديل</button>
+      ${tenderActions(t)}<button class="btn small secondary" type="button" data-td-edit="${t.id}">تعديل</button>
     </div>`;
   }).join("") : `<p class="muted">لا صفقات مسجلة بعد.</p>`;
   $$("#tenders-list [data-td-open]").forEach(b => b.addEventListener("click", () => { selectedTenderId = Number(b.dataset.tdOpen); renderTenderDocs(tenders).catch(e => toast(e.message)); }));
@@ -4450,8 +4451,33 @@ function fillTenderForm(t) {
   $("#td-source").value = TENDER_SOURCE[t.source] ? t.source : "manual";
   $("#td-cahier").value = t.cahier_amount == null ? "" : t.cahier_amount;
   $("#td-payaccount").value = t.pay_account || ""; $("#td-paymethod").value = t.pay_method || "";
+  $("#td-email").value = t.contact_email || "";
   $("#td-submit").textContent = "حفظ التعديل";
   $("#form-tender").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function cahierMailto(t) {
+  if (!t.contact_email) return "";
+  const subj = "Demande du cahier des charges" + (t.reference ? " — Réf. " + t.reference : "") + " — " + (t.client_org || "");
+  const body = [
+    "Madame, Monsieur,",
+    "",
+    "Nous sommes l'agence MENOUER TRAVEL, sise à Ben Ghazi, Baraki, Alger (agrément n° 3520 — RC 16/01 5127228 A 18 — NIF 185161303987138).",
+    "",
+    "Nous souhaitons participer à votre " + (t.kind === "consultation" ? "consultation" : "appel d'offres") + " : « " + t.title + " »" + (t.reference ? " (réf. " + t.reference + ")" : "") + ".",
+    "",
+    "Nous vous prions de bien vouloir nous transmettre le cahier des charges, ainsi que les modalités de son retrait et, le cas échéant, les frais du dossier et le compte de paiement.",
+    "",
+    "Dans l'attente de votre retour, veuillez agréer, Madame, Monsieur, l'expression de nos salutations distinguées.",
+    "",
+    "MENOUER TRAVEL",
+    "Tél : 0799 99 02 07 — 0660 13 03 45 — (028) 48 04 04",
+    "menouertravel@gmail.com"
+  ].join("\n");
+  return "mailto:" + t.contact_email + "?subject=" + encodeURIComponent(subj) + "&body=" + encodeURIComponent(body);
+}
+function tenderActions(t) {
+  return (t.contact_email ? `<a class="btn small" href="${cahierMailto(t)}" style="text-decoration:none">📧 طلب الدفتر</a>` : "")
+    + (t.cahier_url ? `<a class="btn small" href="${esc(t.cahier_url)}" target="_blank" rel="noopener" style="text-decoration:none">📄 دفتر الشروط</a>` : "");
 }
 async function renderHomeDocs() {
   const old = $("#home-docs-block"); if (old) old.remove();
@@ -4486,7 +4512,7 @@ async function renderTendersFeed() {
       <td>${esc(TENDER_PAYMETHOD[t.pay_method] || "—")}</td>
       <td><span class="badge" style="${TENDER_PRIO_STYLE[t.priority] || ""}">${TENDER_PRIORITY[t.priority] || "متاحة"}</span></td>
       <td><span class="badge b-conf">${TENDER_STATUS[t.status] || t.status}</span></td>
-      <td><button class="btn small" type="button" data-feed-follow="${t.id}">متابعة في الصفقات</button></td>
+      <td>${tenderActions(t)}<button class="btn small" type="button" data-feed-follow="${t.id}">متابعة في الصفقات</button></td>
     </tr>`).join("")}
   </table></div>` : "<p class='muted'>لا عروض واردة بعد — كي توصّلني بيانات البوابات (Algérie Marchés / DZtenders) ولا تجي مناقصة بالإيميل، تظهر هنا وحدها.</p>";
   $$("#feed-list [data-feed-follow]").forEach(b => b.addEventListener("click", () => { const t = (window._feedCache || []).find(x => x.id === Number(b.dataset.feedFollow)); if (!t) return; switchTab("tenders"); setTimeout(() => fillTenderForm(t), 60); }));
