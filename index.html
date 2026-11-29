@@ -562,6 +562,7 @@
           <label class="flabel">النوع</label><select id="cd-category" class="finput"><option value="administrative">إدارية</option><option value="technique">تقنية</option><option value="financiere">مالية</option><option value="autre">أخرى</option></select>
           <label class="flabel">تاريخ انتهاء الصلاحية (إذا كاين)</label><input id="cd-expiry" class="finput" type="date">
           <label class="flabel">ملاحظات</label><input id="cd-notes" class="finput">
+          <label class="flabel">ملف الوثيقة (صورة أو PDF) — يتحمّل في المنصة</label><input id="cd-file" class="finput" type="file" accept="image/*,.pdf">
           <button class="btn" type="submit" style="margin-top:8px">إضافة الوثيقة</button>
         </form>
       </div>
@@ -579,7 +580,7 @@
           <label class="flabel">قيمة الصفقة (دج)</label><input id="td-amount" class="finput" type="number" min="0" step="1">
           <label class="flabel">الربح عند الفوز (دج)</label><input id="td-profit" class="finput" type="number" min="0" step="1">
           <label class="flabel">مصاريف الخسارة (دج)</label><input id="td-loss" class="finput" type="number" min="0" step="1">
-          <label class="flabel">المصدر</label><select id="td-source" class="finput"><option value="manual">إدخال يدوي</option><option value="email">الإيميل</option><option value="algeriemarches">Algérie Marchés</option><option value="dztenders">DZtenders</option></select>
+          <label class="flabel">المصدر</label><select id="td-source" class="finput"><option value="manual">إدخال يدوي</option><option value="email">الإيميل</option><option value="algeriemarches">Algérie Marchés</option><option value="dztenders">DZtenders</option><option value="baosem">BAOSEM</option></select>
           <label class="flabel">مبلغ دفتر الشروط (دج) — خليه فارغ = مجاني</label><input id="td-cahier" class="finput" type="number" min="0" step="1">
           <label class="flabel">رقم الحساب الذي يتم الدفع فيه</label><input id="td-payaccount" class="finput" type="text">
           <label class="flabel">طريقة الدفع</label><select id="td-paymethod" class="finput"><option value="">— غير محددة —</option><option value="office">مباشرة عند الصندوق</option><option value="bank">الدفع بالبنك</option></select>
@@ -2566,7 +2567,24 @@ async function renderKpi() {
   } catch (err) { body.innerHTML = "<p class='muted'>التقييم يتفعل بعد تشغيل ترحيل KPI: " + esc(err.message) + "</p>"; }
 }
 $("#btn-kpi-refresh") && $("#btn-kpi-refresh").addEventListener("click", () => renderKpi());
-$("#form-company-doc") && $("#form-company-doc").addEventListener("submit", async ev => { ev.preventDefault(); try { await apiPost("company_documents", { name: $("#cd-name").value.trim(), company: $("#cd-company").value, category: $("#cd-category").value, expiry_date: $("#cd-expiry").value || null, notes: $("#cd-notes").value.trim() || null }); ev.target.reset(); toast("تزادت الوثيقة"); renderTenders(); } catch (e) { toast(e.message); } });
+$("#form-company-doc") && $("#form-company-doc").addEventListener("submit", async ev => { ev.preventDefault(); try {
+  const name = $("#cd-name").value.trim(); const company = $("#cd-company").value;
+  const body = { name, company, category: $("#cd-category").value, expiry_date: $("#cd-expiry").value || null, notes: $("#cd-notes").value.trim() || null };
+  const existing = await apiGet("company_documents?select=id&company=eq." + encodeURIComponent(company) + "&name=eq." + encodeURIComponent(name) + "&limit=1") || [];
+  let docId = existing.length ? existing[0].id : null;
+  if (docId) await apiPatch("company_documents?id=eq." + docId, body);
+  else { await apiPost("company_documents", body); const again = await apiGet("company_documents?select=id&company=eq." + encodeURIComponent(company) + "&name=eq." + encodeURIComponent(name) + "&order=id.desc&limit=1") || []; docId = again.length ? again[0].id : null; }
+  const file = $("#cd-file").files && $("#cd-file").files[0];
+  if (file && docId) {
+    const safe = (file.name || "doc").replace(/[^A-Za-z0-9._-]+/g, "_");
+    const path = company + "/" + Date.now() + "-" + safe;
+    const up = await fetch(SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/company-docs/" + path, { method: "POST", headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": file.type || "application/octet-stream", "x-upsert": "true" }, body: file });
+    if (!up.ok) throw new Error("فشل رفع الملف — عاودي المحاولة");
+    const url = SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/public/company-docs/" + path;
+    await apiPatch("company_documents?id=eq." + docId, { file_url: url });
+  }
+  ev.target.reset(); toast("تسجلت الوثيقة" + (file ? " وتحمّل ملفها" : "")); renderTenders();
+} catch (e) { toast(e.message); } });
 $("#form-tender") && $("#form-tender").addEventListener("submit", async ev => { ev.preventDefault(); try { const num = id => $("#" + id).value === "" ? null : Number($("#" + id).value); const body = { title: $("#td-title").value.trim(), client_org: $("#td-org").value.trim() || null, reference: $("#td-ref").value.trim() || null, deposit_deadline: $("#td-deadline").value || null, notes: $("#td-notes").value.trim() || null, kind: $("#td-kind").value, status: $("#td-status").value, priority: $("#td-priority").value, amount: num("td-amount"), profit: num("td-profit"), loss_cost: num("td-loss"), source: $("#td-source").value, cahier_amount: num("td-cahier"), pay_account: $("#td-payaccount").value.trim() || null, pay_method: $("#td-paymethod").value || null }; if (editingTenderId) { await apiPatch("tenders?id=eq." + editingTenderId, body); editingTenderId = null; $("#td-submit").textContent = "إضافة صفقة"; toast("تعدلت الصفقة"); } else { body.created_by_id = me.id; await apiPost("tenders", body); toast("تزادت الصفقة"); } ev.target.reset(); renderTenders(); } catch (e) { toast(e.message); } });
 $("#form-tender-doc") && $("#form-tender-doc").addEventListener("submit", async ev => { ev.preventDefault(); if (!selectedTenderId) { toast("افتح صفقة أولا"); return; } try { await apiPost("tender_documents", { tender_id: selectedTenderId, name: $("#tdd-name").value.trim(), file_part: $("#tdd-part").value, status: "missing" }); ev.target.reset(); renderTenders(); } catch (e) { toast(e.message); } });
 $("#btn-dash-notify") && $("#btn-dash-notify").addEventListener("click", async () => {
@@ -4146,6 +4164,7 @@ async function renderHome() {
       cards.push(card(unread.length, "إشعارات غير مقروءة"));
     }
     kpis.innerHTML = cards.join("");
+    if (me && me.role === "tenders") renderHomeDocs().catch(() => {});
   } catch (e) { kpis.innerHTML = ""; }
   try {
     const rows = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=6") || [];
@@ -4399,6 +4418,7 @@ async function renderTenders() {
     <div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)">
       <span class="grow"><strong>${esc(d.name)}</strong> <span class="muted">— ${COMPANY_LABEL[d.company] || d.company} — ${DOC_CAT_LABEL[d.category] || d.category}${d.notes ? " — " + esc(d.notes) : ""}</span></span>
       ${docExpiryBadge(d)}
+      ${d.file_url ? `<a class="badge b-paid" href="${esc(d.file_url)}" target="_blank" rel="noopener" style="text-decoration:none">📄 تحميل الوثيقة</a>` : `<span class="badge b-over">غير محمّلة بعد</span>`}
       <button class="btn small danger" type="button" data-cd-del="${d.id}">حذف</button>
     </div>`).join("") : `<p class="muted">لا وثائق مسجلة بعد — زيدوا الوثائق الدائمة للشركة (سجل تجاري، شهادات، كشوف...).</p>`;
   $$("#company-docs-list [data-cd-del]").forEach(b => b.addEventListener("click", async () => { if (!confirm("حذف هذه الوثيقة من السجل؟")) return; await apiDelete("company_documents?id=eq." + b.dataset.cdDel); renderTenders().catch(e => toast(e.message)); }));
@@ -4417,7 +4437,7 @@ async function renderTenders() {
   $$("#tenders-list [data-td-edit]").forEach(b => b.addEventListener("click", () => { fillTenderForm(tenders.find(x => x.id === Number(b.dataset.tdEdit))); }));
   if (selectedTenderId) renderTenderDocs(tenders).catch(() => {});
 }
-const TENDER_SOURCE = { manual: "يدوي", email: "الإيميل", algeriemarches: "Algérie Marchés", dztenders: "DZtenders" };
+const TENDER_SOURCE = { manual: "يدوي", email: "الإيميل", algeriemarches: "Algérie Marchés", dztenders: "DZtenders", baosem: "BAOSEM" };
 const TENDER_PAYMETHOD = { office: "مباشرة عند الصندوق", bank: "الدفع بالبنك" };
 function fillTenderForm(t) {
   if (!t) return;
@@ -4432,6 +4452,22 @@ function fillTenderForm(t) {
   $("#td-payaccount").value = t.pay_account || ""; $("#td-paymethod").value = t.pay_method || "";
   $("#td-submit").textContent = "حفظ التعديل";
   $("#form-tender").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+async function renderHomeDocs() {
+  const old = $("#home-docs-block"); if (old) old.remove();
+  const docs = await apiGet("company_documents?select=*&order=expiry_date.asc.nullslast&limit=200") || [];
+  const todayS = new Date().toISOString().slice(0, 10);
+  const uploaded = docs.filter(d => d.file_url).length;
+  const expired = docs.filter(d => d.expiry_date && d.expiry_date < todayS).length;
+  const block = document.createElement("div");
+  block.id = "home-docs-block";
+  block.className = "card";
+  block.style.marginTop = "14px";
+  block.innerHTML = `<div class="rowline"><strong class="grow">📁 ملفات الشركتين — جاهزة لأي دفتر شروط</strong><span class="badge b-conf">محمّلة ${uploaded} / ${docs.length}</span>${expired ? `<span class="badge b-over">منتهية ${expired}</span>` : ""}</div>
+    ${docs.length ? docs.map(d => `<div class="rowline" style="margin-top:6px"><span class="grow">${esc(d.name)} <span class="muted">(${esc(d.company === "ziama" ? "ZIAMA" : d.company === "both" ? "الشركتان" : "منور ترافل")})</span></span>${d.expiry_date && d.expiry_date < todayS ? `<span class="badge b-over">منتهية ${esc(d.expiry_date)}</span>` : ""}${d.file_url ? `<a href="${esc(d.file_url)}" target="_blank" rel="noopener">📄 تحميل</a>` : `<span class="badge b-over">غير محمّلة</span>`}</div>`).join("") : `<p class="muted" style="margin-top:6px">لا وثائق مسجلة بعد — تضاف من تبويب «الصفقات».</p>`}
+    <div class="form-btns" style="margin-top:8px"><button class="btn small secondary" type="button" id="btn-goto-docs">فتح سجل الوثائق</button></div>`;
+  const kpis = $("#home-kpis"); if (kpis) kpis.insertAdjacentElement("afterend", block);
+  const gb = $("#btn-goto-docs"); if (gb) gb.addEventListener("click", () => switchTab("tenders"));
 }
 async function renderTendersFeed() {
   const rows = (await apiGet("tenders?select=*&source=neq.manual&order=created_at.desc&limit=200") || [])
