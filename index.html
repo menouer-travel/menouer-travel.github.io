@@ -2122,8 +2122,8 @@ async function sendFinReport(type) {
     sales_amount: turnover, profit, expenses: expTotal, transfers: 0,
     special_cases: "", notes
   });
-  await notify(managers(), "report", notes, null, null);
-  toast("تبعث التقرير المالي " + label + " للمدير");
+  await notify([...new Set([...managers(), ...hrIds()])], "report", notes, null, null);
+  toast("تبعث التقرير المالي " + label + " للمدير والموارد البشرية");
   renderFinReportStatus();
 }
 $$("[data-freport]").forEach(btn => btn.addEventListener("click", async () => {
@@ -3015,6 +3015,7 @@ $("#btn-sd-refresh") && $("#btn-sd-refresh").addEventListener("click", () => ren
 
 /* ---------- تقارير البائعة الآلية (جاهزة بنقرة) ---------- */
 function accountingIds() { return staff.filter(e => e.role === "accounting").map(e => e.id); }
+function hrIds() { return staff.filter(e => e.role === "hr").map(e => e.id); }
 function reportRange(type) {
   const now = new Date(); const today = finDateStr(now);
   if (type === "daily") return { from: today, to: today, label: "اليوم " + today };
@@ -3072,7 +3073,7 @@ async function previewAutoReport(type) {
         <strong>${PERIOD_LABEL[type] || type} — ${esc(pendingAutoReport.label)}</strong>
         <p style="margin:6px 0">مبيعات: ${b.sales_count} (${fmt(b.sales_amount)}) — ربح: ${fmt(b.profit)} — زبائن جدد: ${b.conversations} — عمولات الفترة: ${fmt(pendingAutoReport.commTotal)}</p>
         <p class="muted">${esc(b.notes)}</p>
-        <p class="muted">يرسل تلقائيا إلى: المدير + المحاسبة${type === "monthly" ? " (عمولاتك تدخل في الراتب)" : ""}</p>
+        <p class="muted">يرسل تلقائيا إلى: المدير + المحاسبة + الموارد البشرية${type === "monthly" ? " (عمولاتك تدخل في الراتب)" : ""}</p>
         ${others.length ? `<div class="muted">مستقبلون إضافيون (اختياري):</div>` + others.map(e => `<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 8px 4px 0"><input type="checkbox" class="auto-rep-extra" value="${e.id}"> ${esc(e.name)}</label>`).join("") : ""}
         <div class="form-btns" style="margin-top:8px"><button class="btn" type="button" id="btn-send-auto-rep">إرسال التقرير</button></div>
       </div>`;
@@ -3084,12 +3085,12 @@ async function sendAutoReport() {
   try {
     await apiPost("reports", pendingAutoReport.body);
     const extras = $$(".auto-rep-extra").filter(x => x.checked).map(x => Number(x.value));
-    const targets = [...new Set([...managers(), ...accountingIds(), ...extras])];
+    const targets = [...new Set([...managers(), ...accountingIds(), ...hrIds(), ...extras])];
     const type = pendingAutoReport.body.period_type;
     let msg = "تقرير " + (PERIOD_LABEL[type] || type) + " آلي جديد من " + me.name + " — مبيعات " + fmt(pendingAutoReport.body.sales_amount) + "، ربح " + fmt(pendingAutoReport.body.profit);
     if (type === "monthly") msg += " — عمولات الشهر " + fmt(pendingAutoReport.commTotal) + " للإدراج في الراتب";
     await notify(targets, "report", msg, null, null);
-    toast("تبعث التقرير للمدير والمحاسبة");
+    toast("تبعث التقرير للمدير والمحاسبة والموارد البشرية");
     pendingAutoReport = null;
     const box = $("#auto-rep-preview"); if (box) box.innerHTML = "";
     renderReports();
@@ -3621,10 +3622,46 @@ $("#form-report").addEventListener("submit", async ev => {
   };
   try {
     await apiPost("reports", body);
-    await notify([...new Set([...managers(), ...accountingIds()])], "report", "تقرير " + PERIOD_LABEL[body.period_type] + " جديد من " + (body.author_agent || me.name), null, null);
+    await notify([...new Set([...managers(), ...accountingIds(), ...hrIds()])], "report", "تقرير " + PERIOD_LABEL[body.period_type] + " جديد من " + (body.author_agent || me.name), null, null);
     toast("تبعث التقرير"); closeModal(ev.target); renderReports();
   } catch (err) { toast(err.message); }
 });
+function reportText(r) {
+  const who = r.author_agent || staffName(r.author_employee_id);
+  const lines = [
+    "تقرير " + (PERIOD_LABEL[r.period_type] || r.period_type) + " — منور ترافل",
+    "من: " + who + " — " + fmtDate(r.created_at),
+    "محادثات: " + r.conversations + " — طلبات مؤهلة: " + r.qualified_requests,
+    "مبيعات: " + r.sales_count + " (" + fmt(r.sales_amount) + ") — الربح: " + fmt(r.profit),
+    "المصاريف: " + fmt(r.expenses || 0) + " — تحويلات: " + r.transfers
+  ];
+  if (r.special_cases) lines.push("حالات خاصة: " + r.special_cases);
+  if (r.notes) lines.push(r.notes);
+  return lines.join("\n");
+}
+function reportPrintHtml(r) {
+  const who = r.author_agent || staffName(r.author_employee_id);
+  const row = (k, v) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #eee"><span style="color:#666">${k}</span><strong>${v}</strong></div>`;
+  return `<div style="direction:rtl;font-family:sans-serif;max-width:430px;margin:0 auto;border:2px solid #5b21b6;border-radius:12px;padding:18px;background:#fff">
+    <div style="text-align:center;border-bottom:1px dashed #999;padding-bottom:10px;margin-bottom:8px">
+      <img src="logo.png" alt="Menouer Travel" style="width:118px;height:auto;margin-bottom:6px">
+      <div style="font-size:23px;font-weight:900;color:#5b21b6">منور ترافل</div>
+      <div style="letter-spacing:3px;font-size:12px;color:#444">MENOUER TRAVEL</div>
+      <div style="font-size:12px;color:#444">بن غازي، براقي، الجزائر — <span dir="ltr">0799 99 02 07</span> / <span dir="ltr">0660 13 03 45</span></div>
+      <div style="margin-top:7px;font-weight:800;font-size:16px">تقرير ${(PERIOD_LABEL[r.period_type] || r.period_type)}</div>
+    </div>
+    ${row("من", esc(who))}
+    ${row("التاريخ", fmtDate(r.created_at))}
+    ${row("محادثات", r.conversations)}
+    ${row("طلبات مؤهلة", r.qualified_requests)}
+    ${row("مبيعات", r.sales_count + " (" + fmt(r.sales_amount) + ")")}
+    ${row("الربح", fmt(r.profit))}
+    ${row("المصاريف", fmt(r.expenses || 0))}
+    ${row("تحويلات", r.transfers)}
+    ${r.special_cases ? `<p style="margin:8px 0 0;font-size:13px"><strong>حالات خاصة:</strong> ${esc(r.special_cases)}</p>` : ""}
+    ${r.notes ? `<p style="margin:8px 0 0;font-size:13px">${esc(r.notes)}</p>` : ""}
+  </div>`;
+}
 async function renderReports() {
   const arc = $("#auto-reports-card");
   if (arc) arc.classList.toggle("hidden", !(canSell() && !isManager()));
@@ -3641,7 +3678,11 @@ async function renderReports() {
       </div>
       ${r.special_cases ? `<p class="muted" style="margin:6px 0 0">حالات خاصة: ${esc(r.special_cases)}</p>` : ""}
       ${r.notes ? `<p class="muted" style="margin:4px 0 0">${esc(r.notes)}</p>` : ""}
+      <div class="form-btns" style="margin-top:8px"><button class="btn small" type="button" data-rep-wa="${r.id}">واتساب المدير</button><button class="btn small" type="button" data-rep-pdf="${r.id}">طباعة / PDF</button></div>
     </div>`).join("") : "<div class='empty'>لا توجد تقارير بعد.</div>";
+  window._reportsCache = rows;
+  $$("#reports-list [data-rep-wa]").forEach(b => b.addEventListener("click", () => { const r = (window._reportsCache || []).find(x => x.id === Number(b.dataset.repWa)); if (r) window.open("https://wa.me/213551465151?text=" + encodeURIComponent(reportText(r)), "_blank"); }));
+  $$("#reports-list [data-rep-pdf]").forEach(b => b.addEventListener("click", () => { const r = (window._reportsCache || []).find(x => x.id === Number(b.dataset.repPdf)); if (r) openPrintDoc("تقرير " + (PERIOD_LABEL[r.period_type] || r.period_type) + " — " + (r.author_agent || staffName(r.author_employee_id)), reportPrintHtml(r)); }));
 }
 
 /* ============================================================
