@@ -159,6 +159,7 @@
       <span class="chip" id="hdr-user">—</span>
       <span class="chip sell hidden" id="hdr-sell">تبيع عند التعويض</span>
       <button class="logout" id="btn-checkin" type="button" style="background:#16a34a">تسجيل حضوري</button>
+      <button class="logout" id="btn-changepin" type="button">تغيير الرقم السري</button>
       <button class="logout" id="btn-logout" type="button">خروج</button>
     </div>
   </header>
@@ -549,6 +550,23 @@
       <button class="btn" type="button" id="btn-perm-save">حفظ الصلاحيات</button>
       <button class="btn gray" type="button" data-close>إغلاق</button>
     </div>
+  </div>
+</div>
+<div id="modal-changepin" class="modal hidden">
+  <div class="box">
+    <h3>تغيير الرقم السري تاعي</h3>
+    <form id="form-changepin-modal">
+      <label class="flabel">الرقم السري الحالي</label>
+      <input id="cp-current" class="finput" type="password" inputmode="numeric" maxlength="12" required>
+      <label class="flabel">الرقم السري الجديد (4 أرقام على الأقل)</label>
+      <input id="cp-new1" class="finput" type="password" inputmode="numeric" maxlength="12" required>
+      <label class="flabel">تأكيد الرقم الجديد</label>
+      <input id="cp-new2" class="finput" type="password" inputmode="numeric" maxlength="12" required>
+      <div class="form-btns">
+        <button class="btn" type="submit">حفظ الرقم الجديد</button>
+        <button class="btn gray" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
   </div>
 </div>
 <div id="modal-client" class="modal hidden">
@@ -3530,6 +3548,7 @@ async function renderAdmin() {
       ${e.can_sell ? '<span class="badge b-paid">تبيع عند التعويض</span>' : ""}${e.active ? "" : '<span class="badge b-canc">موقوف</span>'}</span>
       ${e.role !== "manager" ? `<button class="btn small secondary" data-sell="${e.id}" data-val="${e.can_sell ? "0" : "1"}">${e.can_sell ? "إيقاف البيع" : "تفعيل البيع عند التعويض"}</button>` : ""}
       ${e.role !== "manager" ? `<button class="btn small secondary" data-perm="${e.id}">الصلاحيات</button>` : ""}
+      ${e.role !== "manager" ? `<button class="btn small secondary" data-pinreset="${e.id}">إعادة تعيين الرقم السري</button>` : ""}
       <button class="btn small ${e.active ? "red" : "green"}" data-active="${e.id}" data-val="${e.active ? "0" : "1"}">${e.active ? "توقيف" : "تفعيل"}</button>
       <span class="muted">الراتب الشهري:</span><input type="number" class="finput" style="max-width:120px" id="sal-${e.id}" value="${e.monthly_salary == null ? "" : e.monthly_salary}" placeholder="دج"><button class="btn small secondary" type="button" data-salary="${e.id}">حفظ الراتب</button>
     </div>`).join("");
@@ -3550,6 +3569,16 @@ async function renderAdmin() {
   $$("#accounts-list [data-perm]").forEach(btn => btn.addEventListener("click", () => {
     const emp = adminEmps.find(x => x.id === Number(btn.dataset.perm));
     if (emp) openPerms(emp);
+  }));
+  $$("#accounts-list [data-pinreset]").forEach(btn => btn.addEventListener("click", async () => {
+    const emp = adminEmps.find(x => x.id === Number(btn.dataset.pinreset));
+    if (!emp) return;
+    if (!confirm("إعادة تعيين الرقم السري تاع " + emp.name + " إلى 1234؟ هي تبدلو إجباريا في أول دخول لها بعدها.")) return;
+    try {
+      await apiPatch("employees?id=eq." + emp.id, { pin_hash: await sha256("1234"), must_change_pin: true });
+      await notify([emp.id], "account", "المدير عاود ضبط الرقم السري تاع حسابك — الرقم المؤقت 1234، بدلو في أول دخول", null, null);
+      toast("ترجع الرقم السري تاع " + emp.name + " إلى 1234");
+    } catch (err) { toast(err.message); }
   }));
   $$("#accounts-list [data-salary]").forEach(btn => btn.addEventListener("click", async () => {
     try {
@@ -3597,6 +3626,22 @@ $("#form-add-employee").addEventListener("submit", async ev => {
     });
     await loadStaff(); toast("تزاد الحساب — الرقم السري الأولي 1234");
     ev.target.reset(); renderAdmin();
+  } catch (err) { toast(err.message); }
+});
+
+
+/* ---------- تغيير الرقم السري (كل حساب) ---------- */
+$("#btn-changepin") && $("#btn-changepin").addEventListener("click", () => { $("#form-changepin-modal").reset(); openModal("#modal-changepin"); });
+$("#form-changepin-modal") && $("#form-changepin-modal").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    const cur = $("#cp-current").value.trim(), n1 = $("#cp-new1").value.trim(), n2 = $("#cp-new2").value.trim();
+    if (!/^\d{4,12}$/.test(n1)) { toast("الرقم الجديد لازم يكون أرقام فقط، 4 على الأقل"); return; }
+    if (n1 !== n2) { toast("تأكيد الرقم الجديد ما يطابقش"); return; }
+    const rows = await apiGet("employees?select=pin_hash&id=eq." + me.id);
+    if (!rows || !rows[0] || (await sha256(cur)) !== rows[0].pin_hash) { toast("الرقم السري الحالي غالط"); return; }
+    await apiPatch("employees?id=eq." + me.id, { pin_hash: await sha256(n1), must_change_pin: false });
+    toast("تبدل الرقم السري تاعك"); closeModal($("#cp-current"));
   } catch (err) { toast(err.message); }
 });
 
