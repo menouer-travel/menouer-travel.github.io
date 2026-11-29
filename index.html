@@ -1154,7 +1154,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261129-2215";
+const BUILD_ID = "20261129-2245";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1651,6 +1651,8 @@ async function openClientDetail(c) {
     ${c.trip_from ? `<div class="rowline muted"><span>تاريخ الطلب: من <span class="ltr">${esc(c.trip_from)}</span>${c.trip_to ? ` إلى <span class="ltr">${esc(c.trip_to)}</span>` : ""}</span></div>` : ""}
     ${c.deal_buy != null || c.deal_sell != null ? `<div class="rowline muted"><span>مبلغ الشراء: ${c.deal_buy != null ? fmt(c.deal_buy) : "—"}</span><span>مبلغ البيع: ${c.deal_sell != null ? fmt(c.deal_sell) : "—"}</span><span>الربح: ${c.deal_buy != null && c.deal_sell != null ? fmt(Number(c.deal_sell) - Number(c.deal_buy)) : "—"}</span></div>` : ""}
     <div class="rowline muted"><span>حالة البيع: <strong style="color:var(--text)">${clientDealStatus(c)}</strong></span>${c.reminder_date ? `<span>التذكير: <span class="ltr">${esc(c.reminder_date)}</span></span>` : ""}</div>
+    <div class="rowline" style="align-items:center"><span class="muted">سجل التواصل مع هذا الزبون:</span><span><button class="btn small" type="button" data-clog="msg_sent">📩 رسالة مرسلة</button> <button class="btn small secondary" type="button" data-clog="msg_replied">↩️ رد على رسالة</button> <button class="btn small secondary" type="button" data-clog="call_in">📞 مكالمة واردة</button></span></div>
+    <div class="rowline muted"><span id="cd-clog-counts">تواصل اليوم مع هذا الزبون: ...</span></div>
     <div class="rowline muted"><span>مسند إلى: ${esc(staffName(c.assigned_employee_id))}</span><span>تاريخ التسجيل: ${esc(String(c.created_at).slice(0, 10))}</span></div>
     ${(c.address || c.rc_number || c.nif || c.nis || c.ai_number) ? `<div class="rowline muted"><span>بيانات الفوترة: ${[c.address ? "العنوان: " + esc(c.address) : "", c.rc_number ? "RC: " + esc(c.rc_number) : "", c.nif ? "NIF: " + esc(c.nif) : "", c.nis ? "NIS: " + esc(c.nis) : "", c.ai_number ? "AI: " + esc(c.ai_number) : ""].filter(Boolean).join(" — ")}</span></div>` : ""}
     ${sharesFor(c.id).length ? `<div class="rowline muted"><span>متابعة مفوَّضة إلى: ${sharesFor(c.id).map(s => esc(staffName(s.to_employee_id))).join("، ")}</span></div>` : ""}
@@ -1672,6 +1674,20 @@ async function openClientDetail(c) {
     const b = (cacheBookings || []).find(x => x.id === Number(btn.dataset.bk));
     const p = b && (b.payments || []).find(x => x.id === Number(btn.dataset.cdRcpt));
     if (p && b) openReceipt(p, b);
+  }));
+  const clogCounts = async () => {
+    const box = $("#cd-clog-counts"); if (!box) return;
+    try {
+      const todayS = finDateStr(new Date());
+      const rows = (await apiGet("contact_log?select=kind,created_at&client_id=eq." + c.id + "&limit=500") || []).filter(x => String(x.created_at).slice(0, 10) === todayS);
+      const n = k => rows.filter(x => x.kind === k).length;
+      box.textContent = "تواصل اليوم مع هذا الزبون: رسائل مرسلة " + n("msg_sent") + " — ردود " + n("msg_replied") + " — مكالمات واردة " + n("call_in");
+    } catch (e) { box.textContent = ""; }
+  };
+  clogCounts();
+  $$("#cd-body [data-clog]").forEach(btn => btn.addEventListener("click", async () => {
+    try { await apiPost("contact_log", { employee_id: me.id, client_id: c.id, kind: btn.dataset.clog }); toast("تسجل التواصل"); clogCounts(); }
+    catch (e) { toast(e.message); }
   }));
   openModal("#modal-client-detail");
 }
@@ -3188,6 +3204,11 @@ async function computeSellerReport(type) {
     const absNP = att.filter(a => a.status === "absent_justified" || a.status === "absent_unjustified").length;
     const incsP = (await apiGet("incidents?select=id,incident_date&employee_id=eq." + me.id + "&limit=200") || []).filter(x => inRange(x.incident_date));
     attLine = "حضوري في الفترة: " + att.length + " سجل — تأخر " + lateMinP + " دقيقة — غياب " + absNP + " — حوادث جودة " + incsP.length;
+  } catch (e) {}
+  try {
+    const logs = (await apiGet("contact_log?select=kind,created_at&employee_id=eq." + me.id + "&limit=1000") || []).filter(x => inRange(x.created_at));
+    const cn = k => logs.filter(x => x.kind === k).length;
+    attLine = (attLine ? attLine + " — " : "") + "تواصل الفترة: رسائل مرسلة " + cn("msg_sent") + " — رسائل مردود عليها " + cn("msg_replied") + " — مكالمات هاتفية واردة من الزبائن " + cn("call_in");
   } catch (e) {}
   try {
     const ymK = finDateStr(new Date()).slice(0, 7);
