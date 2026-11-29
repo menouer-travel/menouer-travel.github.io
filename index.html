@@ -1140,6 +1140,23 @@ const PERIOD_LABEL = { daily: "يومي", weekly: "أسبوعي", half_monthly: 
 const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل جانت", "وكيل الصين", "وكيل الشركات", "وكيل الفريق", "وكيل المدير المشرف"];
 
 let me = null;            // الموظف الحالي
+
+/* Build watchdog: reload once when a newer build is deployed (version.txt). */
+const BUILD_ID = "20261129-2012";
+async function checkBuildUpdate() {
+  try {
+    const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) return;
+    const v = (await r.text()).trim();
+    if (v && v !== BUILD_ID && !sessionStorage.getItem("mt_reloaded_" + v)) {
+      sessionStorage.setItem("mt_reloaded_" + v, "1");
+      location.reload();
+    }
+  } catch (e) {}
+}
+setInterval(checkBuildUpdate, 180000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkBuildUpdate(); });
+setTimeout(checkBuildUpdate, 5000);
 let staff = [];           // كل الموظفين النشطين
 let settings = null;      // إعدادات العمولة
 let selectedEmployeeId = null;
@@ -4141,13 +4158,13 @@ async function renderHome() {
     } else if (me.role === "tenders") {
       const trows = await apiGet("tenders?select=status,kind,profit,loss_cost,priority&limit=500") || [];
       const isOpen = t => !["deposited", "won", "lost", "cancelled"].includes(t.status);
-      cards.push(card(trows.filter(isOpen).length, "مناقصات متوفرة"));
+      cards.push(card(trows.filter(isOpen).length, "مناقصات متاحة"));
       cards.push(card(trows.filter(t => t.priority === "important" && isOpen(t)).length, "مناقصات مهمة"));
       cards.push(card(trows.filter(t => t.priority === "very_important" && isOpen(t)).length, "مناقصات مهمة جداً"));
       cards.push(card(trows.filter(t => t.priority === "top" && isOpen(t)).length, "مناقصات الأكثر أهمية"));
       cards.push(card(trows.filter(t => t.status === "ready").length, "مناقصات منجزة"));
-      cards.push(card(trows.filter(t => t.status === "deposited").length, "مناقصات في الانتظار"));
-      cards.push(card(trows.filter(t => t.status === "won").length, "مناقصات فائزة"));
+      cards.push(card(trows.filter(t => t.status === "deposited").length, "مناقصات مشارك فيها"));
+      cards.push(card(trows.filter(t => t.status === "won").length, "مناقصات ناجحة"));
       cards.push(card(fmt(trows.filter(t => t.status === "won").reduce((s, t) => s + Number(t.profit || 0), 0)), "أرباح الصفقات الناجحة"));
       cards.push(card(fmt(trows.filter(t => t.status === "lost").reduce((s, t) => s + Number(t.loss_cost || 0), 0)), "خسائر العروض الخاسرة"));
       cards.push(card(unread.length, "إشعارات غير مقروءة"));
