@@ -402,6 +402,7 @@
     <section id="tab-commissions" class="tabview hidden">
       <h2 class="viewtitle">العمولات</h2>
       <div class="kpis" id="comm-kpis"></div>
+      <div id="comm-handover"></div>
       <div id="commissions-list"></div>
     </section>
 
@@ -3067,34 +3068,63 @@ $("#form-expense").addEventListener("submit", async ev => {
    العمولات
    ============================================================ */
 async function renderCommissions() {
-  const filter = isManager() ? "" : "&employee_id=eq." + me.id;
-  const rows = await apiGet("commissions?select=*,bookings(service,clients(first_name,last_name))&order=created_at.desc&limit=300" + filter);
+  const filter = (isManager() || canAccount()) ? "" : "&employee_id=eq." + me.id;
+  const rows = await apiGet("commissions?select=*,bookings(service,trip_date,clients(first_name,last_name))&order=created_at.desc&limit=300" + filter);
+  const todayS = finDateStr(new Date());
+  const ready = c => !(c.bookings && c.bookings.trip_date && c.bookings.trip_date > todayS);
+  const sum = list => list.reduce((s, c) => s + (c.amount == null ? 0 : Number(c.amount)), 0);
+  const paid = rows.filter(c => c.status === "paid");
   const due = rows.filter(c => c.status === "due");
-  const dueTotal = due.reduce((s, c) => s + (c.amount == null ? 0 : Number(c.amount)), 0);
+  const paidTotal = sum(paid), dueTotal = sum(due);
   const waiting = due.filter(c => c.amount == null).length;
   $("#comm-kpis").innerHTML = `
-    <div class="kpi"><div class="num">${fmt(dueTotal)}</div><div class="lbl">عمولات مستحقة</div></div>
-    <div class="kpi"><div class="num">${due.length}</div><div class="lbl">عمولة تستنى الدفع</div></div>
+    <div class="kpi"><div class="num">${fmt(paidTotal + dueTotal)}</div><div class="lbl">إجمالي العمولات</div></div>
+    <div class="kpi"><div class="num">${fmt(paidTotal)}</div><div class="lbl">عمولات مستلمة</div></div>
+    <div class="kpi"><div class="num">${fmt(dueTotal)}</div><div class="lbl">عمولات غير مستلمة</div></div>
     ${waiting ? `<div class="kpi"><div class="num">${waiting}</div><div class="lbl">بلا مبلغ (النسبة غير مضبوطة)</div></div>` : ""}
     <div class="kpi"><div class="num">${settings && settings.commission_rate != null ? settings.commission_rate + "%" : "—"}</div><div class="lbl">النسبة الحالية (${settings && settings.commission_base === "amount" ? "من المبلغ" : "من الربح"})</div></div>`;
+  /* تسليم العمولات من المحاسبة — بعد ما الزبون يتمم الرحلة ويرجع */
+  const hv = $("#comm-handover");
+  if (canAccount()) {
+    const byEmp = {};
+    due.forEach(c => { (byEmp[c.employee_id] = byEmp[c.employee_id] || []).push(c); });
+    const empIds = Object.keys(byEmp);
+    hv.innerHTML = empIds.length ? `<div class="card"><h3 style="margin-top:0">تسليم العمولات — من المحاسبة</h3>
+      <p class="muted">العمولة تتسلم بعد ما الزبون يتمم الرحلة ويرجع بسلامة. «تسليم الجاهزة» يسلم كل عمولات الموظفة اللي رحلات زبائنهم تكمّلت، ويوصلها إشعار بالاستلام وينقص المبلغ من «غير مستلمة».</p>
+      ${empIds.map(id => { const list = byEmp[id]; const r = list.filter(ready); const w = list.filter(c => !ready(c));
+        return `<div class="rowline" style="padding:7px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(staffName(Number(id)))}</strong> — جاهزة للتسليم: <span class="money">${fmt(sum(r))}</span> (${r.length})${w.length ? ` — بانتظار إتمام الرحلة: <span class="money">${fmt(sum(w))}</span> (${w.length})` : ""}</span>${r.length ? `<button class="btn small green" data-handover="${id}">تسليم الجاهزة</button>` : ""}</div>`; }).join("")}
+    </div>` : "";
+    $$("#comm-handover [data-handover]").forEach(btn => btn.addEventListener("click", async () => {
+      try {
+        const empId = Number(btn.dataset.handover);
+        const list = due.filter(c => c.employee_id === empId && ready(c));
+        let total = 0;
+        for (const c of list) { await apiPatch("commissions?id=eq." + c.id, { status: "paid", paid_at: new Date().toISOString() }); total += Number(c.amount || 0); }
+        if (empId !== me.id) await notify([empId], "commission_paid", "المحاسبة سلمت لك عمولاتك الجاهزة: " + fmt(total) + " — ولّات «مستلمة» في حسابك", null, null);
+        toast("تسلمت العمولات"); renderCommissions();
+      } catch (err) { toast(err.message); }
+    }));
+  } else hv.innerHTML = "";
   $("#commissions-list").innerHTML = rows.length ? rows.map(c => `
     <div class="card">
       <div class="rowline">
         <strong class="grow">${esc(c.bookings ? fullName(c.bookings.clients || {}) : "")}</strong>
-        <span class="badge ${c.status === "paid" ? "b-paidout" : "b-due"}">${c.status === "paid" ? "مدفوعة" : "مستحقة"}</span>
+        <span class="badge ${c.status === "paid" ? "b-paidout" : "b-due"}">${c.status === "paid" ? "مستلمة" : (ready(c) ? "غير مستلمة — جاهزة" : "بانتظار إتمام الرحلة")}</span>
       </div>
-      <div class="muted" style="margin-top:5px">${esc(c.bookings ? c.bookings.service || "" : "")} — البائعة: ${esc(staffName(c.employee_id))}</div>
+      <div class="muted" style="margin-top:5px">${esc(c.bookings ? c.bookings.service || "" : "")} — البائعة: ${esc(staffName(c.employee_id))}${c.bookings && c.bookings.trip_date ? " — الرحلة: " + esc(c.bookings.trip_date) : ""}</div>
       <div class="rowline" style="margin-top:4px">
         <span>الربح: <span class="money">${fmt(c.profit_base)}</span></span>
         <span>العمولة: <span class="money">${c.amount == null ? "تستنى ضبط النسبة" : fmt(c.amount)}</span></span>
         <span class="muted">${fmtDate(c.created_at)}</span>
-        ${isManager() && c.status === "due" ? `<button class="btn small green" data-pay="${c.id}">تعليم كمدفوعة</button>` : ""}
+        ${(isManager() || canAccount()) && c.status === "due" && ready(c) ? `<button class="btn small green" data-pay="${c.id}" data-emp="${c.employee_id}" data-amt="${c.amount || 0}">تسليم العمولة</button>` : ""}
       </div>
     </div>`).join("") : "<div class='empty'>لا توجد عمولات بعد.</div>";
   $$("#commissions-list [data-pay]").forEach(btn => btn.addEventListener("click", async () => {
     try {
       await apiPatch("commissions?id=eq." + btn.dataset.pay, { status: "paid", paid_at: new Date().toISOString() });
-      toast("تعلمت العمولة كمدفوعة"); renderCommissions();
+      const empId = Number(btn.dataset.emp);
+      if (empId !== me.id) await notify([empId], "commission_paid", "المحاسبة سلمت لك عمولة: " + fmt(Number(btn.dataset.amt)) + " — ولّات «مستلمة» في حسابك", null, null);
+      toast("تسلمت العمولة"); renderCommissions();
     } catch (err) { toast(err.message); }
   }));
 }
