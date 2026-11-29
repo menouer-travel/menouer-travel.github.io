@@ -933,7 +933,7 @@ function esc(s) {
 }
 function fmt(n) {
   if (n == null || isNaN(n)) return "—";
-  return String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " دج";
+  return "\u2066" + String(Math.round(Number(n))).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + "\u2069 دج";
 }
 function fmtDate(iso) {
   try { return new Date(iso).toLocaleString("ar-DZ", { dateStyle: "medium", timeStyle: "short" }); }
