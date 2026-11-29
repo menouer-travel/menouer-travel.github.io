@@ -3561,7 +3561,7 @@ $("#form-add-employee").addEventListener("submit", async ev => {
     const newId = (all && all[0] ? all[0].id : 0) + 1;
     await apiPost("employees", {
       id: newId, name: $("#emp-name").value.trim(), role: $("#emp-role").value,
-      job_title: $("#emp-title").value.trim(), can_sell: false,
+      job_title: $("#emp-title").value.trim(), can_sell: true,
       pin_hash: await sha256("1234"), must_change_pin: true, active: true,
       permissions: $("#emp-role").value === "reception" ? { clients_scope: "own" } : {}
     });
