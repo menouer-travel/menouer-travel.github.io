@@ -318,6 +318,18 @@
         <div id="payroll-body" style="margin-top:8px"></div>
         <p class="muted">الصافي هنا داخلي ومبسط: الراتب الأساسي + البريما الخاصة + عمولات الشهر − خصم التأخر والغياب (بالنظام العادل). البيلتان الرسمي (CNAS/IRG) يبقى عند المحاسبة.</p>
       </div>
+      <div class="card acct-only">
+        <h3>طلبات الرواتب — أيام الاستحقاق</h3>
+        <div id="salary-req-body"></div>
+        <form id="form-salary-add" style="margin-top:10px">
+          <div class="rowline">
+            <input id="sal-name" class="finput" placeholder="الاسم واللقب" style="flex:2" required>
+            <input id="sal-day" class="finput" type="number" min="1" max="31" placeholder="يوم الراتب" style="flex:1" required>
+            <input id="sal-amount" class="finput" type="number" min="0" step="any" placeholder="المبلغ (دج)" style="flex:1" required>
+            <button class="btn small" type="submit">+ إضافة</button>
+          </div>
+        </form>
+      </div>
       <div id="fin-dash">
         <div class="card">
           <h3>لوحة المالية — اختر الفترة</h3>
@@ -694,6 +706,41 @@
       <input id="debtpay-amount" class="finput" type="number" min="0" step="any" required>
       <div class="form-btns">
         <button class="btn" type="submit">تأكيد التسديد</button>
+        <button class="btn gray" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="modal-bulletin" class="modal hidden">
+  <div class="box">
+    <h3>وصل الراتب — Bulletin de paie</h3>
+    <form id="form-bulletin">
+      <label class="flabel">الشركة</label>
+      <select id="bul-company" class="finput">
+        <option value="menouer">Menouer Travel</option>
+        <option value="ziama">Ziama Group</option>
+      </select>
+      <label class="flabel">Nom &amp; Prénom</label>
+      <input id="bul-name" class="finput" required>
+      <div class="rowline">
+        <span class="grow"><label class="flabel">Période</label><input id="bul-period" class="finput" type="month" required></span>
+        <span class="grow"><label class="flabel">Poste / Fonction</label><input id="bul-poste" class="finput"></span>
+      </div>
+      <label class="flabel">Salaire de base (دج)</label>
+      <input id="bul-base" class="finput" type="number" min="0" step="any" required>
+      <div class="rowline">
+        <span class="grow"><label class="flabel">أيام الغياب (الخصم = الأساسي ÷ 26 × الأيام)</label><input id="bul-abs" class="finput" type="number" min="0" step="0.5" value="0"></span>
+        <span class="grow"><label class="flabel">Retenue absence (دج)</label><input id="bul-retenue" class="finput" readonly></span>
+      </div>
+      <div class="rowline">
+        <span class="grow"><label class="flabel">Prime de rendement (دج)</label><input id="bul-prime" class="finput" type="number" min="0" step="any" value="0"></span>
+        <span class="grow"><label class="flabel">Autre Prime / Indemnité (دج)</label><input id="bul-autre" class="finput" type="number" min="0" step="any" value="0"></span>
+      </div>
+      <p style="margin:10px 0 0">NET À PAYER : <strong id="bul-net">0</strong></p>
+      <div class="form-btns">
+        <button class="btn" type="button" id="bul-btn-print">طباعة الوصل</button>
+        <button class="btn green" type="button" id="bul-btn-payprint">تم الدفع + طباعة</button>
         <button class="btn gray" type="button" data-close>إلغاء</button>
       </div>
     </form>
@@ -1748,9 +1795,187 @@ async function checkAccountingReminders() {
       const tot = due.reduce((s, d) => s + (Number(d.amount_total) - Number(d.amount_paid)), 0);
       await notify(recipients, "debt_alert", "تذكير ديون: " + due.length + " دين قريب/متأخر الاستحقاق بمجموع باقي " + fmt(tot) + " — أولها: " + due[0].party_name + " (استحقاق " + (due[0].due_date || "") + ").", null, null);
     }
+    await checkSalaryRequests();
     refreshNotifBadge();
   } catch (e) { /* التنبيهات ما توقفش الخدمة */ }
 }
+
+
+/* ============================================================
+   طلبات الرواتب — قائمة الاستحقاقات (جدول salary_schedule)
+   الطلب يتبعث للمدير 5 أيام قبل الاستحقاق ويتعاود كل 5 أيام
+   حتى يتسجل الدفع («تم الدفع»).
+   ============================================================ */
+let cacheSalary = [];
+function salaryCycle(r, today) {
+  const y = today.getFullYear(), m = today.getMonth();
+  const key = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+  const day = Math.min(Math.max(1, Number(r.pay_day) || 1), 31);
+  let due = new Date(y, m, Math.min(day, new Date(y, m + 1, 0).getDate()));
+  if (r.last_paid_month === key(due)) {
+    const nd = new Date(y, m + 1, Math.min(day, new Date(y, m + 2, 0).getDate()));
+    return { due: nd, cycleKey: key(nd), paidThisCycle: true };
+  }
+  return { due, cycleKey: key(due), paidThisCycle: false };
+}
+async function salaryRequestSend(r, cyc) {
+  await notify(managers(), "salary_request",
+    "طلب راتب (من المحاسبة): " + r.full_name + " — المبلغ " + fmt(Number(r.amount)) + " — الاستحقاق " + finDateStr(cyc.due) + ". يرجى تحضير الراتب.",
+    null, null);
+  try { await apiPatch("salary_schedule?id=eq." + r.id, { last_request_at: new Date().toISOString() }); } catch (e) {}
+}
+async function checkSalaryRequests() {
+  try {
+    if (!canAccount()) return;
+    const rows = await apiGet("salary_schedule?select=*&active=eq.true&limit=100") || [];
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    for (const r of rows) {
+      const cyc = salaryCycle(r, today);
+      if (cyc.paidThisCycle) continue;
+      const daysLeft = Math.round((cyc.due - today) / 864e5);
+      const lastReq = r.last_request_at ? new Date(r.last_request_at).getTime() : 0;
+      if (daysLeft <= 5 && Date.now() - lastReq >= 5 * 864e5) await salaryRequestSend(r, cyc);
+    }
+  } catch (e) { /* صامت */ }
+}
+async function renderSalaryRequests() {
+  const el = $("#salary-req-body");
+  if (!el) return;
+  try {
+    cacheSalary = await apiGet("salary_schedule?select=*&order=pay_day.asc&limit=100") || [];
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const total = cacheSalary.filter(r => r.active).reduce((s, r) => s + Number(r.amount), 0);
+    el.innerHTML = `<p class="muted">المجموع الشهري للرواتب: <strong>${fmt(total)}</strong> — الطلب يتبعث للمدير آليا 5 أيام قبل كل استحقاق ويتعاود كل 5 أيام حتى يتسجل الدفع.</p>` +
+      (cacheSalary.length ? cacheSalary.map(r => {
+        const cyc = salaryCycle(r, today);
+        const daysLeft = Math.round((cyc.due - today) / 864e5);
+        const badge = cyc.paidThisCycle ? '<span class="badge b-conf">تم الدفع هذا الشهر</span>'
+          : daysLeft < 0 ? `<span class="badge b-canc">متأخر ${-daysLeft} يوم</span>`
+          : daysLeft === 0 ? '<span class="badge b-canc">يستحق اليوم</span>'
+          : daysLeft <= 5 ? `<span class="badge b-pre">باقي ${daysLeft} يوم</span>`
+          : `<span class="muted">باقي ${daysLeft} يوم</span>`;
+        return `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(r.full_name)}</strong> — اليوم ${Number(r.pay_day)} من الشهر — <strong>${fmt(Number(r.amount))}</strong> — الاستحقاق الجاي <span class="ltr">${finDateStr(cyc.due)}</span> ${badge}</span><span>${cyc.paidThisCycle ? "" : `<button class="btn small" type="button" data-salreq="${r.id}">طلب الراتب</button> <button class="btn small green" type="button" data-salpaid="${r.id}">تم الدفع</button> `}<button class="btn small secondary" type="button" data-salbulletin="${r.id}">وصل الراتب</button> <button class="btn small red" type="button" data-saldel="${r.id}">حذف</button></span></div>`;
+      }).join("") : "<p class='muted'>لا توجد رواتب مسجلة بعد — زيديهم من الاستمارة تحت.</p>");
+    $$("#salary-req-body [data-salreq]").forEach(btn => btn.addEventListener("click", async () => {
+      const r = cacheSalary.find(x => x.id === Number(btn.dataset.salreq));
+      if (!r) return;
+      try { await salaryRequestSend(r, salaryCycle(r, today)); toast("تبعث طلب الراتب للمدير: " + r.full_name); renderSalaryRequests(); }
+      catch (e) { toast(e.message); }
+    }));
+    $$("#salary-req-body [data-salpaid]").forEach(btn => btn.addEventListener("click", async () => {
+      const r = cacheSalary.find(x => x.id === Number(btn.dataset.salpaid));
+      if (!r) return;
+      try {
+        await apiPatch("salary_schedule?id=eq." + r.id, { last_paid_month: salaryCycle(r, today).cycleKey });
+        toast("تسجل دفع راتب " + r.full_name + " لهذا الشهر");
+        renderSalaryRequests();
+      } catch (e) { toast(e.message); }
+    }));
+    $$("#salary-req-body [data-saldel]").forEach(btn => btn.addEventListener("click", async () => {
+      const r = cacheSalary.find(x => x.id === Number(btn.dataset.saldel));
+      if (!r || !confirm("حذف " + r.full_name + " من قائمة الرواتب؟")) return;
+      try { await apiDelete("salary_schedule?id=eq." + r.id); toast("تحذف من القائمة"); renderSalaryRequests(); }
+      catch (e) { toast(e.message); }
+    }));
+    $$("#salary-req-body [data-salbulletin]").forEach(btn => btn.addEventListener("click", () => {
+      const r = cacheSalary.find(x => x.id === Number(btn.dataset.salbulletin));
+      if (r) openBulletin(r);
+    }));
+  } catch (e) { el.innerHTML = "<p class='muted'>طلبات الرواتب تتفعل بعد ترحيل قاعدة البيانات.</p>"; }
+}
+
+/* ---------- وصل الراتب المفصل — Bulletin de paie قابل للطباعة ---------- */
+let bulletinRow = null;
+function fmtFR(n) { return Number(n || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+const BUL_MONTHS_FR = ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOÛT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DÉCEMBRE"];
+function bulletinFigures() {
+  const base = Number($("#bul-base").value || 0);
+  const days = Number($("#bul-abs").value || 0);
+  const daily = base / 26;
+  const retenue = Math.round(daily * days * 100) / 100;
+  const prime = Number($("#bul-prime").value || 0);
+  const autre = Number($("#bul-autre").value || 0);
+  return { base, days, daily, retenue, prime, autre, net: base - retenue + prime + autre };
+}
+function bulletinRefresh() {
+  const f = bulletinFigures();
+  $("#bul-retenue").value = f.retenue ? fmtFR(f.retenue) : "0,00";
+  $("#bul-net").textContent = fmtFR(f.net) + " دج";
+}
+function openBulletin(r) {
+  bulletinRow = r;
+  $("#bul-company").value = /ziama/i.test(r.full_name || "") ? "ziama" : "menouer";
+  $("#bul-name").value = r.full_name || "";
+  const now = new Date();
+  $("#bul-period").value = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+  $("#bul-poste").value = "";
+  $("#bul-base").value = Number(r.amount || 0);
+  $("#bul-abs").value = 0;
+  $("#bul-prime").value = 0;
+  $("#bul-autre").value = 0;
+  bulletinRefresh();
+  openModal("#modal-bulletin");
+}
+function bulletinHtml() {
+  const f = bulletinFigures();
+  const company = $("#bul-company").value;
+  const pv = ($("#bul-period").value || "").split("-");
+  const period = pv.length === 2 ? (BUL_MONTHS_FR[Number(pv[1]) - 1] + " " + pv[0]) : "";
+  const head = company === "ziama"
+    ? `<td style="width:26%;vertical-align:top"><div style="font-size:19px;font-weight:900;color:#0e7490">SPASU Ziama GROUP</div><div style="font-size:11px">CAPITAL SOCIAL 31.000.000 DA</div></td>
+       <td style="width:40%;vertical-align:top;font-size:11.5px">ADRESSE : LOT N°02 BIS BARAKI ALGER<br>RC : 16/00-1203867B23<br>NIF : 002316120386719<br>NIS : 002316140307754<br>AI : 16140102923</td>
+       <td style="width:34%;vertical-align:top;font-size:11.5px">RIB : 001006360300000454/59<br>TEL/FAX : 023906877<br>MOB : 0660035937-0551465151<br>EMAIL : ZIAMAGROUP.SG@GMAIL.COM<br>FB : ZIAMA GROUP</td>`
+    : `<td style="width:26%;vertical-align:top"><img src="logo.png" alt="Menouer Travel" style="width:105px;height:auto"><div style="font-size:12px;font-weight:700">MENOUER TRAVEL — منور ترافل</div></td>
+       <td style="width:40%;vertical-align:top;font-size:11.5px">ADRESSE : BEN GHAZI, BARAKI, ALGER<br>RC : 16/01 5127228 A 18<br>NIF : 185161303987138<br>NIS : 1 985 1613 03987 11 001<br>AI : 18516130398713841601<br>N° d'agrément : 3520</td>
+       <td style="width:34%;vertical-align:top;font-size:11.5px">TÉL : (028) 48 04 04<br>0551 46 51 51 — 0799 99 02 07<br>EMAIL : menouertravel@gmail.com</td>`;
+  const row = (label, base, taux, gain, retenue) => `<tr><td style="padding:6px 8px;border:1px solid #bbb">${label}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right">${base}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:center">${taux}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right">${gain}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right">${retenue}</td></tr>`;
+  return `<div dir="ltr" style="font-family:sans-serif;max-width:760px;margin:0 auto;color:#111;background:#fff;padding:8px">
+    <table style="width:100%;border:1px solid #999;border-collapse:collapse"><tr>${head}</tr></table>
+    <h2 style="text-align:center;color:#1e40af;margin:18px 0 12px;font-size:21px;letter-spacing:1px">BULLETIN DE PAIE</h2>
+    <table style="width:100%;font-size:13.5px;margin-bottom:12px"><tr>
+      <td style="width:55%"><strong>Nom &amp; Prénom :</strong> ${esc($("#bul-name").value)}</td>
+      <td><strong>Période :</strong> ${period}</td></tr>
+      <tr><td><strong>Poste / Fonction :</strong> ${esc($("#bul-poste").value || "")}</td><td><strong>Matricule :</strong></td></tr>
+    </table>
+    <table style="width:100%;border-collapse:collapse;font-size:13.5px">
+      <tr style="background:#1e40af;color:#fff"><th style="padding:7px 8px;border:1px solid #1e40af;text-align:left">Désignation / Rubrique</th><th style="padding:7px 8px;border:1px solid #1e40af">Base</th><th style="padding:7px 8px;border:1px solid #1e40af">Taux / Quantité</th><th style="padding:7px 8px;border:1px solid #1e40af">Gain (+)</th><th style="padding:7px 8px;border:1px solid #1e40af">Retenue (−)</th></tr>
+      ${row("Salaire de base", fmtFR(f.base), "1,00", fmtFR(f.base), "")}
+      ${row("Retenue pour absence", fmtFR(f.daily), String(f.days).replace(".", ","), "", f.retenue ? fmtFR(f.retenue) : "")}
+      ${row("Prime de rendement", "", "", fmtFR(f.prime), "")}
+      ${row("Autre Prime / Indemnité", "", "", fmtFR(f.autre), "")}
+      <tr style="background:#dbeafe;font-weight:900"><td colspan="3" style="padding:8px;border:1px solid #999">NET À PAYER</td><td colspan="2" style="padding:8px;border:1px solid #999;text-align:right">${fmtFR(f.net)}</td></tr>
+    </table>
+    <p style="text-align:right;font-style:italic;font-weight:700;margin-top:42px">Signature de l'employeur</p>
+  </div>`;
+}
+["bul-base", "bul-abs", "bul-prime", "bul-autre"].forEach(id => { const n = $("#" + id); if (n) n.addEventListener("input", bulletinRefresh); });
+$("#bul-btn-print") && $("#bul-btn-print").addEventListener("click", () => openPrintDoc("Bulletin de paie", bulletinHtml()));
+$("#bul-btn-payprint") && $("#bul-btn-payprint").addEventListener("click", async () => {
+  if (bulletinRow) {
+    try {
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      await apiPatch("salary_schedule?id=eq." + bulletinRow.id, { last_paid_month: salaryCycle(bulletinRow, today).cycleKey });
+      toast("تسجل الدفع — الوصل يطبع درك");
+      renderSalaryRequests();
+    } catch (e) { toast(e.message); return; }
+  }
+  closeModal($("#bul-btn-payprint"));
+  openPrintDoc("Bulletin de paie", bulletinHtml());
+});
+
+$("#form-salary-add") && $("#form-salary-add").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    await apiPost("salary_schedule", {
+      full_name: $("#sal-name").value.trim(),
+      pay_day: Math.min(31, Math.max(1, Number($("#sal-day").value || 1))),
+      amount: Number($("#sal-amount").value || 0)
+    });
+    toast("تزاد للائحة الرواتب");
+    ev.target.reset();
+    renderSalaryRequests();
+  } catch (err) { toast(err.message); }
+});
 
 /* ============================================================
    الحضور (بوانتاج) — تقييم KPI — الرواتب
@@ -2497,7 +2722,7 @@ async function renderPayments() {
     const p = cachePayments.find(x => x.id === Number(btn.dataset.receipt));
     if (p) openReceipt(p, p.bookings || {});
   }));
-  if (canAccount()) { renderInvoices(); renderDebts(); renderFinReportStatus(); renderPayroll(); }
+  if (canAccount()) { renderInvoices(); renderDebts(); renderFinReportStatus(); renderPayroll(); renderSalaryRequests(); }
   const finBox = $("#fin-dash");
   $$(".acct-only").forEach(el => { if (el.id !== "cash-alert") el.style.display = canAccount() ? "" : "none"; });
   if (canAccount()) {
