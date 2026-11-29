@@ -864,6 +864,11 @@
       <input id="exp-label" class="finput" type="text" required maxlength="120" placeholder="مثال: كراء المحل، فاتورة هاتف...">
       <label class="flabel">التصنيف</label>
       <input id="exp-category" class="finput" type="text" maxlength="60" placeholder="كراء / أجور / نقل / اتصالات / أخرى">
+      <label class="flabel">نوع العبء</label>
+      <select id="exp-charge-type" class="finput">
+        <option value="direct">عبء مباشر</option>
+        <option value="indirect">عبء غير مباشر</option>
+      </select>
       <label class="flabel">المبلغ (دج)</label>
       <input id="exp-amount" class="finput" type="number" min="0" step="1" required>
       <label class="flabel">الدفع من</label>
@@ -2163,8 +2168,10 @@ async function sendFinReport(type) {
   const turnover = pays.reduce((s, p) => s + Number(p.amount), 0);
   const profit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
   const expTotal = exps.reduce((s, x) => s + Number(x.amount), 0);
+  const expDirectR = exps.filter(x => (x.charge_type || "direct") === "direct").reduce((s, x) => s + Number(x.amount), 0);
+  const expIndirectR = exps.filter(x => x.charge_type === "indirect").reduce((s, x) => s + Number(x.amount), 0);
   const label = PERIOD_LABEL[type] || type;
-  const notes = "تقرير مالي " + label + " من المحاسبة (" + staffName(me.id) + "): رقم الأعمال " + fmt(turnover) + " — مجموع الأرباح " + fmt(profit) + " — مجموع المصاريف " + fmt(expTotal) + " — الصافي " + fmt(profit - expTotal);
+  const notes = "تقرير مالي " + label + " من المحاسبة (" + staffName(me.id) + "): رقم الأعمال " + fmt(turnover) + " — مجموع الأرباح " + fmt(profit) + " — مجموع المصاريف " + fmt(expTotal) + " (مباشرة " + fmt(expDirectR) + " — غير مباشرة " + fmt(expIndirectR) + ") — الصافي " + fmt(profit - expTotal);
   await apiPost("reports", {
     author_employee_id: me.id, author_agent: null, period_type: type,
     conversations: 0, qualified_requests: 0, sales_count: pays.length,
@@ -3458,6 +3465,8 @@ function renderFinance() {
   const bankPays = pays.filter(p => p.method === "bank");
   const cashIn = sum(cashPays, p => Number(p.amount)), bankIn = sum(bankPays, p => Number(p.amount));
   const cashProfit = sum(cashPays, profitOf), bankProfit = sum(bankPays, profitOf);
+  const expDirect = sum(exps.filter(e => (e.charge_type || "direct") === "direct"), e => Number(e.amount));
+  const expIndirect = sum(exps.filter(e => e.charge_type === "indirect"), e => Number(e.amount));
   const expCash = sum(exps.filter(e => e.method === "cash"), e => Number(e.amount));
   const expBank = sum(exps.filter(e => e.method === "bank"), e => Number(e.amount));
   const specEntries = Object.entries(bySpec).sort((a, b) => b[1].t - a[1].t);
@@ -3476,6 +3485,8 @@ function renderFinance() {
     finCard("wallet", "الأرباح في الصندوق", cashProfit - expCash, "ربح الدفعات النقدية − الأعباء النقدية") +
     finCard("percent", "الأرباح في البنك", bankProfit - expBank, "ربح الدفعات البنكية − الأعباء البنكية") +
     finCard("receipt", "مجموع الأعباء", expCash + expBank, "نقدا " + fmt(expCash) + " — بنك " + fmt(expBank)) +
+    finCard("receipt", "الأعباء المباشرة", expDirect, "أعباء مرتبطة مباشرة بالنشاط والمبيعات") +
+    finCard("receipt", "الأعباء غير المباشرة", expIndirect, "أعباء عامة — كراء، اتصالات، تشغيل...") +
     finCard("profit", "صافي الربح بعد الأعباء", profit - (expCash + expBank), "مجموع الأرباح − مجموع الأعباء في الفترة") +
     finWide("pie", "مجموع الأرباح حسب التخصص", specTable(v => v.p)) +
     finWide("layers", "رقم الأعمال حسب كل تخصص", specTable(v => v.t)) +
@@ -3483,6 +3494,7 @@ function renderFinance() {
   $("#expenses-list").innerHTML = exps.length ? exps.map(e => `
     <div class="rowline" style="padding:7px 0; border-bottom:1px solid var(--border)">
       <span class="grow">${esc(e.label)}${e.category ? " — " + esc(e.category) : ""} <span class="muted">(${esc(e.spent_on)} — ${esc(METHOD_LABEL[e.method] || "نقدا")} — ${esc(staffName(e.recorded_by_id))})</span></span>
+      <span class="badge ${e.charge_type === "indirect" ? "" : "b-conf"}">${e.charge_type === "indirect" ? "غير مباشر" : "مباشر"}</span>
       <span class="money">${fmt(e.amount)}</span>
       ${isManager() || e.recorded_by_id === me.id ? `<button class="btn small red" type="button" data-exp-del="${e.id}">حذف</button>` : ""}
     </div>`).join("") : "<p class='muted'>لا توجد أعباء في هذه الفترة.</p>";
@@ -3607,7 +3619,7 @@ $("#form-expense").addEventListener("submit", async ev => {
   ev.preventDefault();
   try {
     await apiPost("expenses", {
-      label: $("#exp-label").value.trim(), category: $("#exp-category").value.trim(),
+      label: $("#exp-label").value.trim(), category: $("#exp-category").value.trim(), charge_type: $("#exp-charge-type").value,
       amount: Number($("#exp-amount").value), method: $("#exp-method").value,
       spent_on: $("#exp-date").value, notes: $("#exp-notes").value.trim(), recorded_by_id: me.id
     });
