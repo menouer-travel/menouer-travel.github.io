@@ -200,6 +200,11 @@
       <h2 class="viewtitle">لوحة القيادة</h2>
       <div class="kpis" id="dash-kpis"></div>
       <div class="card"><h3>مسار البيع</h3><div id="dash-pipeline"></div></div>
+      <div class="card"><h3>إرسال إشعار / توجيهات للموظفين</h3>
+        <label class="flabel">الموظف</label><select id="dash-notify-emp" class="finput"></select>
+        <label class="flabel">نص الإشعار (مثال: توجيهات اليوم)</label><textarea id="dash-notify-text" class="finput" rows="3" placeholder="اكتب التوجيه ولا الإشعار هنا..."></textarea>
+        <button class="btn" type="button" id="btn-dash-notify" style="margin-top:8px">إرسال الإشعار</button>
+      </div>
       <div class="card"><h3>أداء الموظفات هذا الشهر</h3><div id="dash-perf"></div></div>
       <div class="card">
         <h3>تقييم الموظفين — KPI حسب ISO</h3>
@@ -2495,6 +2500,16 @@ async function renderKpi() {
   } catch (err) { body.innerHTML = "<p class='muted'>التقييم يتفعل بعد تشغيل ترحيل KPI: " + esc(err.message) + "</p>"; }
 }
 $("#btn-kpi-refresh") && $("#btn-kpi-refresh").addEventListener("click", () => renderKpi());
+$("#btn-dash-notify") && $("#btn-dash-notify").addEventListener("click", async () => {
+  const txt = ($("#dash-notify-text").value || "").trim();
+  if (!txt) { toast("اكتب نص الإشعار أولا"); return; }
+  const sel = $("#dash-notify-emp").value;
+  const targets = sel === "all" ? staff.filter(e => e.active !== false && e.id !== me.id).map(e => e.id) : [Number(sel)];
+  if (!targets.length) { toast("لا يوجد موظف مختار"); return; }
+  for (const id of targets) await notify(id, "manager_note", "📋 إشعار من المدير: " + txt);
+  $("#dash-notify-text").value = "";
+  toast("تبعث الإشعار لـ " + targets.length + " موظف");
+});
 $("#form-attendance").addEventListener("submit", async ev => {
   ev.preventDefault();
   try {
@@ -4056,6 +4071,15 @@ async function renderDashboard() {
     <div class="kpi"><div class="num">${fmt(profitTotal)}</div><div class="lbl">ربح هذا الشهر</div></div>
     <div class="kpi"><div class="num">${fmt(dueTotal)}</div><div class="lbl">عمولات مستحقة</div></div>
     <div class="kpi"><div class="num">${clients.length}</div><div class="lbl">زبون في السجل</div></div>`;
+  const dashDebts = await apiGet("debts?select=amount_total,amount_paid,due_date,direction&limit=500") || [];
+  const recv = dashDebts.filter(d => d.direction === "receivable").map(d => ({ bal: Number(d.amount_total) - Number(d.amount_paid), due: d.due_date })).filter(d => d.bal > 0);
+  const debtTotal2 = recv.reduce((s, d) => s + d.bal, 0);
+  const todayStr = finDateStr(new Date());
+  const overdueList = recv.filter(d => d.due && d.due < todayStr).sort((a, b) => (a.due < b.due ? -1 : 1));
+  const overdueTotal = overdueList.reduce((s, d) => s + d.bal, 0);
+  $("#dash-kpis").innerHTML += `<div class="kpi"><div class="num">${fmt(debtTotal2)}</div><div class="lbl">ديون مستحقة غير مسددة</div></div>` + (overdueTotal > 0 ? `<div class="kpi"><div class="num" style="color:#dc2626">${fmt(overdueTotal)}</div><div class="lbl">منها متأخرة — أقدم استحقاق ${overdueList[0].due}</div></div>` : ``);
+  const dnSel = $("#dash-notify-emp");
+  if (dnSel) dnSel.innerHTML = `<option value="all">كل الموظفين</option>` + staff.filter(e => e.active !== false && e.id !== me.id).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("");
   const stages = ["preliminary", "paid", "confirmed", "cancelled"];
   $("#dash-pipeline").innerHTML = stages.map(s => {
     const n = cacheBookings.filter(b => b.stage === s).length;
