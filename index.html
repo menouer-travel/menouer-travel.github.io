@@ -122,6 +122,7 @@
 <!-- ================= شاشة الدخول ================= -->
 <div id="view-login" class="login-wrap hidden">
   <div class="login-logo">
+    <img src="logo.png" alt="Menouer Travel" style="width:150px;max-width:62vw;height:auto;border-radius:14px;margin-bottom:10px">
     <div class="t1">منور ترافل</div>
     <div class="t2">MENOUER TRAVEL</div>
     <p class="muted">منصة تسيير الوكالة — اختر حسابك وادخل الرقم السري</p>
@@ -153,7 +154,7 @@
 <!-- ================= التطبيق ================= -->
 <div id="view-app" class="hidden">
   <header>
-    <div class="brand">منور ترافل <small>MENOUER TRAVEL</small></div>
+    <div class="brand"><img src="logo.png" alt="" style="width:38px;height:38px;border-radius:9px;vertical-align:middle;margin-left:8px;background:#fff">منور ترافل <small>MENOUER TRAVEL</small></div>
     <div class="userrow">
       <span class="chip" id="hdr-user">—</span>
       <span class="chip sell hidden" id="hdr-sell">تبيع عند التعويض</span>
@@ -237,6 +238,18 @@
       <div class="card" id="reactivation-card" style="border:1.5px solid var(--amber)">
         <h3 style="margin-top:0">إعادة التنشيط — حتى زبون ما يتنسى</h3>
         <div id="reactivation-body"></div>
+      </div>
+      <div class="card hidden" id="acct-dash-card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">لوحة المحاسبة — مؤشرات الفترة</h3>
+        <div class="rowline" style="flex-wrap:wrap;gap:6px;align-items:center">
+          <button class="btn small secondary" type="button" data-ad-preset="today">اليوم</button>
+          <button class="btn small secondary" type="button" data-ad-preset="week">هذا الأسبوع</button>
+          <button class="btn small secondary" type="button" data-ad-preset="month">هذا الشهر</button>
+          <button class="btn small secondary" type="button" data-ad-preset="all">الكل</button>
+          <span class="muted">من</span><input id="ad-from" class="finput" type="date" style="max-width:165px">
+          <span class="muted">إلى</span><input id="ad-to" class="finput" type="date" style="max-width:165px">
+        </div>
+        <div id="acct-dash-body" style="margin-top:10px"></div>
       </div>
       <div class="toolbar">
         <input id="client-search" class="finput" type="search" placeholder="ابحث بالاسم ولا الرقم...">
@@ -454,6 +467,11 @@
         <option value="whatsapp">واتساب</option><option value="phone">هاتف</option>
         <option value="facebook">فيسبوك</option><option value="instagram">إنستغرام</option>
         <option value="visit">زيارة للوكالة</option><option value="other">أخرى</option>
+      </select>
+      <label class="flabel">نوع الزبون</label>
+      <select id="cl-type" class="finput">
+        <option value="individual">فردي</option><option value="group">مجموعة</option>
+        <option value="org">منظمة / شركة</option>
       </select>
       <label class="flabel">الاهتمام (تذاكر قوانزو، عمرة، جانت...)</label>
       <input id="cl-interest" class="finput" type="text" required maxlength="80">
@@ -763,6 +781,7 @@ const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 const PRIORITY_LABEL = { interested: "مهتم", very_interested: "مهتم جدا", top: "الأكثر أهمية" };
 const PRIORITY_CLASS = { interested: "b-int", very_interested: "b-very", top: "b-top" };
 const CHANNEL_LABEL = { whatsapp: "واتساب", phone: "هاتف", facebook: "فيسبوك", instagram: "إنستغرام", visit: "زيارة للوكالة", other: "أخرى" };
+const CLIENT_TYPE_LABEL = { individual: "فردي", group: "مجموعة", org: "منظمة / شركة" };
 const STAGE_LABEL = { preliminary: "حجز أولي — بانتظار الدفع", paid: "مدفوع — بانتظار تأكيد البيع", confirmed: "بيع مؤكد", cancelled: "ملغي" };
 const STAGE_CLASS = { preliminary: "b-pre", paid: "b-paid", confirmed: "b-conf", cancelled: "b-canc" };
 const FOLLOW_LABEL = { new: "جديد", following: "قيد المتابعة", converted: "تحوّل لمشتري" };
@@ -996,12 +1015,68 @@ document.addEventListener("click", ev => {
 function fillAssigneeSelect(sel, current) {
   sel.innerHTML = staff.map(e => `<option value="${e.id}" ${e.id === current ? "selected" : ""}>${esc(e.name)}</option>`).join("");
 }
+
+/* ============================================================
+   لوحة المحاسبة فوق جدول الزبائن — مؤشرات بفترة قابلة للاختيار
+   المبيعات/رقم الأعمال/الأرباح من الدفعات المسجلة في الفترة
+   (نفس تعريف لوحة المالية). الزبائن المتصلون = المسجلون في الفترة.
+   ============================================================ */
+let acctDashRange = (() => { const d = new Date(); const p2 = n => String(n).padStart(2, "0"); const iso = x => x.getFullYear() + "-" + p2(x.getMonth() + 1) + "-" + p2(x.getDate()); return { from: iso(new Date(d.getFullYear(), d.getMonth(), 1)), to: iso(d) }; })();
+let acctDashPayments = null, acctDashPayAt = 0;
+function inAcctRange(dateStr) {
+  if (!acctDashRange) return true;
+  const d = String(dateStr || "").slice(0, 10);
+  return d >= acctDashRange.from && d <= acctDashRange.to;
+}
+function acctDashSetPreset(p) {
+  const d = new Date(); const p2 = n => String(n).padStart(2, "0");
+  const iso = x => x.getFullYear() + "-" + p2(x.getMonth() + 1) + "-" + p2(x.getDate());
+  if (p === "all") acctDashRange = null;
+  else if (p === "today") acctDashRange = { from: iso(d), to: iso(d) };
+  else if (p === "week") { const s = new Date(d); s.setDate(d.getDate() - d.getDay()); acctDashRange = { from: iso(s), to: iso(d) }; }
+  else acctDashRange = { from: iso(new Date(d.getFullYear(), d.getMonth(), 1)), to: iso(d) };
+  if ($("#ad-from")) $("#ad-from").value = acctDashRange ? acctDashRange.from : "";
+  if ($("#ad-to")) $("#ad-to").value = acctDashRange ? acctDashRange.to : "";
+  renderAcctDash().catch(() => {});
+}
+async function renderAcctDash() {
+  const card = $("#acct-dash-card"); if (!card) return;
+  if (!canAccount()) { card.classList.add("hidden"); return; }
+  card.classList.remove("hidden");
+  if ($("#ad-from") && !$("#ad-from").value && acctDashRange) { $("#ad-from").value = acctDashRange.from; $("#ad-to").value = acctDashRange.to; }
+  if (!acctDashPayments || Date.now() - acctDashPayAt > 60000) {
+    try { acctDashPayments = await apiGet("payments?select=amount,cost,created_at,booking_id,bookings(stage)&order=created_at.desc&limit=1000"); acctDashPayAt = Date.now(); }
+    catch (e) { if (!acctDashPayments) acctDashPayments = []; }
+  }
+  const pays = (acctDashPayments || []).filter(p => inAcctRange(p.created_at) && (!p.bookings || p.bookings.stage !== "cancelled"));
+  const sales = new Set(pays.map(p => p.booking_id)).size;
+  const turnover = pays.reduce((s, p) => s + Number(p.amount), 0);
+  const profit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
+  const cls = (cacheClients || []).filter(c => inAcctRange(c.created_at));
+  const msgSocial = cls.filter(c => ["whatsapp", "facebook", "instagram"].includes(c.channel)).length;
+  const groups = cls.filter(c => c.client_type === "group" || c.client_type === "org").length;
+  const box = (label, val) => `<div style="flex:1 1 128px;background:rgba(124,58,237,.06);border:1px solid var(--border);border-radius:12px;padding:10px;text-align:center"><div style="font-size:21px;font-weight:900;color:var(--violet)">${val}</div><div class="muted" style="font-size:12.5px">${label}</div></div>`;
+  $("#acct-dash-body").innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:8px">
+    ${box("عدد المبيعات", sales)}
+    ${box("عدد الزبائن المتصلين", cls.length)}
+    ${box("المتصلون عبر الرسائل ومواقع التواصل", msgSocial)}
+    ${box("زبائن المجموعات والمنظمات", groups)}
+    ${box("رقم الأعمال", fmt(turnover))}
+    ${box("الأرباح", fmt(profit))}
+  </div>
+  <p class="muted" style="margin:8px 0 0">المبيعات ورقم الأعمال والأرباح من الدفعات المسجلة في الفترة؛ الزبائن المتصلون هم المسجلون في الفترة، والمجموعات والمنظمات حسب نوع الزبون عند تسجيله.</p>`;
+}
+$$("#acct-dash-card [data-ad-preset]").forEach(b => b.addEventListener("click", () => acctDashSetPreset(b.dataset.adPreset)));
+$("#ad-from") && $("#ad-from").addEventListener("change", () => { acctDashRange = { from: $("#ad-from").value || "0000-01-01", to: $("#ad-to").value || "9999-12-31" }; renderAcctDash().catch(() => {}); });
+$("#ad-to") && $("#ad-to").addEventListener("change", () => { acctDashRange = { from: $("#ad-from").value || "0000-01-01", to: $("#ad-to").value || "9999-12-31" }; renderAcctDash().catch(() => {}); });
+
 async function renderClients() {
   renderMissions();
   renderReactivation();
   const q = ($("#client-search").value || "").trim().toLowerCase();
   const f = $("#client-filter").value;
   cacheClients = await apiGet("clients?select=*&order=created_at.desc&limit=500");
+  if (canAccount()) renderAcctDash().catch(() => {});
   if (!(cacheBookings || []).length) { try { await loadBookingsJoined(); } catch (e) {} }
   let list = cacheClients;
   if (f) list = list.filter(c => c.priority === f);
@@ -1060,7 +1135,7 @@ async function renderReactivation() {
   if (!box) return;
   if (isManager()) { box.innerHTML = "<p class='muted'>تظهر هنا لكل موظفة قائمة زبائنها اللي لازم يتعاود تنشيطهم.</p>"; return; }
   try {
-    const clients = await apiGet("clients?select=id,first_name,last_name,phone,interest,priority,follow_status,created_at&assigned_to_id=eq." + me.id + "&order=created_at.asc&limit=500") || [];
+    const clients = await apiGet("clients?select=id,first_name,last_name,phone,interest,priority,follow_status,created_at&assigned_employee_id=eq." + me.id + "&order=created_at.asc&limit=500") || [];
     const bookings = await apiGet("bookings?select=client_id,stage,trip_date,created_at&limit=500") || [];
     const d14 = finDateStr(new Date(Date.now() - 14 * 864e5));
     const d60 = finDateStr(new Date(Date.now() - 60 * 864e5));
@@ -1150,7 +1225,7 @@ async function openClientDetail(c) {
   $("#cd-body").innerHTML = `
     <div class="rowline muted"><span>الهاتف: <span class="ltr">${esc(c.phone || "")}</span></span>
       ${c.phone ? `<span><a class="btn small green" target="_blank" rel="noopener" href="${waClientLink(c)}">واتساب</a> <a class="btn small secondary" href="tel:${esc((c.phone || "").replace(/\s/g, ""))}">اتصال</a></span>` : ""}</div>
-    <div class="rowline muted"><span>القناة: ${CHANNEL_LABEL[c.channel] || ""}</span><span>التصنيف: ${PRIORITY_LABEL[c.priority] || ""}</span></div>
+    <div class="rowline muted"><span>القناة: ${CHANNEL_LABEL[c.channel] || ""}</span><span>النوع: ${CLIENT_TYPE_LABEL[c.client_type] || "فردي"}</span><span>التصنيف: ${PRIORITY_LABEL[c.priority] || ""}</span></div>
     <div class="rowline muted"><span>الاهتمام: <strong style="color:var(--text)">${esc(c.interest || "")}</strong></span><span>المتابعة: ${FOLLOW_LABEL[c.follow_status] || ""}</span></div>
     ${c.trip_from ? `<div class="rowline muted"><span>تاريخ الطلب: من <span class="ltr">${esc(c.trip_from)}</span>${c.trip_to ? ` إلى <span class="ltr">${esc(c.trip_to)}</span>` : ""}</span></div>` : ""}
     ${c.deal_buy != null || c.deal_sell != null ? `<div class="rowline muted"><span>مبلغ الشراء: ${c.deal_buy != null ? fmt(c.deal_buy) : "—"}</span><span>مبلغ البيع: ${c.deal_sell != null ? fmt(c.deal_sell) : "—"}</span><span>الربح: ${c.deal_buy != null && c.deal_sell != null ? fmt(Number(c.deal_sell) - Number(c.deal_buy)) : "—"}</span></div>` : ""}
@@ -1240,6 +1315,7 @@ function openClientModal(c) {
   $("#cl-last").value = c ? c.last_name : "";
   $("#cl-phone").value = c ? c.phone : "";
   $("#cl-channel").value = c ? c.channel : "whatsapp";
+  $("#cl-type").value = c ? (c.client_type || "individual") : "individual";
   $("#cl-interest").value = c ? c.interest : "";
   $("#cl-from").value = c && c.trip_from ? c.trip_from : "";
   $("#cl-to").value = c && c.trip_to ? c.trip_to : "";
@@ -1257,7 +1333,7 @@ $("#form-client").addEventListener("submit", async ev => {
   const id = $("#cl-id").value;
   const body = {
     first_name: $("#cl-first").value.trim(), last_name: $("#cl-last").value.trim(),
-    phone: $("#cl-phone").value.trim(), channel: $("#cl-channel").value,
+    phone: $("#cl-phone").value.trim(), channel: $("#cl-channel").value, client_type: $("#cl-type").value,
     interest: $("#cl-interest").value.trim(), priority: $("#cl-priority").value,
     trip_from: $("#cl-from").value || null, trip_to: $("#cl-to").value || null,
     deal_buy: $("#cl-buy").value === "" ? null : Number($("#cl-buy").value),
@@ -1420,6 +1496,7 @@ function receiptHtml(p, b) {
   const row = (k, v) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #eee"><span style="color:#666">${k}</span><strong>${v}</strong></div>`;
   return `<div style="direction:rtl;font-family:sans-serif;max-width:430px;margin:0 auto;border:2px solid #5b21b6;border-radius:12px;padding:18px;background:#fff">
     <div style="text-align:center;border-bottom:1px dashed #999;padding-bottom:10px;margin-bottom:8px">
+      <img src="logo.png" alt="Menouer Travel" style="width:118px;height:auto;margin-bottom:6px">
       <div style="font-size:23px;font-weight:900;color:#5b21b6">منور ترافل</div>
       <div style="letter-spacing:3px;font-size:12px;color:#444">MENOUER TRAVEL</div>
       <div style="font-size:12px;color:#444">بن غازي، براقي، الجزائر — <span dir="ltr">0799 99 02 07</span> / <span dir="ltr">0660 13 03 45</span></div>
@@ -1483,6 +1560,7 @@ function invoiceHtml(inv) {
   const row = (k, v) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #eee"><span style="color:#666">${k}</span><strong>${v}</strong></div>`;
   return `<div style="direction:rtl;font-family:sans-serif;max-width:430px;margin:0 auto;border:2px solid #5b21b6;border-radius:12px;padding:18px;background:#fff">
     <div style="text-align:center;border-bottom:1px dashed #999;padding-bottom:10px;margin-bottom:8px">
+      <img src="logo.png" alt="Menouer Travel" style="width:118px;height:auto;margin-bottom:6px">
       <div style="font-size:23px;font-weight:900;color:#5b21b6">منور ترافل</div>
       <div style="letter-spacing:3px;font-size:12px;color:#444">MENOUER TRAVEL</div>
       <div style="font-size:12px;color:#444">بن غازي، براقي، الجزائر — <span dir="ltr">0799 99 02 07</span> / <span dir="ltr">0660 13 03 45</span></div>
@@ -1659,6 +1737,9 @@ async function checkAccountingReminders() {
     const thr = settings && settings.cash_alert_threshold != null ? Number(settings.cash_alert_threshold) : 500000;
     if (cashAll >= thr && !(await already("cash_alert"))) {
       await notify(recipients, "cash_alert", "تنبيه الصندوق: الرصيد النقدي وصل " + fmt(cashAll) + " (العتبة " + fmt(thr) + ") — لازم إرسال الأموال إلى الحساب البنكي لتفادي بقاء مبلغ كبير في الصندوق.", null, null);
+    }
+    if (cashAll < 10000 && !(await already("cash_low"))) {
+      await notify(recipients, "cash_low", "تنبيه الصندوق المنخفض: الرصيد النقدي نزل إلى " + fmt(cashAll) + " (أقل من " + fmt(10000) + ") — لازم تمويل الصندوق وتحضير رواتب الموظفين.", null, null);
     }
     const debts = await apiGet("debts?select=*&limit=200") || [];
     const in2 = finDateStr(new Date(Date.now() + 2 * 864e5));
@@ -1943,6 +2024,7 @@ function payslipHtml(e, c, f, commSum, ym) {
   const row = (k, v) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #eee"><span style="color:#666">${k}</span><strong>${v}</strong></div>`;
   return `<div style="direction:rtl;font-family:sans-serif;max-width:430px;margin:0 auto;border:2px solid #5b21b6;border-radius:12px;padding:18px;background:#fff">
     <div style="text-align:center;border-bottom:1px dashed #999;padding-bottom:10px;margin-bottom:8px">
+      <img src="logo.png" alt="Menouer Travel" style="width:118px;height:auto;margin-bottom:6px">
       <div style="font-size:23px;font-weight:900;color:#5b21b6">منور ترافل</div>
       <div style="letter-spacing:3px;font-size:12px;color:#444">MENOUER TRAVEL</div>
       <div style="margin-top:7px;font-weight:800;font-size:16px">وصل راتب — Bulletin de paie (داخلي)</div>
@@ -1995,11 +2077,74 @@ $("#btn-pay-refresh") && $("#btn-pay-refresh").addEventListener("click", () => r
 /* ============================================================
    رادار المتابعة (مهامي اليوم) — مؤشرات ISO — تنبيهات ذكية — رضا الزبائن
    ============================================================ */
+
+/* رادار متابعة المحاسبة — شامل للوكالة كاملة باش مروة تتبع مع التسويق */
+function marketingIds() { return staff.filter(e => e.role === "reception").map(e => e.id); }
+async function renderMissionsAccounting(body) {
+  await loadBookingsJoined();
+  const now = Date.now(), today = finDateStr(new Date());
+  const tomorrow = finDateStr(new Date(now + 864e5));
+  const in2 = finDateStr(new Date(now + 2 * 864e5));
+  const queue = cacheBookings.filter(b => b.stage === "preliminary");
+  const trips = cacheBookings.filter(b => b.stage === "confirmed" && b.trip_date && (b.trip_date === today || b.trip_date === tomorrow));
+  const debts = await apiGet("debts?select=*&limit=200") || [];
+  const dueDebts = debts.filter(d => d.direction === "receivable" && (Number(d.amount_total) - Number(d.amount_paid)) > 0 && d.due_date && d.due_date <= in2);
+  const pays = await apiGet("payments?select=amount,method&limit=1000") || [];
+  const exps = await apiGet("expenses?select=amount,method&limit=1000") || [];
+  const cashAll = pays.filter(p => p.method !== "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method !== "bank").reduce((s, x) => s + Number(x.amount), 0);
+  const sec = (title, items) => items.length ? `<div style="margin-top:8px"><strong>${title} (${items.length})</strong>${items.join("")}</div>` : "";
+  let h = "";
+  h += sec("حجوزات بانتظار الدفع — سجلي دفعاتهم", queue.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><button class="btn small green" type="button" data-mq-pay="${b.id}">تسجيل الدفع</button></div>`));
+  h += sec("ديون للتحصيل قريبة/متأخرة الاستحقاق", dueDebts.slice(0, 5).map(d => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(d.party_name)} — الباقي ${fmt(Number(d.amount_total) - Number(d.amount_paid))} — استحقاق <span class="ltr">${esc(d.due_date)}</span></span><button class="btn small" type="button" data-mq-debt="${d.id}">تذكير التسويق بالتحصيل</button></div>`));
+  h += sec("رحلات اليوم/غدا — تذكير خدمة الزبون", trips.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} — ${esc(b.trip_date)} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><span><button class="btn small" type="button" data-mq-svc="${b.id}">تذكير البائعة</button> <button class="btn small green" type="button" data-mq-trip="${b.id}">واتساب للزبون</button></span></div>`));
+  if (cashAll < 10000) {
+    h += `<div style="margin-top:10px;background:rgba(220,38,38,.08);border:1px solid #dc2626;border-radius:10px;padding:9px"><div class="rowline"><span class="grow"><strong style="color:#dc2626">الصندوق النقدي منخفض: ${fmt(cashAll)}</strong> <span class="muted">(أقل من ${fmt(10000)})</span></span><button class="btn small red" type="button" data-mq-cash="1">طلب تمويل الصندوق + تنبيه تحضير الرواتب</button></div></div>`;
+  } else {
+    h += `<p class="muted" style="margin-top:10px">رصيد الصندوق النقدي الحالي: <strong>${fmt(cashAll)}</strong></p>`;
+  }
+  body.innerHTML = h;
+  $$("#missions-body [data-mq-pay]").forEach(btn => btn.addEventListener("click", () => {
+    const b = cacheBookings.find(x => x.id === Number(btn.dataset.mqPay));
+    if (b) openPaymentModal(b);
+  }));
+  $$("#missions-body [data-mq-debt]").forEach(btn => btn.addEventListener("click", async () => {
+    const d = dueDebts.find(x => x.id === Number(btn.dataset.mqDebt));
+    if (!d) return;
+    try {
+      await notify(marketingIds(), "debt_collect", "تذكير تحصيل دين (من المحاسبة): " + d.party_name + " — الباقي " + fmt(Number(d.amount_total) - Number(d.amount_paid)) + " — الاستحقاق " + (d.due_date || "") + ". تابعو التحصيل مع الطرف المعني.", null, null);
+      toast("تبعث تذكير التحصيل لحسابات التسويق");
+      refreshNotifBadge();
+    } catch (e) { toast(e.message); }
+  }));
+  $$("#missions-body [data-mq-svc]").forEach(btn => btn.addEventListener("click", async () => {
+    const b = cacheBookings.find(x => x.id === Number(btn.dataset.mqSvc));
+    if (!b) return;
+    try {
+      await notify([b.created_by_id], "service_remind", "تذكير خدمة زبون (من المحاسبة): " + fullName(b.clients || {}) + " — " + (b.service || "") + " — الرحلة " + (b.trip_date || "") + ". تابعي الزبون وذكريه بالوثائق وموعد الرحلة.", b.id, b.client_id);
+      toast("تبعث التذكير للبائعة");
+      refreshNotifBadge();
+    } catch (e) { toast(e.message); }
+  }));
+  $$("#missions-body [data-mq-trip]").forEach(btn => btn.addEventListener("click", () => {
+    const b = cacheBookings.find(x => x.id === Number(btn.dataset.mqTrip));
+    if (b) openWaModal("تذكير بالرحلة — رسالة جاهزة للزبون", waRemindMsg(b), (b.clients || {}).phone);
+  }));
+  const cashBtn = $("#missions-body [data-mq-cash]");
+  if (cashBtn) cashBtn.addEventListener("click", async () => {
+    try {
+      await notify(managers(), "cash_low", "طلب تمويل الصندوق (من المحاسبة): الرصيد النقدي نزل إلى " + fmt(cashAll) + " (أقل من " + fmt(10000) + ") — يرجى تمويل الصندوق وتحضير رواتب الموظفين.", null, null);
+      toast("تبعث طلب التمويل وتنبيه الرواتب للمدير");
+      refreshNotifBadge();
+    } catch (e) { toast(e.message); }
+  });
+}
+
 async function renderMissions() {
   const card = $("#missions-card"), body = $("#missions-body");
   if (!card || !body) return;
   if (isManager()) { card.style.display = "none"; return; }
   card.style.display = "";
+  if (me.role === "accounting") { try { await renderMissionsAccounting(body); } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; } return; }
   try {
     await loadBookingsJoined();
     const clients = await apiGet("clients?select=*&assigned_employee_id=eq." + me.id + "&limit=500") || [];
