@@ -265,6 +265,12 @@
       <div class="card">
         <div class="rowline"><span class="grow muted">كامل عروض الوكالة بتفاصيلها: المورد، مبلغ الشراء، مبلغ البيع والفائدة. الموظف يتصل بالمورد للتأكيد ويحجز مكانا لزبونه من هنا.</span><button class="btn" type="button" id="btn-offer-add">+ إضافة عرض</button></div>
         <div class="rowline" style="margin-top:8px"><input id="offers-search" class="finput grow" type="search" placeholder="ابحث في العروض (الاسم، المورد، التصنيف)…"><label class="muted" style="display:flex;gap:5px;align-items:center"><input type="checkbox" id="offers-active-only" checked> النشطة فقط</label></div>
+        <div class="rowline" style="margin-top:8px;flex-wrap:wrap;gap:6px">
+          <button class="btn small" type="button" data-of-kind="all">كامل العروض</button>
+          <button class="btn small secondary" type="button" data-of-kind="own">عروض الوكالة — برامجنا الخاصة</button>
+          <button class="btn small secondary" type="button" data-of-kind="partner">العروض العامة — الشركاء (إيميلات، مواقع، رسائل)</button>
+          <select id="offers-cat" class="finput" style="max-width:200px" aria-label="التصنيف"><option value="">كل التصنيفات</option></select>
+        </div>
         <div id="offers-body" style="overflow-x:auto;margin-top:8px"></div>
       </div>
     </section>
@@ -704,16 +710,23 @@
         <option value="تأشيرات">تأشيرات</option>
         <option value="أخرى" selected>أخرى</option>
       </select>
+      <label class="flabel">نوع العرض</label>
+      <select id="of-kind" class="finput">
+        <option value="own">عرض الوكالة — برنامجنا الخاص</option>
+        <option value="partner" selected>عرض عام — شريك/مورد (وصلنا بإيميل، موقع، رسالة…)</option>
+      </select>
       <label class="flabel">المورد / الممول</label>
       <input id="of-supplier" class="finput" type="text" placeholder="اسم الوكالة الشريكة أو المورد">
       <label class="flabel">هاتف المورد (واتساب)</label>
       <input id="of-phone" class="finput" type="tel" placeholder="مثال: 0550 00 00 00">
       <label class="flabel">مبلغ الشراء (الصافي من المورد)</label>
       <input id="of-buy" class="finput" type="number" min="0" step="any">
-      <label class="flabel">مبلغ البيع (للزبون)</label>
+      <label class="flabel">مبلغ البيع (للزبون) — للتأشيرات: يتحسب وحدو = الشراء + 500</label>
       <input id="of-sell" class="finput" type="number" min="0" step="any">
       <label class="flabel">التواريخ / مدة العرض</label>
       <input id="of-dates" class="finput" type="text" placeholder="مثال: الانطلاق 11 ديسمبر — العرض صالح حتى 30 نوفمبر">
+      <label class="flabel">تاريخ الرحلة / نهاية صلاحية العرض (كي يفوت، يتعطل العرض ويخرج من الجدول وحدو)</label>
+      <input id="of-expires" class="finput" type="date">
       <label class="flabel">الأماكن المتوفرة (اختياري)</label>
       <input id="of-places" class="finput" type="text" placeholder="مثال: 8 أماكن">
       <label class="flabel">التفاصيل الضرورية (واش يشمل العرض، الشروط…)</label>
@@ -786,7 +799,7 @@
         <option value="cash">نقدا — الصندوق</option>
         <option value="bank">بنك / تحويل / CCP</option>
       </select>
-      <label class="flabel">رقم وصل الدفع</label>
+      <label class="flabel">رقم وصل الدفع (يتولد وحدو — تسلسلي ما يوقفش، يتعدل إذا لزم)</label>
       <input id="pay-receipt" class="finput" type="text" required>
       <div class="form-btns">
         <button class="btn green" type="submit">تسجيل الدفع</button>
@@ -985,13 +998,31 @@
   </div>
 </div>
 
+<div id="modal-funding" class="modal hidden">
+  <div class="box">
+    <h3>استمارة طلب تمويل الصندوق</h3>
+    <form id="form-funding">
+      <label class="flabel">المبلغ المطلوب (دج)</label>
+      <input id="fund-amount" class="finput" type="number" min="1" step="any" required>
+      <label class="flabel">الملاحظة (علاش التمويل؟)</label>
+      <input id="fund-note" class="finput" type="text" placeholder="مثال: تحضير رواتب الموظفين">
+      <div class="form-btns">
+        <button class="btn green" type="submit">إرسال الطلب للمدير</button>
+        <button class="btn gray" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div id="modal-receipt" class="modal hidden">
   <div class="box">
     <h3 id="receipt-title">وصل الدفع</h3>
     <div id="receipt-body"></div>
     <div class="form-btns">
-      <button class="btn" type="button" id="btn-print-receipt">طباعة الوصل</button>
+      <button class="btn" type="button" id="btn-print-receipt">طباعة / حفظ كـ PDF</button>
       <button class="btn gray" type="button" data-close>إغلاق</button>
+    </div>
+    <p class="muted" style="margin-top:6px">لحفظ الوصل كملف PDF: اضغط «طباعة / حفظ كـ PDF» ومن بعد في نافذة الطباعة اختر الوجهة «حفظ كـ PDF» — يتسمى الملف برقم الوصل وحدو.</p>
     </div>
   </div>
 </div>
@@ -1863,10 +1894,13 @@ function openPrintDoc(title, html) {
   $("#receipt-body").innerHTML = html;
   openModal("#modal-receipt");
 }
-function openReceipt(p, b) { openPrintDoc("وصل الدفع", receiptHtml(p, b)); }
+function openReceipt(p, b) { openPrintDoc("وصل الدفع رقم " + (p.receipt_number || ""), receiptHtml(p, b)); }
 $("#btn-print-receipt").addEventListener("click", () => {
   $("#print-area").innerHTML = lastReceiptHtml;
+  const oldTitle = document.title;
+  document.title = ($("#receipt-title").textContent || "وصل الدفع") + " — Menouer Travel";
   window.print();
+  setTimeout(() => { document.title = oldTitle; }, 600);
 });
 async function checkTripReminders() {
   try {
@@ -2106,7 +2140,7 @@ async function checkAccountingReminders() {
     const pays = await apiGet("payments?select=amount,method&limit=1000") || [];
     const exps = await apiGet("expenses?select=amount,method&limit=1000") || [];
     const cashAll = pays.filter(p => p.method !== "bank").reduce((s, p) => s + Number(p.amount), 0)
-      - exps.filter(x => x.method !== "bank").reduce((s, x) => s + Number(x.amount), 0);
+      - exps.filter(x => x.method !== "bank").reduce((s, x) => s + Number(x.amount), 0) + (await fundReceivedSum());
     const thr = settings && settings.cash_alert_threshold != null ? Number(settings.cash_alert_threshold) : 500000;
     if (cashAll >= thr && !(await already("cash_alert"))) {
       await notify(recipients, "cash_alert", "تنبيه الصندوق: الرصيد النقدي وصل " + fmt(cashAll) + " (العتبة " + fmt(thr) + ") — لازم إرسال الأموال إلى الحساب البنكي لتفادي بقاء مبلغ كبير في الصندوق.", null, null);
@@ -2656,7 +2690,7 @@ async function renderMissionsAccounting(body) {
   const waDebtLink = d => { const c = debtClient(d); if (!c || !c.phone) return ""; const msg = "السلام عليكم " + fullName(c) + "، معاك وكالة منور ترافل (المحاسبة). تذكير بخصوص مبلغ مستحق للوكالة: الباقي " + fmt(Number(d.amount_total) - Number(d.amount_paid)) + (d.label ? " — " + d.label : "") + "، وتاريخ التسديد " + (d.due_date || "") + ". شكرا لتفهمك، ومرحبا بيك في أي وقت."; return "https://wa.me/" + waPhone(c.phone) + "?text=" + encodeURIComponent(msg); };
   const pays = await apiGet("payments?select=amount,method&limit=1000") || [];
   const exps = await apiGet("expenses?select=amount,method&limit=1000") || [];
-  const cashAll = pays.filter(p => p.method !== "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method !== "bank").reduce((s, x) => s + Number(x.amount), 0);
+  const cashAll = pays.filter(p => p.method !== "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method !== "bank").reduce((s, x) => s + Number(x.amount), 0) + (await fundReceivedSum());
   const sec = (title, items) => items.length ? `<div style="margin-top:8px"><strong>${title} (${items.length})</strong>${items.join("")}</div>` : "";
   let h = "";
   h += sec("حجوزات بانتظار الدفع — سجلي دفعاتهم", queue.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><button class="btn small green" type="button" data-mq-pay="${b.id}">تسجيل الدفع</button></div>`));
@@ -2716,13 +2750,7 @@ async function renderMissionsAccounting(body) {
     if (b) openWaModal("تذكير بالرحلة — رسالة جاهزة للزبون", waRemindMsg(b), (b.clients || {}).phone);
   }));
   const cashBtn = body.querySelector("[data-mq-cash]");
-  if (cashBtn) cashBtn.addEventListener("click", async () => {
-    try {
-      await notify(managers(), "cash_low", "طلب تمويل الصندوق (من المحاسبة): الرصيد النقدي نزل إلى " + fmt(cashAll) + " (أقل من " + fmt(10000) + ") — يرجى تمويل الصندوق وتحضير رواتب الموظفين.", null, null);
-      toast("تبعث طلب التمويل وتنبيه الرواتب للمدير");
-      refreshNotifBadge();
-    } catch (e) { toast(e.message); }
-  });
+  if (cashBtn) cashBtn.addEventListener("click", () => openFundingModal("تحضير رواتب الموظفين — الصندوق منخفض: " + fmt(cashAll)));
   body.querySelectorAll("[data-mq-salreceive]").forEach(btn => btn.addEventListener("click", async () => {
     const r = (window._radarSals || []).find(x => x.id === Number(btn.dataset.mqSalreceive));
     if (!r) return;
@@ -2755,7 +2783,7 @@ async function renderMissions(targetBody) {
     if (isManager()) { card.style.display = "none"; return; }
     card.style.display = "";
   }
-  if (me.role === "accounting") { try { await renderMissionsAccounting(body); await appendPlannedTasks(body); } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; } return; }
+  if (me.role === "accounting") { try { await renderMissionsAccounting(body); await appendPlannedTasks(body); await appendFundingRequests(body); } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; } return; }
   try {
     await loadBookingsJoined();
     const clients = await apiGet("clients?select=*&assigned_employee_id=eq." + me.id + "&limit=500") || [];
@@ -2780,6 +2808,7 @@ async function renderMissions(targetBody) {
       if (b) openWaModal("تذكير بالرحلة — رسالة جاهزة للزبون", waRemindMsg(b), (b.clients || {}).phone);
     }));
     await appendPlannedTasks(body);
+    await appendFundingRequests(body);
   } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; }
 }
 function currentRadarBody() {
@@ -3158,11 +3187,17 @@ $("#form-satisfaction").addEventListener("submit", async ev => {
 /* ============================================================
    المحاسبة — تسجيل الدفعات
    ============================================================ */
-function openPaymentModal(b) {
+async function openPaymentModal(b) {
   $("#pay-booking").value = b.id;
   $("#pay-info").textContent = fullName(b.clients || {}) + " — " + (b.service || "") + " — البائعة: " + staffName(b.created_by_id);
-  $("#pay-amount").value = ""; $("#pay-cost").value = 0; $("#pay-receipt").value = "";
+  $("#pay-amount").value = ""; $("#pay-cost").value = 0; $("#pay-receipt").value = "…";
   openModal("#modal-payment");
+  try {
+    const all = await apiGet("payments?select=receipt_number&limit=5000") || [];
+    let maxNum = 0;
+    all.forEach(p => { const n = parseInt(String(p.receipt_number || "").replace(/\D/g, ""), 10); if (!isNaN(n) && n > maxNum) maxNum = n; });
+    $("#pay-receipt").value = String(Math.max(all.length, maxNum) + 1);
+  } catch (e) { $("#pay-receipt").value = ""; }
 }
 $("#form-payment").addEventListener("submit", async ev => {
   ev.preventDefault();
@@ -3191,6 +3226,51 @@ $("#form-payment").addEventListener("submit", async ev => {
   } catch (err) { toast(err.message); }
 });
 
+function openFundingModal(prefillNote) {
+  $("#fund-amount").value = "";
+  $("#fund-note").value = prefillNote || "";
+  openModal("#modal-funding");
+}
+$("#form-funding").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const amount = Number($("#fund-amount").value);
+  const note = $("#fund-note").value.trim();
+  if (!amount) { toast("دخلي المبلغ المطلوب"); return; }
+  try {
+    await apiPost("funding_requests", { amount, note: note || null, requested_by_id: me.id, status: "pending" });
+    await notify(managers(), "funding_request", "وصل طلب تمويل صندوق من " + me.name + ": المبلغ " + fmt(amount) + (note ? " — الملاحظة: " + note : "") + ". الطلب يستنى اعتمادك في رادار المتابعة.", null, null);
+    toast("تبعث طلب التمويل للمدير");
+    closeModal(ev.target); refreshNotifBadge();
+    renderMissions(currentRadarBody());
+  } catch (e) { toast(e.message); }
+});
+async function fundReceivedSum() {
+  try { const rows = await apiGet("funding_requests?select=amount&status=eq.received&limit=500") || []; return rows.reduce((s, r) => s + Number(r.amount), 0); } catch (e) { return 0; }
+}
+async function appendFundingRequests(body) {
+  if (!body || (!isManager() && me.role !== "accounting")) return;
+  let rows = [];
+  try { rows = await apiGet("funding_requests?select=*&status=neq.received&order=created_at.desc&limit=20") || []; } catch (e) { return; }
+  rows = rows.filter(r => r.status !== "rejected" && (isManager() || r.requested_by_id === me.id));
+  let h = `<div style="margin-top:12px"><div class="rowline"><strong class="grow">طلبات تمويل الصندوق (${rows.length})</strong>${me.role === "accounting" ? `<button class="btn small" type="button" data-fund-new="1">طلب تمويل جديد</button>` : ""}</div>`;
+  h += rows.length ? rows.map(r => `<div class="rowline" style="padding:4px 0;border-bottom:1px solid var(--border)"><span class="grow">${fmt(Number(r.amount))} — من ${esc(staffName(r.requested_by_id))}${r.note ? " — " + esc(r.note) : ""} <span class="muted">(<span class="ltr">${esc(String(r.created_at).slice(0, 10))}</span>)</span></span>${r.status === "pending" ? (isManager() ? `<span><button class="btn small green" type="button" data-fund-approve="${r.id}">اعتماد</button> <button class="btn small red" type="button" data-fund-reject="${r.id}">رفض</button></span>` : `<span class="badge b-pre">بانتظار اعتماد المدير</span>`) : (r.requested_by_id === me.id ? `<button class="btn small green" type="button" data-fund-received="${r.id}">تم الاستلام</button>` : `<span class="badge b-paid">معتمد — بانتظار الاستلام</span>`)}</div>`).join("") : "<p class='muted'>لا توجد طلبات تمويل مفتوحة.</p>";
+  h += "</div>";
+  body.insertAdjacentHTML("beforeend", h);
+  const nb = body.querySelector("[data-fund-new]"); if (nb) nb.addEventListener("click", () => openFundingModal(""));
+  body.querySelectorAll("[data-fund-approve]").forEach(b => b.addEventListener("click", async () => {
+    const r = rows.find(x => x.id === Number(b.dataset.fundApprove)); if (!r) return;
+    try { await apiPatch("funding_requests?id=eq." + r.id, { status: "approved", decided_by_id: me.id }); await notify([r.requested_by_id], "funding_decision", "المدير اعتمد طلب تمويل الصندوق تاعك: " + fmt(Number(r.amount)) + " — كي يوصلك المبلغ أكدي بـ«تم الاستلام» في رادار المتابعة.", null, null); toast("تعتمد طلب التمويل"); renderMissions(currentRadarBody()); } catch (e) { toast(e.message); }
+  }));
+  body.querySelectorAll("[data-fund-reject]").forEach(b => b.addEventListener("click", async () => {
+    const r = rows.find(x => x.id === Number(b.dataset.fundReject)); if (!r) return;
+    if (!confirm("رفض طلب تمويل الصندوق (" + fmt(Number(r.amount)) + ")؟")) return;
+    try { await apiPatch("funding_requests?id=eq." + r.id, { status: "rejected", decided_by_id: me.id }); await notify([r.requested_by_id], "funding_decision", "المدير رفض طلب تمويل الصندوق تاعك: " + fmt(Number(r.amount)) + ".", null, null); toast("ترفض الطلب"); renderMissions(currentRadarBody()); } catch (e) { toast(e.message); }
+  }));
+  body.querySelectorAll("[data-fund-received]").forEach(b => b.addEventListener("click", async () => {
+    const r = rows.find(x => x.id === Number(b.dataset.fundReceived)); if (!r) return;
+    try { await apiPatch("funding_requests?id=eq." + r.id, { status: "received" }); await notify(managers(), "funding_decision", "المحاسبة أكدت استلام تمويل الصندوق: " + fmt(Number(r.amount)) + " — تزاد في رصيد الصندوق.", null, null); toast("تسجل استلام التمويل — تزاد في الصندوق"); renderMissions(currentRadarBody()); } catch (e) { toast(e.message); }
+  }));
+}
 async function renderPayments() {
   await loadBookingsJoined();
   cachePayments = await apiGet("payments?select=*,bookings(service,specialty,trip_date,clients(first_name,last_name))&order=created_at.desc&limit=100");
@@ -3334,7 +3414,7 @@ async function renderCashbox() {
   const pays = (cachePaymentsAll || []).filter(p => !isCancelled(p));
   const cashPaysAll = pays.filter(p => (p.method || "cash") === "cash");
   const bankPaysAll = pays.filter(p => p.method === "bank");
-  const cashBal = cashPaysAll.reduce((s, p) => s + Number(p.amount), 0) - (cacheExpenses || []).filter(e => e.method === "cash").reduce((s, e) => s + Number(e.amount), 0);
+  const cashBal = cashPaysAll.reduce((s, p) => s + Number(p.amount), 0) - (cacheExpenses || []).filter(e => e.method === "cash").reduce((s, e) => s + Number(e.amount), 0) + (await fundReceivedSum());
   const bankBal = bankPaysAll.reduce((s, p) => s + Number(p.amount), 0) - (cacheExpenses || []).filter(e => e.method === "bank").reduce((s, e) => s + Number(e.amount), 0);
   const inRange = ds => !cbRange || (ds >= cbRange.from && ds <= cbRange.to);
   const cashPays = cashPaysAll.filter(p => inRange(String(p.created_at).slice(0, 10)));
@@ -3377,6 +3457,7 @@ async function renderCashbox() {
   const moves = [];
   cashPaysAll.forEach(p => moves.push({ date: String(p.created_at).slice(0, 10), ts: String(p.created_at), label: "دفعة — " + ((p.bookings || {}).service || "خدمة") + (p.receipt_number ? " — وصل " + p.receipt_number : ""), amt: Number(p.amount) }));
   (cacheExpenses || []).filter(e => e.method === "cash").forEach(e => moves.push({ date: String(e.spent_on), ts: String(e.spent_on) + "T12:00:00", label: "مصروف — " + (e.label || "") + (e.category ? " (" + e.category + ")" : ""), amt: -Number(e.amount) }));
+  try { const fr = await apiGet("funding_requests?select=*&status=eq.received&limit=200") || []; fr.forEach(r => moves.push({ date: String(r.created_at).slice(0, 10), ts: String(r.created_at), label: "تمويل الصندوق — وارد من المدير" + (r.note ? " — " + r.note : ""), amt: Number(r.amount) })); } catch (e) {}
   moves.sort((a, b) => a.ts < b.ts ? -1 : 1);
   let bal = 0; moves.forEach(m => { bal += m.amt; m.bal = bal; });
   const shown = moves.filter(m => inRange(m.date)).slice().reverse().slice(0, 80);
@@ -3620,14 +3701,31 @@ $("#btn-read-all").addEventListener("click", async () => {
    الرئيسية — صفحة الانطلاق لكل حساب: قيادة عامة + إشعارات + تنقل
    ============================================================ */
 let cacheOffers = [];
+let offersKindFilter = "all";
 async function renderOffers() {
   const body = $("#offers-body");
   if (!body) return;
   try { cacheOffers = await apiGet("offers?select=*&order=created_at.desc&limit=500") || []; }
   catch (e) { body.innerHTML = "<p class='muted'>تعذر تحميل العروض.</p>"; return; }
+  const todayStr = finDateStr(new Date());
+  for (const o of cacheOffers) {
+    if (o.active && o.expires_on && o.expires_on < todayStr) {
+      o.active = false;
+      try { await apiPatch("offers?id=eq." + o.id, { active: false }); } catch (e) {}
+    }
+  }
   const q = ($("#offers-search").value || "").trim();
   const activeOnly = $("#offers-active-only").checked;
+  const catSel = $("#offers-cat");
+  if (catSel) {
+    const cur = catSel.value;
+    const cats = [...new Set(cacheOffers.map(o => o.category || "أخرى"))];
+    catSel.innerHTML = "<option value=''>كل التصنيفات</option>" + cats.map(ct => `<option value="${esc(ct)}" ${ct === cur ? "selected" : ""}>${esc(ct)}</option>`).join("");
+  }
+  $$("[data-of-kind]").forEach(b => { b.className = "btn small" + (b.dataset.ofKind === offersKindFilter ? "" : " secondary"); });
   let list = cacheOffers;
+  if (offersKindFilter !== "all") list = list.filter(o => (o.offer_kind || "partner") === offersKindFilter);
+  if (catSel && catSel.value) list = list.filter(o => (o.category || "أخرى") === catSel.value);
   if (activeOnly) list = list.filter(o => o.active);
   if (q) list = list.filter(o => (o.title + " " + (o.supplier_name || "") + " " + (o.category || "")).includes(q));
   const canEdit = o => isManager() || me.role === "accounting" || o.created_by_id === me.id;
@@ -3635,7 +3733,7 @@ async function renderOffers() {
     const profit = (o.buy_price != null && o.sell_price != null) ? Number(o.sell_price) - Number(o.buy_price) : null;
     return `<tr>
       <td><strong>#${o.id}</strong></td>
-      <td><strong>${esc(o.title)}</strong><br><span class="muted">${esc(o.category || "")}</span>${o.details ? `<br><span class="muted">${esc(o.details)}</span>` : ""}${o.places ? `<br><span class="muted">الأماكن: ${esc(o.places)}</span>` : ""}</td>
+      <td><strong>${esc(o.title)}</strong><br><span class="muted">${esc(o.category || "")}</span> ${o.offer_kind === "own" ? '<span class="badge b-conf">عرض الوكالة</span>' : '<span class="badge b-pre">عرض عام — شريك</span>'}${o.details ? `<br><span class="muted">${esc(o.details)}</span>` : ""}${o.places ? `<br><span class="muted">الأماكن: ${esc(o.places)}</span>` : ""}</td>
       <td>${esc(o.supplier_name || "—")}${o.supplier_phone ? `<br><span class="ltr">${esc(o.supplier_phone)}</span>` : ""}</td>
       <td>${o.buy_price != null ? fmt(o.buy_price) : "—"}</td>
       <td>${o.sell_price != null ? fmt(o.sell_price) : "—"}</td>
@@ -3645,11 +3743,17 @@ async function renderOffers() {
       <td style="white-space:nowrap">
         ${o.active ? `<button class="btn small green" type="button" data-of-book="${o.id}">حجز لزبون</button>` : ""}
         ${o.supplier_phone ? `<a class="btn small secondary" target="_blank" rel="noopener" href="https://wa.me/${waPhone(o.supplier_phone)}">واتساب المورد</a>` : ""}
-        ${canEdit(o) ? `<button class="btn small secondary" type="button" data-of-edit="${o.id}">تعديل</button> <button class="btn small" type="button" data-of-toggle="${o.id}">${o.active ? "تعطيل" : "تفعيل"}</button>` : ""}
+        ${canEdit(o) ? `<button class="btn small secondary" type="button" data-of-edit="${o.id}">تعديل</button> <button class="btn small" type="button" data-of-toggle="${o.id}">${o.active ? "تعطيل" : "تفعيل"}</button> <button class="btn small red" type="button" data-of-del="${o.id}">حذف</button>` : ""}
       </td></tr>`;
   }).join("")}</table>` : "<p class='muted'>لا توجد عروض بعد — زيد أول عرض بالزر الفوق.</p>";
   $$("#offers-body [data-of-book]").forEach(b => b.addEventListener("click", () => openOfferBook(Number(b.dataset.ofBook))));
   $$("#offers-body [data-of-edit]").forEach(b => b.addEventListener("click", () => openOfferModal(cacheOffers.find(o => o.id === Number(b.dataset.ofEdit)))));
+  $$("#offers-body [data-of-del]").forEach(b => b.addEventListener("click", async () => {
+    const o = cacheOffers.find(x => x.id === Number(b.dataset.ofDel));
+    if (!o || !confirm("حذف العرض نهائيا من الجدول؟ " + o.title)) return;
+    try { await apiDelete("offers?id=eq." + o.id); toast("تحذف العرض من الجدول"); renderOffers(); }
+    catch (e) { toast(e.message); }
+  }));
   $$("#offers-body [data-of-toggle]").forEach(b => b.addEventListener("click", async () => {
     const o = cacheOffers.find(x => x.id === Number(b.dataset.ofToggle));
     if (!o) return;
@@ -3662,26 +3766,30 @@ function openOfferModal(o) {
   $("#of-id").value = o ? o.id : "";
   $("#of-title").value = o ? (o.title || "") : "";
   $("#of-category").value = o ? (o.category || "أخرى") : "أخرى";
+  $("#of-kind").value = o ? (o.offer_kind || "partner") : "partner";
   $("#of-supplier").value = o ? (o.supplier_name || "") : "";
   $("#of-phone").value = o ? (o.supplier_phone || "") : "";
   $("#of-buy").value = o && o.buy_price != null ? o.buy_price : "";
   $("#of-sell").value = o && o.sell_price != null ? o.sell_price : "";
   $("#of-dates").value = o ? (o.dates_text || "") : "";
+  $("#of-expires").value = o ? (o.expires_on || "") : "";
   $("#of-places").value = o ? (o.places || "") : "";
   $("#of-details").value = o ? (o.details || "") : "";
   openModal("#modal-offer");
 }
 $("#btn-offer-add") && $("#btn-offer-add").addEventListener("click", () => openOfferModal(null));
+$$("[data-of-kind]").forEach(b => b.addEventListener("click", () => { offersKindFilter = b.dataset.ofKind; renderOffers(); }));
+$("#offers-cat") && $("#offers-cat").addEventListener("change", () => renderOffers());
 $("#offers-search") && $("#offers-search").addEventListener("input", () => renderOffers());
 $("#offers-active-only") && $("#offers-active-only").addEventListener("change", () => renderOffers());
 $("#form-offer") && $("#form-offer").addEventListener("submit", async ev => {
   ev.preventDefault();
   const payload = {
-    title: $("#of-title").value.trim(), category: $("#of-category").value,
+    title: $("#of-title").value.trim(), category: $("#of-category").value, offer_kind: $("#of-kind").value,
     supplier_name: $("#of-supplier").value.trim() || null, supplier_phone: $("#of-phone").value.trim() || null,
     buy_price: $("#of-buy").value === "" ? null : Number($("#of-buy").value),
     sell_price: $("#of-sell").value === "" ? null : Number($("#of-sell").value),
-    dates_text: $("#of-dates").value.trim() || null, places: $("#of-places").value.trim() || null,
+    dates_text: $("#of-dates").value.trim() || null, expires_on: $("#of-expires").value || null, places: $("#of-places").value.trim() || null,
     details: $("#of-details").value.trim() || null
   };
   try {
@@ -3692,6 +3800,11 @@ $("#form-offer") && $("#form-offer").addEventListener("submit", async ev => {
     closeModal(ev.target); renderOffers();
   } catch (err) { toast(err.message); }
 });
+function offerVisaAuto() {
+  if ($("#of-category").value === "تأشيرات" && $("#of-buy").value !== "") $("#of-sell").value = Number($("#of-buy").value) + 500;
+}
+$("#of-buy") && $("#of-buy").addEventListener("input", offerVisaAuto);
+$("#of-category") && $("#of-category").addEventListener("change", offerVisaAuto);
 async function openOfferBook(offerId) {
   const o = cacheOffers.find(x => x.id === offerId);
   if (!o) return;
@@ -3784,7 +3897,7 @@ async function renderHome() {
     } else if (me.role === "accounting") {
       const payments = await apiGet("payments?select=amount,method,created_at,bookings(stage)&limit=1000") || [];
       const exps = await apiGet("expenses?select=amount,method&limit=1000") || [];
-      const cash = payments.filter(p => p.method !== "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method !== "bank").reduce((s, x) => s + Number(x.amount), 0);
+      const cash = payments.filter(p => p.method !== "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method !== "bank").reduce((s, x) => s + Number(x.amount), 0) + (await fundReceivedSum());
       const debts = await apiGet("debts?select=amount_total,amount_paid,due_date,direction&limit=200") || [];
       const todayS = finDateStr(new Date());
       const overdue = debts.filter(d => d.direction === "receivable" && (Number(d.amount_total) - Number(d.amount_paid)) > 0 && d.due_date && d.due_date < todayS).length;
