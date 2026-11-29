@@ -3060,19 +3060,38 @@ async function computeSellerReport(type) {
     }
   };
 }
+async function computeHrReport(type) {
+  const r = reportRange(type);
+  const inRange = ds => { const d = String(ds).slice(0, 10); return d >= r.from && d <= r.to; };
+  const att = (await apiGet("attendance?select=*&limit=1000") || []).filter(x => inRange(x.work_date));
+  const absences = att.filter(x => x.status === "absent" || !x.check_in).length;
+  const lates = att.filter(x => Number(x.late_minutes || 0) > 0).length;
+  const incs = (await apiGet("incidents?select=*&limit=1000") || []).filter(x => inRange(x.incident_date));
+  const apps = (await apiGet("hr_approvals?select=*&limit=500") || []).filter(x => inRange(x.created_at));
+  const repsIn = (await apiGet("reports?select=id,created_at,author_employee_id&limit=500") || []).filter(x => inRange(x.created_at) && x.author_employee_id !== me.id);
+  const activeStaff = staff.filter(e => e.active !== false).length;
+  const notes = [
+    "تقرير موارد بشرية آلي — " + r.label,
+    "الموظفون النشطون: " + activeStaff,
+    "سجلات الحضور في الفترة: " + att.length + " (غياب " + absences + " — تأخر " + lates + ")",
+    "حوادث ومخالفات مسجلة: " + incs.length,
+    "مصادقات الرواتب: وصلت " + apps.length + " (مصادق عليها " + apps.filter(a => a.status === "approved").length + " — مرجعة " + apps.filter(a => a.status === "returned").length + " — في الانتظار " + apps.filter(a => a.status === "pending").length + ")",
+    "تقارير واردة من الموظفين: " + repsIn.length
+  ].join(" — ");
+  return { label: r.label, commTotal: 0, body: { author_employee_id: me.id, author_agent: null, period_type: type, conversations: 0, qualified_requests: 0, sales_count: 0, sales_amount: 0, profit: 0, transfers: 0, expenses: 0, special_cases: "حضور " + att.length + " — غياب " + absences + " — تأخر " + lates + " — حوادث " + incs.length, notes } };
+}
 async function previewAutoReport(type) {
   const box = $("#auto-rep-preview");
   if (!box) return;
   box.innerHTML = "<p class='muted'>يتحسب...</p>";
   try {
-    pendingAutoReport = await computeSellerReport(type);
+    pendingAutoReport = await (me.role === "hr" ? computeHrReport(type) : computeSellerReport(type));
     const b = pendingAutoReport.body;
     const others = staff.filter(e => e.id !== me.id && e.role !== "manager" && e.role !== "accounting");
     box.innerHTML = `
       <div class="card" style="margin-top:10px">
         <strong>${PERIOD_LABEL[type] || type} — ${esc(pendingAutoReport.label)}</strong>
-        <p style="margin:6px 0">مبيعات: ${b.sales_count} (${fmt(b.sales_amount)}) — ربح: ${fmt(b.profit)} — زبائن جدد: ${b.conversations} — عمولات الفترة: ${fmt(pendingAutoReport.commTotal)}</p>
-        <p class="muted">${esc(b.notes)}</p>
+        ${me.role === "hr" ? `<p style="margin:6px 0">${esc(b.notes)}</p>` : `<p style="margin:6px 0">مبيعات: ${b.sales_count} (${fmt(b.sales_amount)}) — ربح: ${fmt(b.profit)} — زبائن جدد: ${b.conversations} — عمولات الفترة: ${fmt(pendingAutoReport.commTotal)}</p><p class="muted">${esc(b.notes)}</p>`}
         <p class="muted">يرسل تلقائيا إلى: المدير + المحاسبة + الموارد البشرية${type === "monthly" ? " (عمولاتك تدخل في الراتب)" : ""}</p>
         ${others.length ? `<div class="muted">مستقبلون إضافيون (اختياري):</div>` + others.map(e => `<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 8px 4px 0"><input type="checkbox" class="auto-rep-extra" value="${e.id}"> ${esc(e.name)}</label>`).join("") : ""}
         <div class="form-btns" style="margin-top:8px"><button class="btn" type="button" id="btn-send-auto-rep">إرسال التقرير</button></div>
@@ -3085,7 +3104,7 @@ async function sendAutoReport() {
   try {
     await apiPost("reports", pendingAutoReport.body);
     const extras = $$(".auto-rep-extra").filter(x => x.checked).map(x => Number(x.value));
-    const targets = [...new Set([...managers(), ...accountingIds(), ...hrIds(), ...extras])];
+    const targets = [...new Set([...managers(), ...accountingIds(), ...hrIds(), ...extras])].filter(id => id !== me.id);
     const type = pendingAutoReport.body.period_type;
     let msg = "تقرير " + (PERIOD_LABEL[type] || type) + " آلي جديد من " + me.name + " — مبيعات " + fmt(pendingAutoReport.body.sales_amount) + "، ربح " + fmt(pendingAutoReport.body.profit);
     if (type === "monthly") msg += " — عمولات الشهر " + fmt(pendingAutoReport.commTotal) + " للإدراج في الراتب";
@@ -3664,12 +3683,14 @@ function reportPrintHtml(r) {
 }
 async function renderReports() {
   const arc = $("#auto-reports-card");
-  if (arc) arc.classList.toggle("hidden", !(canSell() && !isManager()));
-  const rows = await apiGet("reports?select=*&order=created_at.desc&limit=100");
+  if (arc) arc.classList.toggle("hidden", !((canSell() || (me && me.role === "hr")) && !isManager()));
+  const allRows = await apiGet("reports?select=*&order=created_at.desc&limit=100");
+  const rows = isManager() ? allRows : allRows.filter(r => r.author_employee_id === me.id);
   $("#reports-list").innerHTML = rows.length ? rows.map(r => `
     <div class="card">
       <div class="rowline"><strong class="grow">${esc(r.author_agent || staffName(r.author_employee_id))}</strong>
         <span class="badge b-conf">${PERIOD_LABEL[r.period_type] || r.period_type}</span>
+        <span class="badge b-paid">تم الإرسال ✓</span>
         <span class="muted">${fmtDate(r.created_at)}</span></div>
       <div class="rowline muted" style="margin-top:6px">
         <span>محادثات: ${r.conversations}</span><span>طلبات مؤهلة: ${r.qualified_requests}</span>
