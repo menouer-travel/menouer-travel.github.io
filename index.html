@@ -871,6 +871,8 @@
       </select>
       <label class="flabel">تاريخ الرحلة (اختياري — باش يتبرمج التذكير)</label>
       <input id="bk-trip" class="finput" type="date">
+      <label class="flabel">مهلة الحجز الأولي — حتى متى يبقى محجوز (اختياري، الافتراضي 48 ساعة — المنصة تنبهك قبل ما تخلص بـ24 ساعة)</label>
+      <input id="bk-hold" class="finput" type="datetime-local">
       <div class="form-btns">
         <button class="btn" type="submit">فتح الحجز الأولي</button>
         <button class="btn gray" type="button" data-close>إلغاء</button>
@@ -1085,6 +1087,8 @@
       <input id="be-specialty" class="finput">
       <label class="flabel">تاريخ الرحلة</label>
       <input id="be-date" class="finput" type="date">
+      <label class="flabel">مهلة الحجز الأولي (حتى)</label>
+      <input id="be-hold" class="finput" type="datetime-local">
       <label class="flabel">المرحلة</label>
       <select id="be-stage" class="finput">
         <option value="preliminary">حجز أولي</option>
@@ -1198,7 +1202,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261130-1215";
+const BUILD_ID = "20261130-1430";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1917,7 +1921,7 @@ $("#form-booking").addEventListener("submit", async ev => {
   try {
     const created = await apiPost("bookings", {
       client_id: clientId, created_by_id: me.id,
-      service: $("#bk-service").value.trim(), specialty: $("#bk-specialty").value, trip_date: $("#bk-trip").value || null, stage: "preliminary"
+      service: $("#bk-service").value.trim(), specialty: $("#bk-specialty").value, trip_date: $("#bk-trip").value || null, stage: "preliminary", hold_until: $("#bk-hold").value ? new Date($("#bk-hold").value).toISOString() : new Date(Date.now() + 48 * 3600 * 1000).toISOString()
     });
     const bk = created && created[0];
     const c = cacheClients.find(x => x.id === clientId);
@@ -1937,6 +1941,7 @@ function bookingCard(b, actionsHtml) {
     <div class="muted" style="margin-top:5px">${esc(b.service || "")} <span class="badge b-int">${esc(b.specialty || "أخرى")}</span> — <span class="ltr">${esc(c.phone || "")}</span></div>
     <div class="muted">البائعة: ${esc(staffName(b.created_by_id))} — ${fmtDate(b.created_at)}</div>
     ${b.trip_date ? `<div class="muted">تاريخ الرحلة: <span class="ltr">${esc(b.trip_date)}</span></div>` : ""}
+    ${b.stage === "preliminary" && b.hold_until ? `<div style="color:${new Date(b.hold_until) < new Date() ? "#dc2626" : "#b45309"};font-weight:600">⏳ مهلة الحجز الأولي حتى: <span class="ltr">${esc(String(b.hold_until).slice(0, 16).replace("T", " "))}</span>${new Date(b.hold_until) < new Date() ? " — فاتت المهلة" : ""}</div>` : ""}
     ${(b.satisfaction && b.satisfaction.length) ? `<div class="muted">رضا الزبون: ${b.satisfaction[0].rating}/5${b.satisfaction[0].is_complaint ? ' — <span style="color:#dc2626;font-weight:700">شكوى</span>' : ""}</div>` : ""}
     ${b.payments && b.payments.length ? `<div class="muted">الدفع: <span class="money">${fmt(b.payments[0].amount)}</span> — الربح: <span class="money">${fmt(Number(b.payments[0].amount) - Number(b.payments[0].cost || 0))}</span> — وصل رقم <span class="ltr">${esc(b.payments[0].receipt_number)}</span></div>` : ""}
     ${actionsHtml ? `<div class="rowline" style="margin-top:10px">${actionsHtml}</div>` : ""}
@@ -1965,6 +1970,8 @@ async function renderBookings() {
     let actions = "";
     if (b.stage === "preliminary" && canAccount())
       actions += `<button class="btn small green" data-act="pay" data-id="${b.id}">تسجيل الدفع</button>`;
+    if (b.created_by_id === 1 && me.id !== 1 && canSell() && String(b.service || "").includes("فلاين تريبس"))
+      actions += `<button class="btn small green" data-act="claim" data-id="${b.id}">هذا حجزي — نسبو ليا</button>`;
     if (b.stage === "paid" && (isManager() || b.created_by_id === me.id || canSell()))
       actions += `<button class="btn small" data-act="confirm" data-id="${b.id}">تأكيد البيع النهائي</button>`;
     if (b.stage === "confirmed" && b.trip_date)
@@ -1982,6 +1989,7 @@ async function renderBookings() {
     if (!b) return;
     try {
       if (btn.dataset.act === "pay") openPaymentModal(b);
+      else if (btn.dataset.act === "claim") { await apiPatch("bookings?id=eq." + b.id, { created_by_id: me.id, updated_at: new Date().toISOString() }); await loadBookingsJoined(); toast("تنسب الحجز لحسابك"); renderBookings(); }
       else if (btn.dataset.act === "edit") openBookingEdit(b);
       else if (btn.dataset.act === "confirm") { await confirmSale(b); renderBookings(); }
       else if (btn.dataset.act === "waremind") openWaModal("تذكير بالرحلة — رسالة جاهزة للزبون", waRemindMsg(b), (b.clients || {}).phone);
@@ -3498,6 +3506,7 @@ function openBookingEdit(b) {
   $("#be-service").value = b.service || "";
   $("#be-specialty").value = b.specialty || "";
   $("#be-date").value = b.trip_date || "";
+  if (b.hold_until) { const d = new Date(b.hold_until), p = n => String(n).padStart(2, "0"); $("#be-hold").value = d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "T" + p(d.getHours()) + ":" + p(d.getMinutes()); } else $("#be-hold").value = "";
   $("#be-stage").value = b.stage || "preliminary";
   $("#be-err").classList.add("hidden");
   openModal("#modal-booking-edit");
@@ -3506,7 +3515,7 @@ $("#form-booking-edit").addEventListener("submit", async ev => {
   ev.preventDefault();
   const id = Number($("#be-id").value);
   try {
-    await apiPatch("bookings?id=eq." + id, { service: $("#be-service").value.trim(), specialty: $("#be-specialty").value.trim(), trip_date: $("#be-date").value || null, stage: $("#be-stage").value, updated_at: new Date().toISOString() });
+    await apiPatch("bookings?id=eq." + id, { service: $("#be-service").value.trim(), specialty: $("#be-specialty").value.trim(), trip_date: $("#be-date").value || null, stage: $("#be-stage").value, hold_until: $("#be-hold").value ? new Date($("#be-hold").value).toISOString() : null, hold_reminded: false, updated_at: new Date().toISOString() });
     await loadBookingsJoined();
     closeModal($("#form-booking-edit").querySelector("[data-close]"));
     toast("تعدل الحجز");
@@ -4708,7 +4717,7 @@ function tenderActions(t) {
 async function renderHomeLink() {
   const box = $("#home-link-body"); if (!box) return;
   try {
-    const rows = await apiGet("employees?select=whatsapp,email&id=eq." + me.id) || [];
+    const rows = await apiGet("employees?select=whatsapp,email,flyntrips_user&id=eq." + me.id) || [];
     const mine = rows[0] || {};
     if (isManager()) {
       const all = await apiGet("employees?select=id,whatsapp,email&active=eq.true") || [];
@@ -4719,17 +4728,19 @@ async function renderHomeLink() {
     box.innerHTML = `
       ${mine.whatsapp ? `<p style="margin:4px 0">📲 واتسابك مرتبط: <strong dir="ltr">${esc(mine.whatsapp)}</strong> <a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(mine.whatsapp)}">تجربة</a></p>` : `<p style="margin:4px 0">📲 واتسابك <strong>ماشي مرتبط</strong> — الإدارة ما تقدرش توصلك بالتنبيهات في الواتساب.</p>`}
       ${mine.email ? `<p style="margin:4px 0">✉️ إيمايلك مرتبط: <strong dir="ltr">${esc(mine.email)}</strong></p>` : `<p style="margin:4px 0">✉️ إيمايلك <strong>ماشي مرتبط</strong>.</p>`}
+      ${mine.flyntrips_user ? `<p style="margin:4px 0">✈️ حسابك فلاين تريبس مرتبط: <strong dir="ltr">${esc(mine.flyntrips_user)}</strong> — حجوزاتك تتنسب ليك أوتوماتيكيا</p>` : `<p style="margin:4px 0">✈️ حساب فلاين تريبس <strong>ماشي مرتبط</strong> — دخلي اسم المستخدم تاعك باش حجوزاتك تتنسب ليك أوتوماتيكيا.</p>`}
       <div class="rowline" style="flex-wrap:wrap;gap:6px;margin-top:6px">
         <input id="link-wa" class="finput" style="max-width:170px" placeholder="رقم الواتساب 06xxxxxxxx" value="${esc(mine.whatsapp || "")}">
         <input id="link-email" class="finput" style="max-width:230px" placeholder="الإيمايل" value="${esc(mine.email || "")}">
+        <input id="link-fly" class="finput" style="max-width:180px" placeholder="اسم مستخدم فلاين تريبس" value="${esc(mine.flyntrips_user || "")}">
         <button class="btn small" type="button" id="link-save">حفظ الربط</button>
       </div>`;
     $("#link-save").addEventListener("click", async () => {
-      const wa = $("#link-wa").value.trim(), em = $("#link-email").value.trim();
+      const wa = $("#link-wa").value.trim(), em = $("#link-email").value.trim(), fly = $("#link-fly") ? $("#link-fly").value.trim() : "";
       if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { toast("الإيمايل ماشي صحيح"); return; }
       try {
-        await apiPatch("employees?id=eq." + me.id, { whatsapp: wa || null, email: em || null });
-        await notify([1], "account", me.name + " ربط حسابو:" + (wa ? " واتساب " + wa : "") + (em ? " · إيمايل " + em : ""), null, null);
+        await apiPatch("employees?id=eq." + me.id, { whatsapp: wa || null, email: em || null, flyntrips_user: fly || null });
+        await notify([1], "account", me.name + " ربط حسابو:" + (wa ? " واتساب " + wa : "") + (em ? " · إيمايل " + em : "") + (fly ? " · فلاين تريبس " + fly : ""), null, null);
         toast("تربط حسابك"); renderHomeLink();
       } catch (e) { toast(e.message); }
     });
@@ -4873,7 +4884,7 @@ async function renderAdmin() {
   $("#set-bonus").value = settings.quality_bonus == null ? "" : settings.quality_bonus;
   $("#set-target").value = settings.monthly_target == null ? "" : settings.monthly_target;
   $("#set-threshold").value = settings.cash_alert_threshold == null ? 500000 : settings.cash_alert_threshold;
-  const all = await apiGet("employees?select=id,name,role,job_title,can_sell,active,monthly_salary,permissions,whatsapp,email&order=id.asc");
+  const all = await apiGet("employees?select=id,name,role,job_title,can_sell,active,monthly_salary,permissions,whatsapp,email,flyntrips_user&order=id.asc");
   adminEmps = all;
   $("#accounts-list").innerHTML = all.map(e => `
     <div class="rowline" style="padding:9px 0; border-bottom:1px solid var(--border)">
@@ -4888,6 +4899,8 @@ async function renderAdmin() {
       ${e.whatsapp ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(e.whatsapp)}?text=${encodeURIComponent("السلام، رسالة من إدارة منور ترافل: ")}">📲 واتساب</a>` : '<span class="badge b-canc">واتساب غير مرتبط</span>'}
       <span class="muted">إيمايل:</span><input class="finput" style="max-width:190px" id="em-${e.id}" value="${esc(e.email || "")}" placeholder="name@mail.com"><button class="btn small secondary" type="button" data-em="${e.id}">حفظ</button>
       ${e.email ? `<a class="btn small secondary" href="mailto:${esc(e.email)}?subject=${encodeURIComponent("منور ترافل — إدارة")}">✉️ إيمايل</a>` : '<span class="badge b-canc">إيمايل غير مرتبط</span>'}
+      <span class="muted">فلاين تريبس:</span><input class="finput" style="max-width:150px" id="fly-${e.id}" value="${esc(e.flyntrips_user || "")}" placeholder="username"><button class="btn small secondary" type="button" data-fly="${e.id}">حفظ</button>
+      ${e.flyntrips_user ? '<span class="badge b-paid">فلاين تريبس مرتبط</span>' : '<span class="badge b-canc">فلاين تريبس غير مرتبط</span>'}
     </div>`).join("");
   $$("#accounts-list [data-sell]").forEach(btn => btn.addEventListener("click", async () => {
     try {
@@ -4922,6 +4935,13 @@ async function renderAdmin() {
       const v = $("#wa-" + btn.dataset.wa).value.trim();
       await apiPatch("employees?id=eq." + btn.dataset.wa, { whatsapp: v || null });
       toast("تحفظ رقم الواتساب"); renderAdmin();
+    } catch (err) { toast(err.message); }
+  }));
+  $$("#accounts-list [data-fly]").forEach(btn => btn.addEventListener("click", async () => {
+    try {
+      const v = $("#fly-" + btn.dataset.fly).value.trim();
+      await apiPatch("employees?id=eq." + btn.dataset.fly, { flyntrips_user: v || null });
+      toast("تحفظ حساب فلاين تريبس"); renderAdmin();
     } catch (err) { toast(err.message); }
   }));
   $$("#accounts-list [data-em]").forEach(btn => btn.addEventListener("click", async () => {
