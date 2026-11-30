@@ -186,6 +186,10 @@
         <h3 style="margin-top:0">مهامي اليوم — رادار المتابعة</h3>
         <div id="home-radar-body"><p class="muted">جارٍ التحميل…</p></div>
       </div>
+      <div class="card" id="home-link-card">
+        <h3 style="margin-top:0">ربط حسابي — واتساب وإيمايل</h3>
+        <div id="home-link-body"><p class="muted">جارٍ التحميل…</p></div>
+      </div>
       <div class="card">
         <h3>آخر الإشعارات</h3>
         <div id="home-notifs"></div>
@@ -640,6 +644,13 @@
           <div class="form-btns"><button class="btn" type="submit">حفظ الإعدادات</button></div>
           <p class="muted">حفظ النسبة يعاود حساب أي عمولة كانت تستنى.</p>
         </form>
+      </div>
+      <div class="card">
+        <h3>إرسال تنبيه للفريق — واتساب وإيمايل</h3>
+        <label class="flabel">نص التنبيه</label>
+        <textarea id="bc-msg" class="finput" rows="3" placeholder="اكتب رسالة الإدارة للفريق…"></textarea>
+        <div class="form-btns"><button class="btn" type="button" id="bc-build">تحضير أزرار الإرسال</button></div>
+        <div id="bc-list"></div>
       </div>
       <div class="card">
         <h3>حسابات الموظفين</h3>
@@ -1154,7 +1165,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261129-2245";
+const BUILD_ID = "20261130-0830";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4242,6 +4253,7 @@ async function renderHome() {
         <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
       </div>`).join("") : "<p class='muted'>لا توجد إشعارات.</p>";
   } catch (e) { $("#home-notifs").innerHTML = ""; }
+  renderHomeLink();
   const nav = $("#home-nav");
   nav.innerHTML = TABS.filter(t => t.show() && t.id !== "home").map(t => `<button class="btn secondary" type="button" data-goto="${t.id}" style="padding:14px 8px">${t.label}</button>`).join("");
   $$("#home-nav [data-goto]").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.goto)));
@@ -4588,6 +4600,37 @@ function tenderActions(t) {
   return (t.contact_email ? `<a class="btn small" href="${cahierMailto(t)}" style="text-decoration:none">📧 طلب الدفتر</a>` : "")
     + (t.cahier_url ? `<a class="btn small" href="${esc(t.cahier_url)}" target="_blank" rel="noopener" style="text-decoration:none">📄 دفتر الشروط</a>` : "");
 }
+async function renderHomeLink() {
+  const box = $("#home-link-body"); if (!box) return;
+  try {
+    const rows = await apiGet("employees?select=whatsapp,email&id=eq." + me.id) || [];
+    const mine = rows[0] || {};
+    if (isManager()) {
+      const all = await apiGet("employees?select=id,whatsapp,email&active=eq.true") || [];
+      const wl = all.filter(e => e.whatsapp).length, el = all.filter(e => e.email).length;
+      box.innerHTML = `<p style="margin:4px 0">الموظفون المرتبطون — واتساب: <strong>${wl}/${all.length}</strong> · إيمايل: <strong>${el}/${all.length}</strong></p><p class="muted" style="margin:2px 0">إدارة الأرقام والإيمايلات والإرسال للفريق من تبويب «الإدارة».</p>`;
+      return;
+    }
+    box.innerHTML = `
+      ${mine.whatsapp ? `<p style="margin:4px 0">📲 واتسابك مرتبط: <strong dir="ltr">${esc(mine.whatsapp)}</strong> <a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(mine.whatsapp)}">تجربة</a></p>` : `<p style="margin:4px 0">📲 واتسابك <strong>ماشي مرتبط</strong> — الإدارة ما تقدرش توصلك بالتنبيهات في الواتساب.</p>`}
+      ${mine.email ? `<p style="margin:4px 0">✉️ إيمايلك مرتبط: <strong dir="ltr">${esc(mine.email)}</strong></p>` : `<p style="margin:4px 0">✉️ إيمايلك <strong>ماشي مرتبط</strong>.</p>`}
+      <div class="rowline" style="flex-wrap:wrap;gap:6px;margin-top:6px">
+        <input id="link-wa" class="finput" style="max-width:170px" placeholder="رقم الواتساب 06xxxxxxxx" value="${esc(mine.whatsapp || "")}">
+        <input id="link-email" class="finput" style="max-width:230px" placeholder="الإيمايل" value="${esc(mine.email || "")}">
+        <button class="btn small" type="button" id="link-save">حفظ الربط</button>
+      </div>`;
+    $("#link-save").addEventListener("click", async () => {
+      const wa = $("#link-wa").value.trim(), em = $("#link-email").value.trim();
+      if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { toast("الإيمايل ماشي صحيح"); return; }
+      try {
+        await apiPatch("employees?id=eq." + me.id, { whatsapp: wa || null, email: em || null });
+        await notify([1], "account", me.name + " ربط حسابو:" + (wa ? " واتساب " + wa : "") + (em ? " · إيمايل " + em : ""), null, null);
+        toast("تربط حسابك"); renderHomeLink();
+      } catch (e) { toast(e.message); }
+    });
+  } catch (e) { box.innerHTML = ""; }
+}
+
 async function renderHomeDocs() {
   const old = $("#home-docs-block"); if (old) old.remove();
   const docs = await apiGet("company_documents?select=*&order=expiry_date.asc.nullslast&limit=200") || [];
@@ -4725,7 +4768,7 @@ async function renderAdmin() {
   $("#set-bonus").value = settings.quality_bonus == null ? "" : settings.quality_bonus;
   $("#set-target").value = settings.monthly_target == null ? "" : settings.monthly_target;
   $("#set-threshold").value = settings.cash_alert_threshold == null ? 500000 : settings.cash_alert_threshold;
-  const all = await apiGet("employees?select=id,name,role,job_title,can_sell,active,monthly_salary,permissions&order=id.asc");
+  const all = await apiGet("employees?select=id,name,role,job_title,can_sell,active,monthly_salary,permissions,whatsapp,email&order=id.asc");
   adminEmps = all;
   $("#accounts-list").innerHTML = all.map(e => `
     <div class="rowline" style="padding:9px 0; border-bottom:1px solid var(--border)">
@@ -4736,6 +4779,10 @@ async function renderAdmin() {
       ${e.role !== "manager" ? `<button class="btn small secondary" data-pinreset="${e.id}">إعادة تعيين الرقم السري</button>` : ""}
       <button class="btn small ${e.active ? "red" : "green"}" data-active="${e.id}" data-val="${e.active ? "0" : "1"}">${e.active ? "توقيف" : "تفعيل"}</button>
       <span class="muted">الراتب الشهري:</span><input type="number" class="finput" style="max-width:120px" id="sal-${e.id}" value="${e.monthly_salary == null ? "" : e.monthly_salary}" placeholder="دج"><button class="btn small secondary" type="button" data-salary="${e.id}">حفظ الراتب</button>
+      <span class="muted">واتساب:</span><input class="finput" style="max-width:130px" id="wa-${e.id}" value="${esc(e.whatsapp || "")}" placeholder="06xxxxxxxx"><button class="btn small secondary" type="button" data-wa="${e.id}">حفظ</button>
+      ${e.whatsapp ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(e.whatsapp)}?text=${encodeURIComponent("السلام، رسالة من إدارة منور ترافل: ")}">📲 واتساب</a>` : '<span class="badge b-canc">واتساب غير مرتبط</span>'}
+      <span class="muted">إيمايل:</span><input class="finput" style="max-width:190px" id="em-${e.id}" value="${esc(e.email || "")}" placeholder="name@mail.com"><button class="btn small secondary" type="button" data-em="${e.id}">حفظ</button>
+      ${e.email ? `<a class="btn small secondary" href="mailto:${esc(e.email)}?subject=${encodeURIComponent("منور ترافل — إدارة")}">✉️ إيمايل</a>` : '<span class="badge b-canc">إيمايل غير مرتبط</span>'}
     </div>`).join("");
   $$("#accounts-list [data-sell]").forEach(btn => btn.addEventListener("click", async () => {
     try {
@@ -4765,6 +4812,35 @@ async function renderAdmin() {
       toast("ترجع الرقم السري تاع " + emp.name + " إلى 1234");
     } catch (err) { toast(err.message); }
   }));
+  $$("#accounts-list [data-wa]").forEach(btn => btn.addEventListener("click", async () => {
+    try {
+      const v = $("#wa-" + btn.dataset.wa).value.trim();
+      await apiPatch("employees?id=eq." + btn.dataset.wa, { whatsapp: v || null });
+      toast("تحفظ رقم الواتساب"); renderAdmin();
+    } catch (err) { toast(err.message); }
+  }));
+  $$("#accounts-list [data-em]").forEach(btn => btn.addEventListener("click", async () => {
+    try {
+      const v = $("#em-" + btn.dataset.em).value.trim();
+      if (v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { toast("الإيمايل ماشي صحيح"); return; }
+      await apiPatch("employees?id=eq." + btn.dataset.em, { email: v || null });
+      toast("تحفظ الإيمايل"); renderAdmin();
+    } catch (err) { toast(err.message); }
+  }));
+  const bcBtn = $("#bc-build");
+  if (bcBtn && !bcBtn.dataset.bound) {
+    bcBtn.dataset.bound = "1";
+    bcBtn.addEventListener("click", () => {
+      const msg = $("#bc-msg").value.trim();
+      if (!msg) { toast("اكتب نص التنبيه أولا"); return; }
+      const targets = (adminEmps || []).filter(e => e.active && e.role !== "manager");
+      const waBtns = targets.filter(e => e.whatsapp).map(e => `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(e.whatsapp)}?text=${encodeURIComponent(msg)}">📲 ${esc(e.name)}</a>`).join(" ");
+      const emails = targets.filter(e => e.email).map(e => e.email);
+      const mailBtn = emails.length ? `<a class="btn small" href="mailto:${emails.join(",")}?subject=${encodeURIComponent("تنبيه من إدارة منور ترافل")}&body=${encodeURIComponent(msg)}">✉️ إيمايل للجميع (${emails.length})</a>` : "";
+      const missing = targets.filter(e => !e.whatsapp && !e.email).map(e => esc(e.name)).join("، ");
+      $("#bc-list").innerHTML = `<p style="margin:8px 0 4px"><strong>واتساب:</strong> ${waBtns || '<span class="muted">حتى واحد ما ربط الواتساب تاعو</span>'}</p><p style="margin:4px 0">${mailBtn}</p>${missing ? `<p class="muted">ماشي مرتبطين (لا واتساب لا إيمايل): ${missing}</p>` : ""}`;
+    });
+  }
   $$("#accounts-list [data-salary]").forEach(btn => btn.addEventListener("click", async () => {
     try {
       const v = $("#sal-" + btn.dataset.salary).value;
