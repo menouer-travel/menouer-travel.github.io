@@ -533,7 +533,7 @@
           <input class="finput" type="date" id="cb-to" style="max-width:150px" aria-label="إلى">
           <button class="btn small" type="button" id="cb-apply">تطبيق الفترة</button>
         </div>
-        <div class="kpis" id="cashbox-cards"></div>
+        <div class="kpis" id="cashbox-cards"><p class="muted" style="padding:6px">جاري تحميل الصندوق…</p></div>
         <div class="rowline" style="flex-wrap:wrap;gap:6px;margin:10px 0;padding:9px;border:1px dashed var(--border);border-radius:10px">
           <strong>الأرصدة الافتتاحية:</strong>
           <span class="muted">الصندوق (المبلغ اللي عندك فعليا):</span><input class="finput" type="number" id="open-cash" style="max-width:140px" placeholder="دج">
@@ -543,7 +543,7 @@
         </div>
         <div id="cashbox-oblig"></div>
         <h4 style="margin:14px 0 6px">حركة الصندوق (نقدا) — المداخيل والمصاريف مع الرصيد الجاري</h4>
-        <div id="cashbox-ledger"></div>
+        <div id="cashbox-ledger"><p class="muted" style="padding:6px">جاري تحميل الحركة…</p></div>
       </div>
     </section>
 
@@ -1074,6 +1074,32 @@
   </div>
 </div>
 
+<div id="modal-booking-edit" class="modal hidden">
+  <div class="box">
+    <h3>تعديل الحجز</h3>
+    <form id="form-booking-edit">
+      <input id="be-id" type="hidden">
+      <label class="flabel">الخدمة</label>
+      <input id="be-service" class="finput" required>
+      <label class="flabel">التخصص</label>
+      <input id="be-specialty" class="finput">
+      <label class="flabel">تاريخ الرحلة</label>
+      <input id="be-date" class="finput" type="date">
+      <label class="flabel">المرحلة</label>
+      <select id="be-stage" class="finput">
+        <option value="preliminary">حجز أولي</option>
+        <option value="paid">مدفوع</option>
+        <option value="confirmed">مؤكد / بيع نهائي</option>
+        <option value="cancelled">ملغي</option>
+      </select>
+      <p class="err hidden" id="be-err"></p>
+      <div class="rowline">
+        <button class="btn green grow" type="submit">حفظ التعديل</button>
+        <button class="btn secondary" type="button" data-close>إلغاء</button>
+      </div>
+    </form>
+  </div>
+</div>
 <div id="modal-satisfaction" class="modal hidden">
   <div class="box">
     <h3>رضا الزبون بعد الرحلة</h3>
@@ -1172,7 +1198,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261130-1100";
+const BUILD_ID = "20261130-1215";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1679,7 +1705,7 @@ async function openClientDetail(c) {
     <h4 style="margin:12px 0 6px">ديون الزبون</h4>
     <div id="cd-debts"><p class="muted">جاري التحميل...</p></div>
     <h4 style="margin:12px 0 6px">حجوزات الزبون (${mine.length}) — مجموع المدفوع: ${fmt(paid)}</h4>
-    ${mine.length ? mine.map(b => `<div style="padding:5px 0;border-bottom:1px solid var(--border)"><div class="rowline"><span class="grow">${esc(b.service || "")}${b.trip_date ? " — رحلة " + esc(b.trip_date) : ""}</span><span class="badge ${STAGE_CLASS[b.stage]}">${STAGE_LABEL[b.stage]}</span>${canAccount() && b.stage !== "cancelled" && b.stage !== "paid" ? `<button class="btn small green" type="button" data-cd-pay="${b.id}">تم الدفع</button>` : ""}</div>${(b.payments || []).map(p => `<div class="rowline muted" style="padding:3px 0"><span class="grow">دفعة: ${fmt(Number(p.amount))} — وصل <span class="ltr">${esc(p.receipt_number || "")}</span> — ${esc(String(p.created_at).slice(0, 10))}</span>${canAccount() ? `<button class="btn small secondary" type="button" data-cd-rcpt="${p.id}" data-bk="${b.id}">طباعة وصل الدفع</button>` : ""}</div>`).join("")}</div>`).join("") : "<p class='muted'>لا توجد حجوزات بعد.</p>"}`;
+    ${mine.length ? mine.map(b => `<div style="padding:5px 0;border-bottom:1px solid var(--border)"><div class="rowline"><span class="grow">${esc(b.service || "")}${b.trip_date ? " — رحلة " + esc(b.trip_date) : ""}</span><span class="badge ${STAGE_CLASS[b.stage]}">${STAGE_LABEL[b.stage]}</span>${canAccount() && b.stage !== "cancelled" && b.stage !== "paid" ? `<button class="btn small green" type="button" data-cd-pay="${b.id}">تم الدفع</button>` : ""}${(canAccount() || isManager() || b.created_by_id === me.id) ? `<button class="btn small secondary" type="button" data-cd-edit="${b.id}">تعديل</button>` : ""}</div>${(b.payments || []).map(p => `<div class="rowline muted" style="padding:3px 0"><span class="grow">دفعة: ${fmt(Number(p.amount))} — وصل <span class="ltr">${esc(p.receipt_number || "")}</span> — ${esc(String(p.created_at).slice(0, 10))}</span>${canAccount() ? `<button class="btn small secondary" type="button" data-cd-rcpt="${p.id}" data-bk="${b.id}">طباعة وصل الدفع</button>` : ""}</div>`).join("")}</div>`).join("") : "<p class='muted'>لا توجد حجوزات بعد.</p>"}`;
   try {
     const cds = await apiGet("debts?select=*&client_id=eq." + c.id + "&order=created_at.desc") || [];
     const cdBox = $("#cd-debts");
@@ -1693,6 +1719,10 @@ async function openClientDetail(c) {
     const b = (cacheBookings || []).find(x => x.id === Number(btn.dataset.bk));
     const p = b && (b.payments || []).find(x => x.id === Number(btn.dataset.cdRcpt));
     if (p && b) openReceipt(p, b);
+  }));
+  $$("#cd-body [data-cd-edit]").forEach(btn => btn.addEventListener("click", () => {
+    const b = (cacheBookings || []).find(x => x.id === Number(btn.dataset.cdEdit));
+    if (b) openBookingEdit(b);
   }));
   const cdMain = $("#cd-pay-main");
   if (cdMain) cdMain.addEventListener("click", async () => {
@@ -1941,6 +1971,8 @@ async function renderBookings() {
       actions += `<button class="btn small green" data-act="waremind" data-id="${b.id}">تذكير واتساب بالرحلة</button>`;
     if (b.stage === "confirmed" && b.trip_date && b.trip_date < finDateStr(new Date()) && !(b.satisfaction && b.satisfaction.length))
       actions += `<button class="btn small secondary" data-act="satisf" data-id="${b.id}">تسجيل رضا الزبون</button>`;
+    if (isManager() || canAccount() || b.created_by_id === me.id)
+      actions += `<button class="btn small secondary" data-act="edit" data-id="${b.id}">تعديل</button>`;
     if (b.stage !== "confirmed" && b.stage !== "cancelled")
       actions += `<button class="btn small red" data-act="cancel" data-id="${b.id}">إلغاء الحجز</button>`;
     return bookingCard(b, actions);
@@ -1950,6 +1982,7 @@ async function renderBookings() {
     if (!b) return;
     try {
       if (btn.dataset.act === "pay") openPaymentModal(b);
+      else if (btn.dataset.act === "edit") openBookingEdit(b);
       else if (btn.dataset.act === "confirm") { await confirmSale(b); renderBookings(); }
       else if (btn.dataset.act === "waremind") openWaModal("تذكير بالرحلة — رسالة جاهزة للزبون", waRemindMsg(b), (b.clients || {}).phone);
       else if (btn.dataset.act === "satisf") {
@@ -3458,6 +3491,30 @@ $("#form-satisfaction").addEventListener("submit", async ev => {
 /* ============================================================
    المحاسبة — تسجيل الدفعات
    ============================================================ */
+let beClientId = null;
+function openBookingEdit(b) {
+  beClientId = b.client_id;
+  $("#be-id").value = b.id;
+  $("#be-service").value = b.service || "";
+  $("#be-specialty").value = b.specialty || "";
+  $("#be-date").value = b.trip_date || "";
+  $("#be-stage").value = b.stage || "preliminary";
+  $("#be-err").classList.add("hidden");
+  openModal("#modal-booking-edit");
+}
+$("#form-booking-edit").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const id = Number($("#be-id").value);
+  try {
+    await apiPatch("bookings?id=eq." + id, { service: $("#be-service").value.trim(), specialty: $("#be-specialty").value.trim(), trip_date: $("#be-date").value || null, stage: $("#be-stage").value, updated_at: new Date().toISOString() });
+    await loadBookingsJoined();
+    closeModal($("#form-booking-edit").querySelector("[data-close]"));
+    toast("تعدل الحجز");
+    if (!$("#tab-bookings").classList.contains("hidden")) renderBookings();
+    if (!$("#tab-payments").classList.contains("hidden")) renderPayments();
+    if (!$("#modal-client-detail").classList.contains("hidden") && beClientId) { const c = (cacheClients || []).find(x => x.id === beClientId); if (c) openClientDetail(c); }
+  } catch (e) { const er = $("#be-err"); er.textContent = e.message; er.classList.remove("hidden"); }
+});
 async function openPaymentModal(b) {
   $("#pay-booking").value = b.id;
   $("#pay-info").textContent = fullName(b.clients || {}) + " — " + (b.service || "") + " — البائعة: " + staffName(b.created_by_id);
