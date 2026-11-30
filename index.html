@@ -534,6 +534,13 @@
           <button class="btn small" type="button" id="cb-apply">تطبيق الفترة</button>
         </div>
         <div class="kpis" id="cashbox-cards"></div>
+        <div class="rowline" style="flex-wrap:wrap;gap:6px;margin:10px 0;padding:9px;border:1px dashed var(--border);border-radius:10px">
+          <strong>الأرصدة الافتتاحية:</strong>
+          <span class="muted">الصندوق (المبلغ اللي عندك فعليا):</span><input class="finput" type="number" id="open-cash" style="max-width:140px" placeholder="دج">
+          <span class="muted">البنك:</span><input class="finput" type="number" id="open-bank" style="max-width:140px" placeholder="دج">
+          <button class="btn small" type="button" id="open-save">حفظ الأرصدة الافتتاحية</button>
+          <span class="muted">الرصيد الحالي = الافتتاحي + المداخيل − المصاريف.</span>
+        </div>
         <div id="cashbox-oblig"></div>
         <h4 style="margin:14px 0 6px">حركة الصندوق (نقدا) — المداخيل والمصاريف مع الرصيد الجاري</h4>
         <div id="cashbox-ledger"></div>
@@ -1165,7 +1172,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261130-0830";
+const BUILD_ID = "20261130-1100";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1662,6 +1669,7 @@ async function openClientDetail(c) {
     ${c.trip_from ? `<div class="rowline muted"><span>تاريخ الطلب: من <span class="ltr">${esc(c.trip_from)}</span>${c.trip_to ? ` إلى <span class="ltr">${esc(c.trip_to)}</span>` : ""}</span></div>` : ""}
     ${c.deal_buy != null || c.deal_sell != null ? `<div class="rowline muted"><span>مبلغ الشراء: ${c.deal_buy != null ? fmt(c.deal_buy) : "—"}</span><span>مبلغ البيع: ${c.deal_sell != null ? fmt(c.deal_sell) : "—"}</span><span>الربح: ${c.deal_buy != null && c.deal_sell != null ? fmt(Number(c.deal_sell) - Number(c.deal_buy)) : "—"}</span></div>` : ""}
     <div class="rowline muted"><span>حالة البيع: <strong style="color:var(--text)">${clientDealStatus(c)}</strong></span>${c.reminder_date ? `<span>التذكير: <span class="ltr">${esc(c.reminder_date)}</span></span>` : ""}</div>
+    <div class="rowline" style="background:rgba(22,163,74,.07);border:1px solid rgba(22,163,74,.35);border-radius:10px;padding:8px;margin:8px 0"><span>مبلغ البيع: <strong>${c.deal_sell != null ? fmt(c.deal_sell) : "—"}</strong></span><span>مجموع المدفوع: <strong>${fmt(paid)}</strong></span><span>الباقي (كريدي): <strong>${c.deal_sell != null ? fmt(Number(c.deal_sell) - paid) : "—"}</strong></span>${canAccount() ? `<button class="btn small green" type="button" id="cd-pay-main">تسجيل دفع</button>` : ""}</div>
     <div class="rowline" style="align-items:center"><span class="muted">سجل التواصل مع هذا الزبون:</span><span><button class="btn small" type="button" data-clog="msg_sent">📩 رسالة مرسلة</button> <button class="btn small secondary" type="button" data-clog="msg_replied">↩️ رد على رسالة</button> <button class="btn small secondary" type="button" data-clog="call_in">📞 مكالمة واردة</button></span></div>
     <div class="rowline muted"><span id="cd-clog-counts">تواصل اليوم مع هذا الزبون: ...</span></div>
     <div class="rowline muted"><span>مسند إلى: ${esc(staffName(c.assigned_employee_id))}</span><span>تاريخ التسجيل: ${esc(String(c.created_at).slice(0, 10))}</span></div>
@@ -1671,7 +1679,7 @@ async function openClientDetail(c) {
     <h4 style="margin:12px 0 6px">ديون الزبون</h4>
     <div id="cd-debts"><p class="muted">جاري التحميل...</p></div>
     <h4 style="margin:12px 0 6px">حجوزات الزبون (${mine.length}) — مجموع المدفوع: ${fmt(paid)}</h4>
-    ${mine.length ? mine.map(b => `<div style="padding:5px 0;border-bottom:1px solid var(--border)"><div class="rowline"><span class="grow">${esc(b.service || "")}${b.trip_date ? " — رحلة " + esc(b.trip_date) : ""}</span><span class="badge ${STAGE_CLASS[b.stage]}">${STAGE_LABEL[b.stage]}</span>${canAccount() && b.stage === "preliminary" ? `<button class="btn small green" type="button" data-cd-pay="${b.id}">تم الدفع</button>` : ""}</div>${(b.payments || []).map(p => `<div class="rowline muted" style="padding:3px 0"><span class="grow">دفعة: ${fmt(Number(p.amount))} — وصل <span class="ltr">${esc(p.receipt_number || "")}</span> — ${esc(String(p.created_at).slice(0, 10))}</span>${canAccount() ? `<button class="btn small secondary" type="button" data-cd-rcpt="${p.id}" data-bk="${b.id}">طباعة وصل الدفع</button>` : ""}</div>`).join("")}</div>`).join("") : "<p class='muted'>لا توجد حجوزات بعد.</p>"}`;
+    ${mine.length ? mine.map(b => `<div style="padding:5px 0;border-bottom:1px solid var(--border)"><div class="rowline"><span class="grow">${esc(b.service || "")}${b.trip_date ? " — رحلة " + esc(b.trip_date) : ""}</span><span class="badge ${STAGE_CLASS[b.stage]}">${STAGE_LABEL[b.stage]}</span>${canAccount() && b.stage !== "cancelled" && b.stage !== "paid" ? `<button class="btn small green" type="button" data-cd-pay="${b.id}">تم الدفع</button>` : ""}</div>${(b.payments || []).map(p => `<div class="rowline muted" style="padding:3px 0"><span class="grow">دفعة: ${fmt(Number(p.amount))} — وصل <span class="ltr">${esc(p.receipt_number || "")}</span> — ${esc(String(p.created_at).slice(0, 10))}</span>${canAccount() ? `<button class="btn small secondary" type="button" data-cd-rcpt="${p.id}" data-bk="${b.id}">طباعة وصل الدفع</button>` : ""}</div>`).join("")}</div>`).join("") : "<p class='muted'>لا توجد حجوزات بعد.</p>"}`;
   try {
     const cds = await apiGet("debts?select=*&client_id=eq." + c.id + "&order=created_at.desc") || [];
     const cdBox = $("#cd-debts");
@@ -1686,6 +1694,20 @@ async function openClientDetail(c) {
     const p = b && (b.payments || []).find(x => x.id === Number(btn.dataset.cdRcpt));
     if (p && b) openReceipt(p, b);
   }));
+  const cdMain = $("#cd-pay-main");
+  if (cdMain) cdMain.addEventListener("click", async () => {
+    let target = mine.filter(b => b.stage !== "cancelled" && b.stage !== "paid").sort((a, b) => (a.stage === "preliminary" ? 0 : 1) - (b.stage === "preliminary" ? 0 : 1))[0];
+    if (!target) {
+      if (c.deal_sell == null) { toast("ما كاش حجز قابل للدفع — سجلي حجز أولي أولا"); return; }
+      try {
+        await apiPost("bookings", { client_id: c.id, created_by_id: me.id, service: c.interest || "خدمة", specialty: "", stage: "preliminary", trip_date: null });
+        await loadBookingsJoined();
+        target = (cacheBookings || []).filter(b => b.client_id === c.id && b.stage === "preliminary").sort((a, b) => b.id - a.id)[0];
+      } catch (e) { toast(e.message); return; }
+    }
+    if (target) { $("#modal-client-detail").classList.add("hidden"); openPaymentModal(target); }
+    else toast("تعذر فتح الدفع");
+  });
   const clogCounts = async () => {
     const box = $("#cd-clog-counts"); if (!box) return;
     try {
@@ -2868,9 +2890,10 @@ async function renderMissionsAccounting(body) {
   const duePayables = debts.filter(d => d.direction === "payable" && (Number(d.amount_total) - Number(d.amount_paid)) > 0 && d.due_date && d.due_date <= in2);
   const debtClient = d => d.client_id ? (cacheClients || []).find(x => x.id === d.client_id) : null;
   const waDebtLink = d => { const c = debtClient(d); if (!c || !c.phone) return ""; const msg = "السلام عليكم " + fullName(c) + "، معاك وكالة منور ترافل (المحاسبة). تذكير بخصوص مبلغ مستحق للوكالة: الباقي " + fmt(Number(d.amount_total) - Number(d.amount_paid)) + (d.label ? " — " + d.label : "") + "، وتاريخ التسديد " + (d.due_date || "") + ". شكرا لتفهمك، ومرحبا بيك في أي وقت."; return "https://wa.me/" + waPhone(c.phone) + "?text=" + encodeURIComponent(msg); };
+  try { await loadSettings(); } catch (e) {}
   const pays = await apiGet("payments?select=amount,method&limit=1000") || [];
   const exps = await apiGet("expenses?select=amount,method&limit=1000") || [];
-  const cashAll = pays.filter(p => p.method !== "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method !== "bank").reduce((s, x) => s + Number(x.amount), 0) + (await fundReceivedSum());
+  const cashAll = (settings && settings.cash_opening != null ? Number(settings.cash_opening) : 0) + pays.filter(p => p.method !== "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method !== "bank").reduce((s, x) => s + Number(x.amount), 0) + (await fundReceivedSum());
   const sec = (title, items) => items.length ? `<div style="margin-top:8px"><strong>${title} (${items.length})</strong>${items.join("")}</div>` : "";
   let h = "";
   h += sec("حجوزات بانتظار الدفع — سجلي دفعاتهم", queue.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><button class="btn small green" type="button" data-mq-pay="${b.id}">تسجيل الدفع</button></div>`));
@@ -2896,9 +2919,13 @@ async function renderMissionsAccounting(body) {
     }
   } catch (e) {}
   body.innerHTML = h;
-  body.querySelectorAll("[data-mq-pay]").forEach(btn => btn.addEventListener("click", () => {
+  body.querySelectorAll("[data-mq-pay]").forEach(btn => btn.addEventListener("click", async () => {
     const b = cacheBookings.find(x => x.id === Number(btn.dataset.mqPay));
-    if (b) openPaymentModal(b);
+    if (!b) return;
+    switchTab("clients");
+    const c = (cacheClients || []).find(x => x.id === b.client_id);
+    if (c) { await openClientDetail(c); $("#modal-client-detail").classList.add("hidden"); }
+    openPaymentModal(b);
   }));
   body.querySelectorAll("[data-mq-debt]").forEach(btn => btn.addEventListener("click", async () => {
     const d = dueDebts.find(x => x.id === Number(btn.dataset.mqDebt));
@@ -3435,6 +3462,11 @@ async function openPaymentModal(b) {
   $("#pay-booking").value = b.id;
   $("#pay-info").textContent = fullName(b.clients || {}) + " — " + (b.service || "") + " — البائعة: " + staffName(b.created_by_id);
   $("#pay-amount").value = ""; $("#pay-cost").value = 0; $("#pay-receipt").value = "…";
+  try {
+    const cl = (cacheClients || []).find(x => x.id === b.client_id);
+    const act = (cacheBookings || []).filter(x => x.client_id === b.client_id && x.stage !== "cancelled");
+    if (cl && cl.deal_sell != null && act.length === 1) { const pd = (b.payments || []).reduce((s, p) => s + Number(p.amount), 0); const rest = Number(cl.deal_sell) - pd; if (rest > 0) $("#pay-amount").value = rest; }
+  } catch (e) {}
   openModal("#modal-payment");
   try {
     const all = await apiGet("payments?select=receipt_number&limit=5000") || [];
@@ -3663,8 +3695,10 @@ async function renderCashbox() {
   const pays = (cachePaymentsAll || []).filter(p => !isCancelled(p));
   const cashPaysAll = pays.filter(p => (p.method || "cash") === "cash");
   const bankPaysAll = pays.filter(p => p.method === "bank");
-  const cashBal = cashPaysAll.reduce((s, p) => s + Number(p.amount), 0) - (cacheExpenses || []).filter(e => e.method === "cash").reduce((s, e) => s + Number(e.amount), 0) + (await fundReceivedSum());
-  const bankBal = bankPaysAll.reduce((s, p) => s + Number(p.amount), 0) - (cacheExpenses || []).filter(e => e.method === "bank").reduce((s, e) => s + Number(e.amount), 0);
+  const openCash = settings && settings.cash_opening != null ? Number(settings.cash_opening) : 0;
+  const openBank = settings && settings.bank_opening != null ? Number(settings.bank_opening) : 0;
+  const cashBal = openCash + cashPaysAll.reduce((s, p) => s + Number(p.amount), 0) - (cacheExpenses || []).filter(e => e.method === "cash").reduce((s, e) => s + Number(e.amount), 0) + (await fundReceivedSum());
+  const bankBal = openBank + bankPaysAll.reduce((s, p) => s + Number(p.amount), 0) - (cacheExpenses || []).filter(e => e.method === "bank").reduce((s, e) => s + Number(e.amount), 0);
   const inRange = ds => !cbRange || (ds >= cbRange.from && ds <= cbRange.to);
   const cashPays = cashPaysAll.filter(p => inRange(String(p.created_at).slice(0, 10)));
   const cashExps = (cacheExpenses || []).filter(e => e.method === "cash" && inRange(String(e.spent_on)));
@@ -3683,6 +3717,19 @@ async function renderCashbox() {
     finCard("chart", "مداخيل نقدية — الفترة", inSum, cashPays.length + " دفعة في الفترة") +
     finCard("receipt", "مصاريف نقدية — الفترة", outSum, cashExps.length + " مصروف في الفترة") +
     finCard("profit", "صافي الفترة النقدي", inSum - outSum, "مداخيل الفترة − مصاريف الفترة");
+  const ocEl = $("#open-cash"), obEl = $("#open-bank");
+  if (ocEl && document.activeElement !== ocEl) ocEl.value = openCash || "";
+  if (obEl && document.activeElement !== obEl) obEl.value = openBank || "";
+  const osBtn = $("#open-save");
+  if (osBtn && !osBtn.dataset.bound) {
+    osBtn.dataset.bound = "1";
+    osBtn.addEventListener("click", async () => {
+      try {
+        await apiPatch("settings?id=eq.1", { cash_opening: $("#open-cash").value === "" ? 0 : Number($("#open-cash").value), bank_opening: $("#open-bank").value === "" ? 0 : Number($("#open-bank").value) });
+        await loadSettings(); toast("تحفظت الأرصدة الافتتاحية"); renderCashbox();
+      } catch (e) { toast(e.message); }
+    });
+  }
   let oblig = "";
   try {
     const t0 = new Date(); t0.setHours(0, 0, 0, 0);
@@ -3707,6 +3754,7 @@ async function renderCashbox() {
   cashPaysAll.forEach(p => moves.push({ date: String(p.created_at).slice(0, 10), ts: String(p.created_at), label: "دفعة — " + ((p.bookings || {}).service || "خدمة") + (p.receipt_number ? " — وصل " + p.receipt_number : ""), amt: Number(p.amount) }));
   (cacheExpenses || []).filter(e => e.method === "cash").forEach(e => moves.push({ date: String(e.spent_on), ts: String(e.spent_on) + "T12:00:00", label: "مصروف — " + (e.label || "") + (e.category ? " (" + e.category + ")" : ""), amt: -Number(e.amount) }));
   try { const fr = await apiGet("funding_requests?select=*&status=eq.received&limit=200") || []; fr.forEach(r => moves.push({ date: String(r.created_at).slice(0, 10), ts: String(r.created_at), label: "تمويل الصندوق — وارد من المدير" + (r.note ? " — " + r.note : ""), amt: Number(r.amount) })); } catch (e) {}
+  if (openCash) moves.push({ date: "—", ts: "", label: "الرصيد الافتتاحي للصندوق", amt: openCash });
   moves.sort((a, b) => a.ts < b.ts ? -1 : 1);
   let bal = 0; moves.forEach(m => { bal += m.amt; m.bal = bal; });
   const shown = moves.filter(m => inRange(m.date)).slice().reverse().slice(0, 80);
