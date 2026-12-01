@@ -1212,7 +1212,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261201-1630";
+const BUILD_ID = "20261201-1645";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3287,13 +3287,14 @@ async function renderMyDash() {
   try {
     const { per, totalProfit } = await collectStaffDash(ym);
     const g = per[me.id] || blankStaffDash();
-    const pct = totalProfit > 0 ? Math.round(100 * g.profit / totalProfit) : 0;
+    let commRate = 10;
+    try { if (!settings) await loadSettings(); if (settings && settings.commission_rate != null) commRate = Number(settings.commission_rate); } catch (e) {}
     const classRows = ["interested", "very_interested", "top", "booked"].map(k => `<tr><td>${PRIORITY_LABEL[k]}</td><td class="money">${g.received[k]}</td><td class="money">${g.portfolio[k]}</td></tr>`).join("");
     body.innerHTML = `
       <div class="kpis">
         <div class="kpi"><div class="num">${fmt(g.sales)}</div><div class="lbl">مبيعاتي (${g.salesCount} بيع)</div></div>
         <div class="kpi"><div class="num">${fmt(g.profit)}</div><div class="lbl">الأرباح اللي حققتها</div></div>
-        <div class="kpi"><div class="num">${pct}%</div><div class="lbl">نسبتي من أرباح الوكالة</div></div>
+        <div class="kpi"><div class="num">${commRate}%</div><div class="lbl">نسبة عمولتي من الربح</div></div>
         <div class="kpi"><div class="num">${fmt(g.dueComm)}</div><div class="lbl">عمولاتي المستحقة</div></div>
       </div>
       <div class="card"><h3>الزبائن حسب التصنيف</h3>
@@ -3306,6 +3307,7 @@ async function renderMyDash() {
   } catch (err) { body.innerHTML = "<p class='muted'>" + esc(err.message) + "</p>"; }
 }
 $("#btn-mydash-refresh") && $("#btn-mydash-refresh").addEventListener("click", () => renderMyDash());
+$("#mydash-month") && $("#mydash-month").addEventListener("change", () => renderMyDash());
 async function renderStaffDash() {
   const el = $("#sd-body");
   if (!el) return;
@@ -3315,16 +3317,17 @@ async function renderStaffDash() {
   try {
     const { per, totalProfit } = await collectStaffDash(ym);
     const emps = staff.filter(e => e.role !== "manager");
-    el.innerHTML = `<table class="btable"><tr><th>الموظفة</th><th>المبيعات (عدد)</th><th>الربح</th><th>% من الربح</th><th>استقبلت (مهتم/جدا/أهمية)</th><th>في انتظار المتابعة</th></tr>` +
+    el.innerHTML = `<table class="btable"><tr><th>الموظفة</th><th>المبيعات (عدد)</th><th>الربح</th><th>العمولة المستحقة</th><th>استقبلت (مهتم/جدا/أهمية)</th><th>في انتظار المتابعة</th></tr>` +
       emps.map(e => {
         const g = per[e.id] || blankStaffDash();
         const pct = totalProfit > 0 ? Math.round(100 * g.profit / totalProfit) : 0;
-        return `<tr><td>${esc(e.name)}</td><td class="money">${fmt(g.sales)} (${g.salesCount})</td><td class="money">${fmt(g.profit)}</td><td class="money">${pct}%</td><td class="money">${g.received.interested}/${g.received.very_interested}/${g.received.top}</td><td class="money">${g.waiting}</td></tr>`;
+        return `<tr><td>${esc(e.name)}</td><td class="money">${fmt(g.sales)} (${g.salesCount})</td><td class="money">${fmt(g.profit)}</td><td class="money">${fmt(g.dueComm)}</td><td class="money">${g.received.interested}/${g.received.very_interested}/${g.received.top}</td><td class="money">${g.waiting}</td></tr>`;
       }).join("") +
       `</table><p class="muted">مجموع أرباح الوكالة في الشهر: ${fmt(totalProfit)}</p>`;
   } catch (err) { el.innerHTML = "<p class='muted'>" + esc(err.message) + "</p>"; }
 }
 $("#btn-sd-refresh") && $("#btn-sd-refresh").addEventListener("click", () => renderStaffDash());
+$("#sd-month") && $("#sd-month").addEventListener("change", () => renderStaffDash());
 
 /* ---------- تقارير البائعة الآلية (جاهزة بنقرة) ---------- */
 function accountingIds() { return staff.filter(e => e.role === "accounting").map(e => e.id); }
