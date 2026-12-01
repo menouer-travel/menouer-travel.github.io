@@ -112,6 +112,7 @@
   .kpi.wide .ic{margin:0 0 7px}
   .btable{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
   .btable th,.btable td{padding:6px 4px;border-bottom:1px solid var(--border);text-align:right}
+  .btable td.money,.btable th.money{white-space:nowrap;font-variant-numeric:tabular-nums}
   .fin-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
   .fin-filter .finput{width:auto;padding:8px 10px}
 
@@ -349,6 +350,14 @@
       <h2 class="viewtitle">دفعات بانتظار التسجيل</h2>
       <div id="payments-queue"></div>
       <div class="card"><h3>آخر الدفعات المسجلة</h3><div id="payments-recent"></div></div>
+      <div class="card acct-only">
+        <div class="rowline"><h3 class="grow" style="margin:0">سجل المبيعات — الزبائن والحجوزات والدفعات مرتبطة</h3><label class="flabel" style="margin:0">الشهر</label><input id="acct-month" class="finput" type="month" style="max-width:190px"></div>
+        <div id="acct-sales" style="margin-top:8px"></div>
+      </div>
+      <div class="card acct-only">
+        <h3>الموردون — العروض والديون المستحقة لهم</h3>
+        <div id="acct-suppliers"></div>
+      </div>
       <div id="cash-alert" class="acct-only" style="display:none;background:#fef2f2;border:1.5px solid #dc2626;color:#991b1b;border-radius:12px;padding:12px 14px;margin-bottom:12px;font-weight:700"></div>
       <div class="card acct-only">
         <h3>تقارير المحاسبة المالية للمدير</h3>
@@ -1212,7 +1221,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261201-1700";
+const BUILD_ID = "20261201-1715";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3772,7 +3781,7 @@ async function renderPayments() {
     const p = cachePayments.find(x => x.id === Number(btn.dataset.receipt));
     if (p) { const fb = (cacheBookings || []).find(x => x.id === p.booking_id); openReceipt(p, fb || p.bookings || {}); }
   }));
-  if (canAccount()) { renderInvoices(); renderDebts(); renderFinReportStatus(); }
+  if (canAccount()) { renderInvoices(); renderDebts(); renderFinReportStatus(); renderAccountingHub(); }
   const finBox = $("#fin-dash");
   $$(".acct-only").forEach(el => { if (el.id !== "cash-alert") el.style.display = canAccount() ? "" : "none"; });
   if (canAccount()) {
@@ -3783,6 +3792,45 @@ async function renderPayments() {
   } else {
     finBox.classList.add("hidden");
   }
+}
+
+/* ---------- مركز المحاسبة: سجل مبيعات مرتبط + الموردون ---------- */
+async function renderAccountingHub() {
+  const salesEl = $("#acct-sales"), supEl = $("#acct-suppliers");
+  if (!salesEl || !canAccount()) return;
+  const inp = $("#acct-month");
+  if (inp && !inp.value) inp.value = finDateStr(new Date()).slice(0, 7);
+  if (inp && !inp.dataset.bound) { inp.dataset.bound = "1"; inp.addEventListener("change", () => renderAccountingHub()); }
+  const ym = (inp && inp.value) || finDateStr(new Date()).slice(0, 7);
+  const b = monthBounds(ym);
+  try {
+    const pays = (await apiGet("payments?select=*,bookings(service,trip_date,stage,client_id,clients(first_name,last_name,phone,client_type,priority))&order=created_at.asc&limit=1000") || [])
+      .filter(p => { const d = String(p.created_at).slice(0, 10); return d >= b.first && d < b.next && !isCancelled(p); });
+    let tSell = 0, tCost = 0;
+    const rows = pays.map(p => {
+      const bk = p.bookings || {}, cl = bk.clients || {};
+      const profit = Number(p.amount) - Number(p.cost || 0);
+      tSell += Number(p.amount); tCost += Number(p.cost || 0);
+      return `<tr><td class="money">${esc(String(p.created_at).slice(0, 10))}</td><td>${esc(fullName(cl))}<div class="muted">${esc(CLIENT_TYPE_LABEL[cl.client_type] || "")} — <span class="ltr">${esc(cl.phone || "")}</span></div></td><td>${esc(bk.service || "")}<div class="muted">السفر: ${esc(bk.trip_date || "—")}</div></td><td class="money">${fmt(p.amount)}</td><td class="money">${fmt(p.cost || 0)}</td><td class="money">${fmt(profit)}</td><td class="money">${esc(METHOD_LABEL[p.method] || "نقدا")} — وصل <span class="ltr">${esc(p.receipt_number || "")}</span></td></tr>`;
+    }).join("");
+    salesEl.innerHTML = rows ? `<div style="overflow-x:auto"><table class="btable"><tr><th>التاريخ</th><th>الزبون</th><th>الخدمة</th><th>البيع</th><th>التكلفة</th><th>الربح</th><th>الدفع</th></tr>${rows}<tr><td colspan="3"><strong>المجموع</strong></td><td class="money"><strong>${fmt(tSell)}</strong></td><td class="money"><strong>${fmt(tCost)}</strong></td><td class="money"><strong>${fmt(tSell - tCost)}</strong></td><td></td></tr></table></div>` : "<p class='muted'>لا توجد دفعات في هذا الشهر.</p>";
+  } catch (e) { salesEl.innerHTML = "<p class='muted'>" + esc(e.message) + "</p>"; }
+  try {
+    const offers = await apiGet("offers?select=supplier_name,supplier_phone,buy_price,sell_price,active&limit=500") || [];
+    const bySup = {};
+    offers.forEach(o => {
+      const k = (o.supplier_name || "—").trim();
+      bySup[k] = bySup[k] || { phone: "", n: 0, act: 0, buy: 0, sell: 0 };
+      bySup[k].n++;
+      if (o.active) { bySup[k].act++; bySup[k].buy += Number(o.buy_price || 0); bySup[k].sell += Number(o.sell_price || 0); }
+      if (!bySup[k].phone && o.supplier_phone) bySup[k].phone = o.supplier_phone;
+    });
+    const supRows = Object.entries(bySup).map(([name, s]) => `<tr><td>${esc(name)}<div class="muted"><span class="ltr">${esc(s.phone || "")}</span></div></td><td class="money">${s.n} عرض (${s.act} نشط)</td><td class="money">${fmt(s.buy)}</td><td class="money">${fmt(s.sell)}</td><td class="money">${fmt(s.sell - s.buy)}</td></tr>`).join("");
+    const payables = (await apiGet("debts?select=*&direction=eq.payable&limit=200") || []).filter(d => Number(d.amount_total) - Number(d.amount_paid) > 0);
+    const payRows = payables.map(d => `<tr><td>${esc(d.party_name || "")}</td><td class="money">${fmt(Number(d.amount_total) - Number(d.amount_paid))}</td><td class="money">${esc(d.due_date || "—")}</td><td>${esc(d.label || "")}</td></tr>`).join("");
+    supEl.innerHTML = (supRows ? `<div style="overflow-x:auto"><table class="btable"><tr><th>المورد</th><th>العروض</th><th>مجموع الشراء (النشطة)</th><th>مجموع البيع</th><th>الفائدة</th></tr>${supRows}</table></div>` : "<p class='muted'>لا يوجد موردون في العروض.</p>") +
+      (payRows ? `<h4 style="margin:14px 0 4px">ديون مستحقة للموردين (باقي للدفع)</h4><div style="overflow-x:auto"><table class="btable"><tr><th>الجهة</th><th>الباقي</th><th>تاريخ الاستحقاق</th><th>البيان</th></tr>${payRows}</table></div>` : "<p class='muted' style='margin-top:10px'>لا توجد ديون مستحقة لموردين.</p>");
+  } catch (e) { supEl.innerHTML = "<p class='muted'>" + esc(e.message) + "</p>"; }
 }
 
 /* ============================================================
