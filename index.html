@@ -1212,7 +1212,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261201-1645";
+const BUILD_ID = "20261201-1700";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2683,8 +2683,8 @@ function monthBounds(ym) {
 }
 function evalFigures(emp, ctx) {
   const salary = emp.monthly_salary == null ? null : Number(emp.monthly_salary);
-  const hourly = salary != null && ctx.schedDays > 0 ? salary / (ctx.schedDays * 7.5) : null;
-  const deduction = hourly == null ? null : Math.round(hourly * (ctx.lateMin / 60) + hourly * 7.5 * (ctx.justAbs + ctx.unjustAbs));
+  const hourly = salary != null && ctx.schedDays > 0 ? salary / (ctx.schedDays * 7) : null;
+  const deduction = hourly == null ? null : Math.round(hourly * ((ctx.lateMin + (ctx.earlyMin || 0)) / 60) + hourly * 7 * (ctx.justAbs + ctx.unjustAbs));
   const bonusBase = settings && settings.quality_bonus != null ? Number(settings.quality_bonus) : null;
   const bonusLost = (ctx.light + ctx.medium + ctx.serious) > 0 || ctx.unjustAbs > 0;
   const bonus = bonusBase == null ? null : (bonusLost ? 0 : bonusBase);
@@ -2727,6 +2727,8 @@ async function collectMonthCtx(ym) {
       bookingsCreated: bookings.filter(x => x.created_by_id === e.id).length,
       clientsAdded: clients.filter(x => x.created_by_id === e.id).length,
       lateMin: myAtt.reduce((s, a) => s + Number(a.late_minutes || 0), 0),
+      earlyMin: myAtt.reduce((s, a) => s + Number(a.early_minutes || 0), 0),
+      extraMin: myAtt.reduce((s, a) => s + Number(a.extra_minutes || 0), 0),
       justAbs: myAtt.filter(a => a.status === "absent_justified").length,
       unjustAbs: myAtt.filter(a => a.status === "absent_unjustified").length,
       light: myInc.filter(i => i.severity === "light").length,
@@ -2758,7 +2760,7 @@ async function renderKpi() {
         <div class="rowline muted" style="margin-top:6px;flex-wrap:wrap;gap:6px 14px">
           <span>مبيعات: ${c.salesCount} (${fmt(c.salesAmount)})</span><span>الربح المحقق: ${fmt(c.profit)}</span>
           <span>زبائن جدد: ${c.clientsAdded}</span><span>حجوزات فتحتها: ${c.bookingsCreated}</span>
-          <span>التأخر: ${c.lateMin} د</span><span>غياب: مبرر ${c.justAbs} / بلا عذر ${c.unjustAbs}</span>
+          <span>التأخر: ${c.lateMin} د</span><span>خروج مبكر: ${c.earlyMin || 0} د</span><span>زايدة: ${c.extraMin || 0} د</span><span>غياب: مبرر ${c.justAbs} / بلا عذر ${c.unjustAbs}</span>
           <span>أخطاء ISO: خفيف ${c.light} / متوسط ${c.medium} / خطير ${c.serious}</span>
           <span>أيام العمل المحتسبة: ${c.schedDays}</span>
         </div>
@@ -2831,6 +2833,23 @@ $("#form-incident").addEventListener("submit", async ev => {
 
 /* ---------- استيراد بوانتاج آلة البصمة (Excel) ---------- */
 let pointageParsed = [];
+let pointageLeave = [];
+function detectLeaveRanges(rows, parsed) {
+  const ranges = [];
+  if (!parsed.length) return ranges;
+  const counts = {};
+  parsed.forEach(p => { const k = p.date.slice(0, 7); counts[k] = (counts[k] || 0) + 1; });
+  const ym = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+  (rows || []).forEach(r => (r || []).forEach(c => {
+    if (typeof c !== "string") return;
+    const mm = c.match(/(\d{1,2})\D{2,}(\d{1,2})\s*cong/i);
+    if (mm) {
+      const d1 = Number(mm[1]), d2 = Number(mm[2]);
+      if (d1 >= 1 && d2 >= d1 && d2 <= 31) ranges.push({ from: ym + "-" + String(d1).padStart(2, "0"), to: ym + "-" + String(d2).padStart(2, "0") });
+    }
+  }));
+  return ranges;
+}
 function parsePointage(rows) {
   let nameCol = -1, dateCol = -1, timeCol = -1, startRow = 0;
   const isTimeStr = v => typeof v === "string" && /^\d{1,2}:\d{2}/.test(v.trim());
@@ -2892,36 +2911,62 @@ async function importPointage() {
     const mapping = {};
     $$("#pointage-preview [data-map-name]").forEach(sel => { if (sel.value) mapping[sel.dataset.mapName] = Number(sel.value); });
     if (!Object.keys(mapping).length) { toast("اربط اسم واحد على الأقل بموظفة"); return; }
-    const earliest = {};
+    const span = {};
     pointageParsed.forEach(p => {
       const empId = mapping[p.name];
       if (!empId) return;
       const key = empId + "|" + p.date;
-      if (!earliest[key] || p.time < earliest[key]) earliest[key] = p.time;
+      if (!span[key]) span[key] = { first: p.time, last: p.time };
+      if (p.time < span[key].first) span[key].first = p.time;
+      if (p.time > span[key].last) span[key].last = p.time;
     });
-    let inserted = 0, updated = 0, skipped = 0;
-    for (const [key, time] of Object.entries(earliest)) {
+    const toMin = t => { const [a, b] = t.split(":").map(Number); return a * 60 + b; };
+    let inserted = 0, updated = 0, skipped = 0, sumLate = 0, sumEarly = 0, sumExtra = 0;
+    for (const [key, sp] of Object.entries(span)) {
       const [empId, date] = key.split("|");
-      const [hh, mm] = time.split(":").map(Number);
-      const late = Math.max(0, hh * 60 + mm - 8 * 60 - 10);
+      const late = Math.max(0, toMin(sp.first) - 8 * 60 - 10);
+      const hasOut = sp.last > sp.first;
+      const early = hasOut ? Math.max(0, 16 * 60 - toMin(sp.last)) : 0;
+      const extra = hasOut ? Math.max(0, toMin(sp.last) - 16 * 60) : 0;
+      sumLate += late; sumEarly += early; sumExtra += extra;
+      const full = {
+        check_in: date + "T" + sp.first + ":00", check_out: hasOut ? date + "T" + sp.last + ":00" : null,
+        late_minutes: late, early_minutes: early, extra_minutes: extra,
+        status: late > 0 ? "late" : "present", note: "استيراد آلة البصمة"
+      };
       const existing = await apiGet("attendance?select=id,status,late_minutes&employee_id=eq." + empId + "&work_date=eq." + date);
       if (existing && existing.length) {
         if (["absent_justified", "absent_unjustified", "leave"].includes(existing[0].status)) { skipped++; continue; }
-        await apiPatch("attendance?id=eq." + existing[0].id, {
-          check_in: date + "T" + time + ":00", late_minutes: Math.min(Number(existing[0].late_minutes || 0) || late, late) || late,
-          status: late > 0 ? "late" : "present", note: "استيراد آلة البصمة"
-        });
+        full.late_minutes = Math.min(Number(existing[0].late_minutes || 0) || late, late) || late;
+        try { await apiPatch("attendance?id=eq." + existing[0].id, full); }
+        catch (e) { const { check_out, early_minutes, extra_minutes, ...lite } = full; await apiPatch("attendance?id=eq." + existing[0].id, lite); }
         updated++;
       } else {
-        await apiPost("attendance", {
-          employee_id: Number(empId), work_date: date, check_in: date + "T" + time + ":00",
-          late_minutes: late, status: late > 0 ? "late" : "present",
-          note: "استيراد آلة البصمة", recorded_by_id: me.id
-        });
+        try { await apiPost("attendance", { employee_id: Number(empId), work_date: date, ...full, recorded_by_id: me.id }); }
+        catch (e) { const { check_out, early_minutes, extra_minutes, ...lite } = full; await apiPost("attendance", { employee_id: Number(empId), work_date: date, ...lite, recorded_by_id: me.id }); }
         inserted++;
       }
     }
-    toast("الاستيراد كمل: " + inserted + " يوم جديد، " + updated + " تحديث، " + skipped + " متجاوز (غياب مسجل يدويا)");
+    let autoAbs = 0, leaveDays = 0;
+    const inLeave = d => pointageLeave.some(r => d >= r.from && d <= r.to);
+    for (const empId of Object.values(mapping)) {
+      const myDates = Object.keys(span).filter(k => Number(k.split("|")[0]) === empId).map(k => k.split("|")[1]).sort();
+      if (!myDates.length) continue;
+      const start = myDates[0], end = myDates[myDates.length - 1];
+      for (let t = new Date(start + "T00:00:00"); ; t.setDate(t.getDate() + 1)) {
+        const ds = finDateStr(t);
+        if (ds > end) break;
+        const wd = t.getDay();
+        if (wd === 5 || wd === 6) continue;
+        if (span[empId + "|" + ds]) continue;
+        const existing = await apiGet("attendance?select=id&employee_id=eq." + empId + "&work_date=eq." + ds);
+        if (existing && existing.length) continue;
+        const isLeave = inLeave(ds);
+        await apiPost("attendance", { employee_id: empId, work_date: ds, late_minutes: 0, status: isLeave ? "leave" : "absent_unjustified", note: isLeave ? "عطلة — من ملف البوانتاج" : "غياب تلقائي — استيراد البوانتاج (يتصحح يدويا إذا مبرر)", recorded_by_id: me.id });
+        if (isLeave) leaveDays++; else autoAbs++;
+      }
+    }
+    toast("الاستيراد كمل: " + inserted + " يوم جديد، " + updated + " تحديث، " + skipped + " متجاوز (غياب مسجل يدويا) — مجموع التأخر " + sumLate + " د، الخروج المبكر " + sumEarly + " د، الساعات الزايدة " + sumExtra + " د — غياب تلقائي: " + autoAbs + " يوم، عطلة: " + leaveDays + " يوم");
     renderPayroll(); renderKpi();
   } catch (err) { toast(err.message); }
 }
@@ -2935,6 +2980,7 @@ $("#pay-file") && $("#pay-file").addEventListener("change", async ev => {
     const ws = wb.Sheets[wb.SheetNames[0]];
     const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true });
     pointageParsed = parsePointage(rows);
+    pointageLeave = detectLeaveRanges(rows, pointageParsed);
     renderPointagePreview();
   } catch (err) { toast("ما قدرتش نقرا الملف: " + err.message); }
 });
@@ -2956,6 +3002,8 @@ function payslipHtml(e, c, f, commSum, ym) {
     ${row("الراتب الأساسي", fmt(f.salary || 0))}
     ${row("أيام العمل المحتسبة", String(c.schedDays))}
     ${row("التأخر في الشهر", c.lateMin + " دقيقة")}
+    ${row("الخروج المبكر", (c.earlyMin || 0) + " دقيقة")}
+    ${row("الساعات الإضافية", (c.extraMin || 0) + " دقيقة")}
     ${row("الغياب", "مبرر " + c.justAbs + " — بلا عذر " + c.unjustAbs)}
     ${row("خصم التأخر والغياب", "− " + fmt(f.deduction || 0))}
     ${row("البريما الخاصة", "+ " + fmt(f.bonus || 0))}
@@ -2974,10 +3022,8 @@ async function renderPayroll() {
   const ym = (inp && inp.value) || finDateStr(new Date()).slice(0, 7);
   try {
     const { emps, ctxBy, bounds } = await collectMonthCtx(ym);
-    const comms = (await apiGet("commissions?select=employee_id,amount,created_at&limit=1000") || [])
-      .filter(x => { const d = String(x.created_at).slice(0, 10); return d >= bounds.first && d < bounds.next && x.amount != null; });
     const commBy = {};
-    comms.forEach(x => { commBy[x.employee_id] = (commBy[x.employee_id] || 0) + Number(x.amount); });
+    try { const dash = await collectStaffDash(ym); Object.entries(dash.per).forEach(([id, g]) => { commBy[id] = g.dueComm || 0; }); } catch (e) {}
     payrollCache = { emps, ctxBy, commBy, ym };
     bodyEl.innerHTML = emps.length ? `<table class="btable"><tr><th>الموظفة</th><th>الأساسي</th><th>الخصم</th><th>البريما</th><th>العمولات</th><th>الصافي</th><th></th></tr>` +
       emps.map(e => {
