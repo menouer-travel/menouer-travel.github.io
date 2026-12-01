@@ -1222,7 +1222,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261201-2250";
+const BUILD_ID = "20261202-0015";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1482,6 +1482,7 @@ async function refreshNotifBadge() {
     const rows = await apiGet("notifications?select=id&employee_id=eq." + me.id + "&is_read=eq.false");
     const n = rows ? rows.length : 0;
     badge.textContent = n; badge.classList.toggle("hidden", n === 0);
+    if (typeof registerPushSub === "function" && (!registerPushSub._t || Date.now() - registerPushSub._t > 600000)) { registerPushSub._t = Date.now(); registerPushSub(); }
     if ("setAppBadge" in navigator) { try { if (n > 0) navigator.setAppBadge(n); else navigator.clearAppBadge(); } catch (e) {} }
   } catch (e) { /* ignore */ }
 }
@@ -4318,10 +4319,28 @@ function beepAlert() {
     note(880, 0, 0.22); note(1174, 0.28, 0.32);
   } catch (e) {}
 }
+const VAPID_PUBLIC_KEY = "BPKVsVpw3xPUXIF_2EABJtorPkDNnVezC8ZlgafQ0qHpzULq67dJ9JIhPDmeMeCAnzytYlGHg3bfBwPmvZb8sH0";
+function urlB64ToUint8Array(b64) { const pad = "=".repeat((4 - b64.length % 4) % 4); const s = (b64 + pad).replace(/-/g, "+").replace(/_/g, "/"); const raw = atob(s); const arr = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i); return arr; }
+async function registerPushSub() {
+  try {
+    if (!me || !("serviceWorker" in navigator) || !("PushManager" in window)) return false;
+    if (!("Notification" in window) || Notification.permission !== "granted") return false;
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(VAPID_PUBLIC_KEY) });
+    const payload = { employee_id: me.id, endpoint: sub.endpoint, subscription: sub.toJSON(), user_agent: (navigator.userAgent || "").slice(0, 200) };
+    const r = await fetch(SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/push_subscriptions?on_conflict=endpoint", { method: "POST", headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(payload) });
+    if (!r.ok) { try { localStorage.setItem("pendingPushSub", JSON.stringify(payload)); } catch (e) {} return false; }
+    try { localStorage.removeItem("pendingPushSub"); } catch (e) {}
+    return true;
+  } catch (e) { return false; }
+}
 $("#btn-notif-enable") && $("#btn-notif-enable").addEventListener("click", async () => {
   if (!("Notification" in window)) { toast("المتصفح هذا ما يدعمش تنبيهات الهاتف"); return; }
   const p = await Notification.requestPermission();
-  toast(p === "granted" ? "تفعلت تنبيهات الهاتف" : "التنبيهات مرفوضة — فعلها من إعدادات الموقع في المتصفح");
+  if (p !== "granted") { toast("التنبيهات مرفوضة — فعلها من إعدادات الموقع في المتصفح"); return; }
+  const ok = await registerPushSub();
+  toast(ok ? "تفعلت تنبيهات الهاتف — توصل حتى والمنصة مغلقة" : "تفعلت التنبيهات والمنصة مفتوحة");
 });
 if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js"); } catch (e) {} }
 

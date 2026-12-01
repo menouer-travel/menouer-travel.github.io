@@ -1,5 +1,5 @@
 /* Menouer Travel — service worker minimal: réseau d'abord pour l'app, cache pour les icônes */
-const CACHE = "mt-v2";
+const CACHE = "mt-v3";
 self.addEventListener("install", e => { self.skipWaiting(); });
 self.addEventListener("activate", e => { e.waitUntil(clients.claim()); });
 self.addEventListener("fetch", e => {
@@ -10,6 +10,16 @@ self.addEventListener("fetch", e => {
   }
   const req = e.request.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname.endsWith("/") ? new Request(e.request, { cache: "no-store" }) : e.request;
   e.respondWith(fetch(req).catch(() => caches.match(e.request)));
+});
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) {}
+  const title = d.title || "منور ترافل — إشعار جديد";
+  e.waitUntil(self.registration.showNotification(title, {
+    body: d.body || "", icon: "icon-192.png", badge: "icon-192.png",
+    dir: "rtl", lang: "ar", tag: "mt-" + (d.id || "x"), renotify: true,
+    vibrate: [200, 100, 200], data: { url: "./" }
+  }));
 });
 self.addEventListener("notificationclick", e => {
   e.notification.close();
