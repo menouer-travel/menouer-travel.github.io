@@ -1212,7 +1212,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261201-1600";
+const BUILD_ID = "20261201-1615";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1717,6 +1717,12 @@ async function renderSellerIcons() {
   }));
 }
 let currentDetailClient = null;
+function clientPaidInfo(c) {
+  const mine = (cacheBookings || []).filter(b => b.client_id === c.id && b.stage !== "cancelled");
+  const paidSum = mine.reduce((s, b) => s + (b.payments || []).reduce((x, p) => x + Number(p.amount), 0), 0);
+  const settled = paidSum > 0 && ((c.deal_sell != null && Number(c.deal_sell) > 0 && paidSum >= Number(c.deal_sell)) || clientDealStatus(c) === "تم البيع");
+  return { paidSum, settled };
+}
 function renderClientsTable(list) {
   $("#clients-list").innerHTML = list.length ? `
     <div style="overflow-x:auto"><table class="btable">
@@ -1735,7 +1741,7 @@ function renderClientsTable(list) {
         <td><span class="badge ${PRIORITY_CLASS[c.priority]}">${PRIORITY_LABEL[c.priority]}</span></td>
         <td>${FOLLOW_LABEL[c.follow_status] || ""}</td>
         <td>${esc(staffName(c.assigned_employee_id))}</td>
-        <td>${c.phone ? `<a class="btn small green" target="_blank" rel="noopener" href="${waClientLink(c)}">واتساب</a>` : ""}</td>${canAccount() ? `<td><button class="btn small green" type="button" data-pay="${c.id}">الدفع</button> <button class="btn small secondary" type="button" data-rcpt="${c.id}">وصل الدفع</button></td>` : ""}
+        <td>${c.phone ? `<a class="btn small green" target="_blank" rel="noopener" href="${waClientLink(c)}">واتساب</a>` : ""}</td>${canAccount() ? `<td>${(() => { const pi = clientPaidInfo(c); const badge = `<span class="badge" style="background:#16a34a;color:#fff">تم الدفع</span>`; if (pi.settled) return badge; if (pi.paidSum > 0) return badge + ` <button class="btn small green" type="button" data-pay="${c.id}">الدفع</button>`; return `<button class="btn small green" type="button" data-pay="${c.id}">الدفع</button> <button class="btn small secondary" type="button" data-rcpt="${c.id}">وصل الدفع</button>`; })()}</td>` : ""}
       </tr>`).join("")}
     </table></div>
     <p class="muted">اضغطي على أي سطر في الجدول باش يفتح ملف الزبون كامل (معلوماتو + حجوزاتو + الاتصال بيه).</p>`
