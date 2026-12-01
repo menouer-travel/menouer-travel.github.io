@@ -43,6 +43,7 @@
 
   .badge{display:inline-block; padding:1px 9px; border-radius:999px; font-size:12px; font-weight:700; border:1px solid transparent; white-space:nowrap}
   .b-top{background:#fef2f2; color:var(--red); border-color:#fecaca}
+  .b-booked{background:#ecfdf5; color:#047857; border-color:#6ee7b7}
   .b-very{background:#fffbeb; color:var(--amber); border-color:#fde68a}
   .b-int{background:#eff6ff; color:var(--blue); border-color:#bfdbfe}
   .b-pre{background:#fffbeb; color:var(--amber); border-color:#fde68a}
@@ -310,6 +311,7 @@
         <input id="client-search" class="finput" type="search" placeholder="ابحث بالاسم، الرقم، الاهتمام ولا الخدمة (عمرة، BILLET CAN، Guangzhou...)">
         <select id="client-filter" class="finput">
           <option value="">كل التصنيفات</option>
+          <option value="booked">تم تأكيد الحجز</option>
           <option value="top">الأكثر أهمية</option>
           <option value="very_interested">مهتم جدا</option>
           <option value="interested">مهتم</option>
@@ -770,6 +772,7 @@
         <option value="interested">مهتم</option>
         <option value="very_interested">مهتم جدا</option>
         <option value="top">الأكثر أهمية</option>
+        <option value="booked">تم تأكيد الحجز</option>
       </select>
       <label class="flabel">مسند إلى</label>
       <select id="cl-assigned" class="finput"></select>
@@ -1190,8 +1193,8 @@
 const $ = (s, r) => (r || document).querySelector(s);
 const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
-const PRIORITY_LABEL = { interested: "مهتم", very_interested: "مهتم جدا", top: "الأكثر أهمية" };
-const PRIORITY_CLASS = { interested: "b-int", very_interested: "b-very", top: "b-top" };
+const PRIORITY_LABEL = { interested: "مهتم", very_interested: "مهتم جدا", top: "الأكثر أهمية", booked: "تم تأكيد الحجز" };
+const PRIORITY_CLASS = { interested: "b-int", very_interested: "b-very", top: "b-top", booked: "b-booked" };
 const CHANNEL_LABEL = { whatsapp: "واتساب", phone: "هاتف", facebook: "فيسبوك", instagram: "إنستغرام", visit: "زيارة للوكالة", other: "أخرى" };
 const CLIENT_TYPE_LABEL = { individual: "فردي", group: "مجموعة", org: "منظمة / شركة" };
 const STAGE_LABEL = { preliminary: "حجز أولي — بانتظار الدفع", paid: "مدفوع — بانتظار تأكيد البيع", confirmed: "بيع مؤكد", cancelled: "ملغي" };
@@ -1204,7 +1207,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261201-1230";
+const BUILD_ID = "20261201-1425";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1255,6 +1258,8 @@ function staffName(id) { const e = staff.find(x => x.id === id); return e ? e.na
 function isManager() { return me && me.role === "manager"; }
 function canSell() { return !!me && (me.role === "manager" || me.role === "reception" || me.can_sell === true); }
 function isCancelled(p) { return !!(p && p.bookings && p.bookings.stage === "cancelled"); }
+/* تصنيف رابع: «تم تأكيد الحجز» — يتنقل ليه الزبون آليا عند تأكيد أي حجز تاعو */
+async function markClientBooked(clientId) { if (!clientId) return; try { await apiPatch("clients?id=eq." + clientId, { priority: "booked", updated_at: new Date().toISOString() }); } catch (e) {} }
 function canAccount() { return !!me && (me.role === "manager" || me.role === "accounting"); }
 function isHR() { return !!me && me.role === "hr"; }
 
@@ -2080,7 +2085,7 @@ async function confirmSale(b) {
   const commAmount = rate == null ? null : Math.round(baseVal * rate) / 100;
   await apiPost("commissions", { booking_id: b.id, employee_id: b.created_by_id, profit_base: profit, amount_base: amount, amount: commAmount, status: "due" });
   await apiPatch("bookings?id=eq." + b.id, { stage: "confirmed", updated_at: new Date().toISOString() });
-  await apiPatch("clients?id=eq." + b.client_id, { follow_status: "converted", updated_at: new Date().toISOString() });
+  await apiPatch("clients?id=eq." + b.client_id, { follow_status: "converted", priority: "booked", updated_at: new Date().toISOString() });
   await notify(managers(), "sale", "بيع نهائي مؤكد: " + fullName(b.clients || {}) + " — " + fmt(amount) + " (البائعة: " + staffName(b.created_by_id) + ")", b.id, b.client_id);
   toast("تأكد البيع النهائي وتولدت العمولة");
   openWaModal("تأكيد البيع — رسالة جاهزة للزبون", waConfirmMsg(b, pay), (b.clients || {}).phone);
@@ -3570,6 +3575,7 @@ $("#form-booking-edit").addEventListener("submit", async ev => {
   const id = Number($("#be-id").value);
   try {
     await apiPatch("bookings?id=eq." + id, { service: $("#be-service").value.trim(), specialty: $("#be-specialty").value.trim(), trip_date: $("#be-date").value || null, stage: $("#be-stage").value, hold_until: $("#be-hold").value ? new Date($("#be-hold").value).toISOString() : null, hold_reminded: false, updated_at: new Date().toISOString() });
+    if (($("#be-stage").value === "confirmed" || $("#be-stage").value === "paid") && beClientId) await markClientBooked(beClientId);
     await loadBookingsJoined();
     closeModal($("#form-booking-edit").querySelector("[data-close]"));
     toast("تعدل الحجز");
@@ -3606,6 +3612,7 @@ $("#form-payment").addEventListener("submit", async ev => {
       recorded_by_id: me.id
     });
     await apiPatch("bookings?id=eq." + bookingId, { stage: "paid", updated_at: new Date().toISOString() });
+    if (b) await markClientBooked(b.client_id);
     const recipients = managers().slice();
     if (b && b.created_by_id !== me.id) {
       recipients.push(b.created_by_id);
