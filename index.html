@@ -1212,7 +1212,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261201-1545";
+const BUILD_ID = "20261201-1600";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1653,9 +1653,10 @@ function waClientLink(c) {
 function clientDealStatus(c) {
   const mine = (cacheBookings || []).filter(b => b.client_id === c.id && b.stage !== "cancelled");
   if (!mine.length) return "—";
-  if (mine.some(b => b.stage === "confirmed")) return "تم البيع";
-  if (mine.some(b => b.stage === "paid")) return "في انتظار التسوية";
-  return "في انتظار الدفع";
+  const hasPay = b => (b.payments || []).length > 0;
+  if (!mine.some(hasPay)) return "في انتظار الدفع";
+  if (mine.some(b => hasPay(b) && b.stage === "confirmed")) return "تم البيع";
+  return "في انتظار التسوية";
 }
 let clientsViewMode = "table";
 let sellerFilter = null;
@@ -3622,7 +3623,7 @@ $("#form-payment").addEventListener("submit", async ev => {
       cost: Number($("#pay-cost").value || 0), method: $("#pay-method").value, receipt_number: $("#pay-receipt").value.trim(),
       recorded_by_id: me.id
     });
-    await apiPatch("bookings?id=eq." + bookingId, { stage: "paid", updated_at: new Date().toISOString() });
+    if (!b || b.stage === "preliminary") await apiPatch("bookings?id=eq." + bookingId, { stage: "paid", updated_at: new Date().toISOString() });
     if (b) await markClientBooked(b.client_id);
     const recipients = managers().slice();
     if (b && b.created_by_id !== me.id) {
