@@ -286,9 +286,9 @@
 
     <section id="tab-clients" class="tabview hidden">
       <h2 class="viewtitle">سجل الزبائن</h2>
-      <div class="card" id="missions-card" style="border:1.5px solid var(--violet)">
-        <h3 style="margin-top:0">مهامي اليوم — رادار المتابعة الذكي</h3>
-        <div id="missions-body"></div>
+      <div class="card hidden" id="sellers-card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">البائعات — مبيعات وعمولات كل وحدة</h3>
+        <div id="sellers-body"><p class="muted">جارٍ التحميل…</p></div>
       </div>
       <div class="card" id="reactivation-card" style="border:1.5px solid var(--amber)">
         <h3 style="margin-top:0">إعادة التنشيط — حتى زبون ما يتنسى</h3>
@@ -544,6 +544,8 @@
         <div id="cashbox-oblig"></div>
         <h4 style="margin:14px 0 6px">حركة الصندوق (نقدا) — المداخيل والمصاريف مع الرصيد الجاري</h4>
         <div id="cashbox-ledger"><p class="muted" style="padding:6px">جاري تحميل الحركة…</p></div>
+        <h4 style="margin:16px 0 6px">حركة البنك — الدفعات البنكية والأعباء البنكية مع الرصيد الجاري</h4>
+        <div id="cashbox-ledger-bank"><p class="muted" style="padding:6px">جاري تحميل حركة البنك…</p></div>
       </div>
     </section>
 
@@ -1202,7 +1204,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261130-1430";
+const BUILD_ID = "20261201-1230";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1252,6 +1254,7 @@ function fullName(c) { return ((c.first_name || "") + " " + (c.last_name || ""))
 function staffName(id) { const e = staff.find(x => x.id === id); return e ? e.name : "—"; }
 function isManager() { return me && me.role === "manager"; }
 function canSell() { return !!me && (me.role === "manager" || me.role === "reception" || me.can_sell === true); }
+function isCancelled(p) { return !!(p && p.bookings && p.bookings.stage === "cancelled"); }
 function canAccount() { return !!me && (me.role === "manager" || me.role === "accounting"); }
 function isHR() { return !!me && me.role === "hr"; }
 
@@ -1532,13 +1535,14 @@ $("#ad-from") && $("#ad-from").addEventListener("change", () => { acctDashRange 
 $("#ad-to") && $("#ad-to").addEventListener("change", () => { acctDashRange = { from: $("#ad-from").value || "0000-01-01", to: $("#ad-to").value || "9999-12-31" }; renderAcctDash().catch(() => {}); });
 
 async function renderClients() {
-  renderMissions();
   renderReactivation();
+  renderSellerIcons().catch(() => {});
   const q = ($("#client-search").value || "").trim().toLowerCase();
   const f = $("#client-filter").value;
   cacheClients = await apiGet("clients?select=*&order=created_at.desc&limit=500");
   await loadShares();
   if (clientsScope() === "own") cacheClients = (cacheClients || []).filter(c => c.assigned_employee_id === me.id || sharedWithMe(c.id));
+  if (sellerFilter != null) cacheClients = (cacheClients || []).filter(c => c.assigned_employee_id === sellerFilter);
   if (canAccount()) renderAcctDash().catch(() => {});
   if (!(cacheBookings || []).length) { try { await loadBookingsJoined(); } catch (e) {} }
   let list = cacheClients;
@@ -1642,6 +1646,62 @@ function clientDealStatus(c) {
   return "في انتظار الدفع";
 }
 let clientsViewMode = "table";
+let sellerFilter = null;
+async function renderSellerIcons() {
+  const card = $("#sellers-card"), body = $("#sellers-body");
+  if (!card || !body) return;
+  if (clientsScope() !== "all") { card.classList.add("hidden"); return; }
+  card.classList.remove("hidden");
+  const sellers = (staff || []).filter(e => e.role === "reception" || e.role === "accounting");
+  if (!sellers.length) { body.innerHTML = "<p class='muted'>لا توجد بائعات.</p>"; return; }
+  try { await loadSettings(); } catch (e) {}
+  const rate = settings && settings.commission_rate != null ? Number(settings.commission_rate) : 10;
+  const pays = await apiGet("payments?select=amount,cost,created_at,bookings(created_by_id,stage)&limit=1000") || [];
+  const month = finDateStr(new Date()).slice(0, 7);
+  const stats = {};
+  sellers.forEach(s => { stats[s.id] = { all: { t: 0, p: 0, n: 0 }, mon: { t: 0, p: 0, n: 0 } }; });
+  pays.forEach(p => {
+    if (!p.bookings || p.bookings.stage === "cancelled") return;
+    const st = stats[p.bookings.created_by_id];
+    if (!st) return;
+    const t = Number(p.amount) || 0, pr = t - (Number(p.cost) || 0);
+    st.all.t += t; st.all.p += pr; st.all.n += 1;
+    if (String(p.created_at).slice(0, 7) === month) { st.mon.t += t; st.mon.p += pr; st.mon.n += 1; }
+  });
+  const chip = s => {
+    const st = stats[s.id], active = sellerFilter === s.id;
+    return `<button type="button" data-seller="${s.id}" style="flex:1 1 150px;text-align:right;border:1.5px solid ${active ? "var(--violet)" : "var(--border)"};background:${active ? "rgba(91,33,182,.08)" : "var(--card,#fff)"};border-radius:12px;padding:10px;cursor:pointer">
+      <div style="font-weight:800;font-size:15px">👩‍💼 ${esc(s.name)}</div>
+      <div class="muted" style="margin-top:4px">مبيعات الشهر: <strong style="color:var(--text)">${fmt(st.mon.t)}</strong></div>
+      <div class="muted">عمولة الشهر (${rate}% من الربح): <strong style="color:#16a34a">${fmt(Math.round(st.mon.p * rate / 100))}</strong></div>
+      <div class="muted">مجموع المبيعات: ${fmt(st.all.t)} — مجموع العمولات: ${fmt(Math.round(st.all.p * rate / 100))}</div>
+    </button>`;
+  };
+  let h = `<div style="display:flex;flex-wrap:wrap;gap:8px">${sellers.map(chip).join("")}</div>`;
+  h += `<div style="margin-top:8px"><button type="button" class="btn small ${sellerFilter == null ? "" : "secondary"}" data-seller="0">كل البائعات — عرض كامل الزبائن</button></div>`;
+  if (sellerFilter != null) {
+    const s = sellers.find(x => x.id === sellerFilter), st = s && stats[s.id];
+    if (s && st) {
+      const nClients = (cacheClients || []).filter(c => c.assigned_employee_id === s.id).length;
+      h += `<div style="margin-top:10px;background:rgba(91,33,182,.06);border:1px solid var(--violet);border-radius:10px;padding:10px">
+        <strong>${esc(s.name)}</strong> — زبائنها في السجل: ${nClients}
+        <div class="rowline" style="margin-top:6px"><span class="grow">مبيعات هذا الشهر (${st.mon.n} دفعة)</span><strong>${fmt(st.mon.t)}</strong></div>
+        <div class="rowline"><span class="grow">ربح هذا الشهر</span><strong>${fmt(st.mon.p)}</strong></div>
+        <div class="rowline"><span class="grow">عمولتها هذا الشهر (${rate}% من الربح)</span><strong style="color:#16a34a">${fmt(Math.round(st.mon.p * rate / 100))}</strong></div>
+        <div class="rowline"><span class="grow">مجموع المبيعات (الكل)</span><strong>${fmt(st.all.t)}</strong></div>
+        <div class="rowline"><span class="grow">مجموع الربح (الكل)</span><strong>${fmt(st.all.p)}</strong></div>
+        <div class="rowline"><span class="grow">مجموع عمولاتها (الكل)</span><strong style="color:#16a34a">${fmt(Math.round(st.all.p * rate / 100))}</strong></div>
+        <p class="muted" style="margin:6px 0 0">السجل لتحت يعرض غير زبائنها. العمولة تتحسب آليا من دفعات حجوزاتها: ${rate}% من الربح (المبلغ − التكلفة).</p>
+      </div>`;
+    }
+  }
+  body.innerHTML = h;
+  body.querySelectorAll("[data-seller]").forEach(btn => btn.addEventListener("click", () => {
+    const v = Number(btn.dataset.seller);
+    sellerFilter = v === 0 ? null : v;
+    renderClients().catch(e => toast(e.message));
+  }));
+}
 let currentDetailClient = null;
 function renderClientsTable(list) {
   $("#clients-list").innerHTML = list.length ? `
@@ -2935,6 +2995,7 @@ async function renderMissionsAccounting(body) {
   const pays = await apiGet("payments?select=amount,method&limit=1000") || [];
   const exps = await apiGet("expenses?select=amount,method&limit=1000") || [];
   const cashAll = (settings && settings.cash_opening != null ? Number(settings.cash_opening) : 0) + pays.filter(p => p.method !== "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method !== "bank").reduce((s, x) => s + Number(x.amount), 0) + (await fundReceivedSum());
+  const bankAll = (settings && settings.bank_opening != null ? Number(settings.bank_opening) : 0) + pays.filter(p => p.method === "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method === "bank").reduce((s, x) => s + Number(x.amount), 0);
   const sec = (title, items) => items.length ? `<div style="margin-top:8px"><strong>${title} (${items.length})</strong>${items.join("")}</div>` : "";
   let h = "";
   h += sec("حجوزات بانتظار الدفع — سجلي دفعاتهم", queue.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><button class="btn small green" type="button" data-mq-pay="${b.id}">تسجيل الدفع</button></div>`));
@@ -2946,6 +3007,7 @@ async function renderMissionsAccounting(body) {
   } else {
     h += `<p class="muted" style="margin-top:10px">رصيد الصندوق النقدي الحالي: <strong>${fmt(cashAll)}</strong></p>`;
   }
+  h += `<p class="muted" style="margin-top:4px">رصيد البنك الحالي: <strong>${fmt(bankAll)}</strong> <span>(الدفعات البنكية تدخل هنا، ماشي في الصندوق النقدي)</span></p>`;
   try {
     const sals = await apiGet("salary_schedule?select=*&active=eq.true&order=pay_day.asc&limit=100") || [];
     const t0 = new Date(); t0.setHours(0, 0, 0, 0);
@@ -3023,14 +3085,8 @@ async function renderMissionsAccounting(body) {
 }
 
 async function renderMissions(targetBody) {
-  const onHome = !!targetBody;
-  const card = $("#missions-card"), body = targetBody || $("#missions-body");
+  const body = targetBody || $("#home-radar-body");
   if (!body) return;
-  if (!onHome) {
-    if (!card) return;
-    if (isManager()) { card.style.display = "none"; return; }
-    card.style.display = "";
-  }
   if (me.role === "accounting") { try { await renderMissionsAccounting(body); await appendPlannedTasks(body); await appendFundingRequests(body); } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; } return; }
   try {
     await loadBookingsJoined();
@@ -3060,9 +3116,7 @@ async function renderMissions(targetBody) {
   } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; }
 }
 function currentRadarBody() {
-  const home = $("#home-radar-body");
-  if (home && !$("#tab-home").classList.contains("hidden")) return home;
-  return $("#missions-body");
+  return $("#home-radar-body");
 }
 async function appendPlannedTasks(body) {
   try {
@@ -3527,7 +3581,7 @@ $("#form-booking-edit").addEventListener("submit", async ev => {
 async function openPaymentModal(b) {
   $("#pay-booking").value = b.id;
   $("#pay-info").textContent = fullName(b.clients || {}) + " — " + (b.service || "") + " — البائعة: " + staffName(b.created_by_id);
-  $("#pay-amount").value = ""; $("#pay-cost").value = 0; $("#pay-receipt").value = "…";
+  $("#pay-amount").value = ""; $("#pay-cost").value = 0; $("#pay-receipt").value = "…"; $("#pay-method").value = "cash";
   try {
     const cl = (cacheClients || []).find(x => x.id === b.client_id);
     const act = (cacheBookings || []).filter(x => x.client_id === b.client_id && x.stage !== "cancelled");
@@ -3559,9 +3613,10 @@ $("#form-payment").addEventListener("submit", async ev => {
     }
     await notify(recipients, "payment",
       "تسجل دفع للزبون " + (b ? fullName(b.clients || {}) : "") + " بمبلغ " + fmt(Number($("#pay-amount").value)) +
+      " (" + ($("#pay-method").value === "bank" ? "بنك/تحويل — دخل في رصيد البنك" : "نقدا — دخل في الصندوق النقدي") + ")" +
       " — وصل رقم " + $("#pay-receipt").value.trim() + ". الحجز عند " + (b ? staffName(b.created_by_id) : "") + " لتأكيد البيع.",
       bookingId, b ? b.client_id : null);
-    toast("تسجل الدفع — البائعة تقدر تأكد البيع النهائي درك");
+    toast("تسجل الدفع: " + fmt(Number($("#pay-amount").value)) + ($("#pay-method").value === "bank" ? " دخلت في رصيد البنك" : " دخلت في الصندوق النقدي") + " — البائعة تقدر تأكد البيع النهائي درك");
     const receiptData = { amount: Number($("#pay-amount").value), cost: Number($("#pay-cost").value || 0), method: $("#pay-method").value, receipt_number: $("#pay-receipt").value.trim(), created_at: new Date().toISOString(), recorded_by_id: me.id };
     closeModal(ev.target); renderPayments();
     openReceipt(receiptData, b);
@@ -3825,6 +3880,15 @@ async function renderCashbox() {
   let bal = 0; moves.forEach(m => { bal += m.amt; m.bal = bal; });
   const shown = moves.filter(m => inRange(m.date)).slice().reverse().slice(0, 80);
   $("#cashbox-ledger").innerHTML = shown.length ? shown.map(m => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="muted ltr">${esc(m.date)}</span><span class="grow">${esc(m.label)}</span><strong style="color:${m.amt >= 0 ? "#16a34a" : "#dc2626"}">${fmt(m.amt)}</strong><span class="muted">الرصيد: ${fmt(m.bal)}</span></div>`).join("") : "<p class='muted'>لا توجد حركة نقدية في هذه الفترة.</p>";
+  const bmoves = [];
+  bankPaysAll.forEach(p => bmoves.push({ date: String(p.created_at).slice(0, 10), ts: String(p.created_at), label: "دفعة بنكية — " + ((p.bookings || {}).service || "خدمة") + (p.receipt_number ? " — وصل " + p.receipt_number : ""), amt: Number(p.amount) }));
+  (cacheExpenses || []).filter(e => e.method === "bank").forEach(e => bmoves.push({ date: String(e.spent_on), ts: String(e.spent_on) + "T12:00:00", label: "مصروف بنكي — " + (e.label || "") + (e.category ? " (" + e.category + ")" : ""), amt: -Number(e.amount) }));
+  if (openBank) bmoves.push({ date: "—", ts: "", label: "الرصيد الافتتاحي للبنك", amt: openBank });
+  bmoves.sort((a, b) => a.ts < b.ts ? -1 : 1);
+  let bbal = 0; bmoves.forEach(m => { bbal += m.amt; m.bal = bbal; });
+  const bshown = bmoves.filter(m => inRange(m.date)).slice().reverse().slice(0, 80);
+  const bankEl = $("#cashbox-ledger-bank");
+  if (bankEl) bankEl.innerHTML = bshown.length ? bshown.map(m => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="muted ltr">${esc(m.date)}</span><span class="grow">${esc(m.label)}</span><strong style="color:${m.amt >= 0 ? "#16a34a" : "#dc2626"}">${fmt(m.amt)}</strong><span class="muted">الرصيد: ${fmt(m.bal)}</span></div>`).join("") : "<p class='muted'>لا توجد حركة بنكية في هذه الفترة.</p>";
 }
 $$("[data-cb-preset]").forEach(btn => btn.addEventListener("click", () => {
   const p = btn.dataset.cbPreset, now = new Date();
