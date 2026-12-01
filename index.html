@@ -1212,7 +1212,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261201-1505";
+const BUILD_ID = "20261201-1545";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1668,13 +1668,14 @@ async function renderSellerIcons() {
   if (!sellers.length) { body.innerHTML = "<p class='muted'>لا توجد بائعات.</p>"; return; }
   try { await loadSettings(); } catch (e) {}
   const rate = settings && settings.commission_rate != null ? Number(settings.commission_rate) : 10;
-  const pays = await apiGet("payments?select=amount,cost,created_at,bookings(created_by_id,stage)&limit=1000") || [];
+  const pays = await apiGet("payments?select=amount,cost,created_at,bookings(client_id,created_by_id,stage)&limit=1000") || [];
+  const asgByClient = {}; (cacheClients || []).forEach(c => { asgByClient[c.id] = c.assigned_employee_id; });
   const month = finDateStr(new Date()).slice(0, 7);
   const stats = {};
   sellers.forEach(s => { stats[s.id] = { all: { t: 0, p: 0, n: 0 }, mon: { t: 0, p: 0, n: 0 } }; });
   pays.forEach(p => {
     if (!p.bookings || p.bookings.stage === "cancelled") return;
-    const st = stats[p.bookings.created_by_id];
+    const asgS = asgByClient[p.bookings.client_id]; const st = stats[(asgS && asgS !== 1) ? asgS : p.bookings.created_by_id];
     if (!st) return;
     const t = Number(p.amount) || 0, pr = t - (Number(p.cost) || 0);
     st.all.t += t; st.all.p += pr; st.all.n += 1;
@@ -3243,16 +3244,17 @@ function blankStaffDash() {
 }
 async function collectStaffDash(ym) {
   const b = monthBounds(ym);
-  const pays = (await apiGet("payments?select=amount,cost,created_at,bookings(created_by_id,stage)&limit=1000") || [])
+  const pays = (await apiGet("payments?select=amount,cost,created_at,bookings(client_id,created_by_id,stage)&limit=1000") || [])
     .filter(p => { const d = String(p.created_at).slice(0, 10); return d >= b.first && d < b.next && !isCancelled(p); });
   const clients = await apiGet("clients?select=*&limit=1000") || [];
+  const asgByClient = {}; clients.forEach(c => { asgByClient[c.id] = c.assigned_employee_id; });
   const comms = await apiGet("commissions?select=employee_id,amount,status&limit=1000") || [];
   const totalProfit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
   const per = {};
   const get = id => per[id] || (per[id] = blankStaffDash());
   let commRate = 10;
   try { if (!settings) await loadSettings(); if (settings && settings.commission_rate != null) commRate = Number(settings.commission_rate); } catch (e) {}
-  pays.forEach(p => { if (!p.bookings) return; const g = get(p.bookings.created_by_id); const pr = Number(p.amount) - Number(p.cost || 0); g.sales += Number(p.amount); g.salesCount++; g.profit += pr; g.dueComm += Math.round(pr * commRate / 100); });
+  pays.forEach(p => { if (!p.bookings) return; const asg = asgByClient[p.bookings.client_id]; const g = get((asg && asg !== 1) ? asg : p.bookings.created_by_id); const pr = Number(p.amount) - Number(p.cost || 0); g.sales += Number(p.amount); g.salesCount++; g.profit += pr; g.dueComm += Math.round(pr * commRate / 100); });
   clients.forEach(c => {
     const d = String(c.created_at).slice(0, 10);
     if (d >= b.first && d < b.next && c.created_by_id) { const g = get(c.created_by_id); if (g.received[c.priority] != null) g.received[c.priority]++; }
