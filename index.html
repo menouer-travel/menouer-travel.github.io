@@ -182,6 +182,7 @@
           <span class="muted">إلى</span><input id="home-to" class="finput" type="date" style="max-width:150px">
           <button class="btn small" type="button" id="home-apply-range">عرض</button>
         </div>
+        <div id="home-range-info" class="muted" style="margin-top:6px"></div>
       </div>
       <div class="kpis" id="home-kpis"></div>
       <div class="card" id="home-radar-card" style="border:1.5px solid var(--violet)">
@@ -1221,7 +1222,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261201-2230";
+const BUILD_ID = "20261201-2250";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4502,13 +4503,33 @@ function setHomeRange(kind) {
     if (now.getDate() <= 15) { f.setDate(1); homeRange = { from: f, to: new Date(f.getTime() + 15 * 864e5), label: "النصف الأول من الشهر" }; }
     else { f.setDate(16); homeRange = { from: f, to: new Date(f.getFullYear(), f.getMonth() + 1, 1), label: "النصف الثاني من الشهر" }; }
   } else homeRange = null;
+  const r = currentHomeRange();
+  $$("[data-hp]").forEach(b => { b.style.background = b.dataset.hp === kind ? "var(--violet)" : ""; b.style.color = b.dataset.hp === kind ? "#fff" : ""; });
+  const ff = $("#home-from"), tt = $("#home-to");
+  if (ff) ff.value = finDateStr(r.from);
+  if (tt) tt.value = finDateStr(new Date(r.to.getTime() - 864e5));
   renderHome();
 }
+function bindHomePeriod() {
+  if (window._hpBound) return; window._hpBound = true;
+  $$("[data-hp]").forEach(b => b.addEventListener("click", () => setHomeRange(b.dataset.hp)));
+  const ap = $("#home-apply-range");
+  if (ap) ap.addEventListener("click", () => {
+    const f = $("#home-from").value, t = $("#home-to").value;
+    if (!f || !t) { toast("اختار تاريخ البداية والنهاية"); return; }
+    homeRange = { from: new Date(f + "T00:00:00"), to: new Date(new Date(t + "T00:00:00").getTime() + 864e5), label: "الفترة المختارة" };
+    $$("[data-hp]").forEach(b => { b.style.background = ""; b.style.color = ""; });
+    renderHome();
+  });
+}
 async function renderHome() {
+  bindHomePeriod();
   const kpis = $("#home-kpis");
   try {
     await loadBookingsJoined();
     const range = currentHomeRange();
+    const info = $("#home-range-info");
+    if (info) info.textContent = "الفترة المعروضة: " + range.label + " — من " + finDateStr(range.from) + " إلى " + finDateStr(new Date(range.to.getTime() - 864e5));
     const inMonth = iso => { const d = new Date(iso); return d >= range.from && d < range.to; };
     const pLbl = range.label;
     const cards = [];
