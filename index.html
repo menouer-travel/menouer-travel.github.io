@@ -370,7 +370,36 @@
         <div id="debts-summary" style="margin-top:8px"></div>
         <div id="debts-list"></div>
       </div>
-      <div class="card acct-only">
+      <div id="fin-dash">
+        <div class="card">
+          <h3>لوحة المالية — اختر الفترة</h3>
+          <div class="fin-filter">
+            <button class="btn small secondary" type="button" data-preset="today">اليوم</button>
+            <button class="btn small secondary" type="button" data-preset="week">هذا الأسبوع</button>
+            <button class="btn small secondary" type="button" data-preset="month">هذا الشهر</button>
+            <button class="btn small secondary" type="button" data-preset="year">هذا العام</button>
+            <button class="btn small secondary" type="button" data-preset="all">كل الوقت</button>
+          </div>
+          <div class="fin-filter">
+            <label class="flabel" style="margin:0">من</label>
+            <input type="date" id="fin-from" class="finput">
+            <label class="flabel" style="margin:0">إلى</label>
+            <input type="date" id="fin-to" class="finput">
+            <button class="btn small" type="button" id="fin-apply">عرض</button>
+          </div>
+          <div class="kpis" id="fin-cards"></div>
+        </div>
+        <div class="card">
+          <div class="rowline"><h3 class="grow" style="margin:0">الأعباء والمصاريف</h3><button class="btn small" type="button" id="btn-add-expense">+ عبء جديد</button></div>
+          <div id="expenses-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- الرواتب -->
+    <section id="tab-salaries" class="tabview hidden">
+      <h2 class="viewtitle">الرواتب</h2>
+      <div class="card">
         <h3>الرواتب والبوانتاج — آلة البصمة</h3>
         <label class="flabel">تحميل ملف إكسال آلة البوانتاج بالبصمة (.xlsx / .xls)</label>
         <input id="pay-file" class="finput" type="file" accept=".xlsx,.xls">
@@ -379,7 +408,7 @@
         <div id="payroll-body" style="margin-top:8px"></div>
         <p class="muted">الصافي هنا داخلي ومبسط: الراتب الأساسي + البريما الخاصة + عمولات الشهر − خصم التأخر والغياب (بالنظام العادل). البيلتان الرسمي (CNAS/IRG) يبقى عند المحاسبة.</p>
       </div>
-      <div class="card acct-only">
+      <div class="card">
         <h3>طلبات الرواتب — أيام الاستحقاق</h3>
         <div id="salary-req-body"></div>
         <form id="form-salary-add" style="margin-top:10px">
@@ -391,7 +420,7 @@
           </div>
         </form>
       </div>
-      <div class="card acct-only" id="bulletin-card">
+      <div class="card" id="bulletin-card">
         <h3>وصل الراتب — Bulletin de paie</h3>
         <label class="flabel">الموظف</label>
         <select id="bul-emp" class="finput"></select>
@@ -418,30 +447,6 @@
         <div class="form-btns" style="margin-top:10px">
           <button class="btn" type="button" id="bul-btn-print">طباعة الوصل</button>
           <button class="btn green" type="button" id="bul-btn-payprint">تم التسليم + طباعة</button>
-        </div>
-      </div>
-      <div id="fin-dash">
-        <div class="card">
-          <h3>لوحة المالية — اختر الفترة</h3>
-          <div class="fin-filter">
-            <button class="btn small secondary" type="button" data-preset="today">اليوم</button>
-            <button class="btn small secondary" type="button" data-preset="week">هذا الأسبوع</button>
-            <button class="btn small secondary" type="button" data-preset="month">هذا الشهر</button>
-            <button class="btn small secondary" type="button" data-preset="year">هذا العام</button>
-            <button class="btn small secondary" type="button" data-preset="all">كل الوقت</button>
-          </div>
-          <div class="fin-filter">
-            <label class="flabel" style="margin:0">من</label>
-            <input type="date" id="fin-from" class="finput">
-            <label class="flabel" style="margin:0">إلى</label>
-            <input type="date" id="fin-to" class="finput">
-            <button class="btn small" type="button" id="fin-apply">عرض</button>
-          </div>
-          <div class="kpis" id="fin-cards"></div>
-        </div>
-        <div class="card">
-          <div class="rowline"><h3 class="grow" style="margin:0">الأعباء والمصاريف</h3><button class="btn small" type="button" id="btn-add-expense">+ عبء جديد</button></div>
-          <div id="expenses-list"></div>
         </div>
       </div>
     </section>
@@ -1207,7 +1212,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261201-1425";
+const BUILD_ID = "20261201-1505";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1406,6 +1411,7 @@ function permTab(emp, id) {
     case "clients": case "bookings": case "offers": case "reports": return true;
     case "payments": return emp.role === "accounting" || emp.can_sell === true;
     case "cashbox": return emp.role === "accounting";
+    case "salaries": return emp.role === "accounting" || emp.role === "hr";
     case "commissions": return emp.role === "reception" || emp.can_sell === true;
     case "hr": return emp.role === "hr";
     case "tenders": return emp.role === "tenders" || emp.role === "accounting";
@@ -1428,6 +1434,7 @@ const TABS = [
   { id: "bookings",      label: "الحجوزات",     show: () => canTab("bookings") },
   { id: "offers",        label: "عروض الوكالة", show: () => canTab("offers") },
   { id: "payments",      label: "المحاسبة",     show: () => canTab("payments") },
+  { id: "salaries",      label: "الرواتب",      show: () => canTab("salaries") },
   { id: "cashbox",       label: "الصندوق",      show: () => canTab("cashbox") },
   { id: "commissions",   label: "العمولات",     show: () => canTab("commissions") },
   { id: "reports",       label: "التقارير",     show: () => canTab("reports") },
@@ -1453,7 +1460,7 @@ function switchTab(id) {
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
   ({ home: renderHome, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
-     payments: renderPayments, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
+     payments: renderPayments, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
      notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
   refreshNotifBadge();
@@ -3232,7 +3239,7 @@ async function checkSmartAlerts() {
   } catch (e) { /* صامت */ }
 }
 function blankStaffDash() {
-  return { sales: 0, salesCount: 0, profit: 0, received: { interested: 0, very_interested: 0, top: 0 }, portfolio: { interested: 0, very_interested: 0, top: 0 }, waiting: 0, following: 0, dueComm: 0, waitingList: [] };
+  return { sales: 0, salesCount: 0, profit: 0, received: { interested: 0, very_interested: 0, top: 0, booked: 0 }, portfolio: { interested: 0, very_interested: 0, top: 0, booked: 0 }, waiting: 0, following: 0, dueComm: 0, waitingList: [] };
 }
 async function collectStaffDash(ym) {
   const b = monthBounds(ym);
@@ -3243,7 +3250,9 @@ async function collectStaffDash(ym) {
   const totalProfit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
   const per = {};
   const get = id => per[id] || (per[id] = blankStaffDash());
-  pays.forEach(p => { if (!p.bookings) return; const g = get(p.bookings.created_by_id); g.sales += Number(p.amount); g.salesCount++; g.profit += Number(p.amount) - Number(p.cost || 0); });
+  let commRate = 10;
+  try { if (!settings) await loadSettings(); if (settings && settings.commission_rate != null) commRate = Number(settings.commission_rate); } catch (e) {}
+  pays.forEach(p => { if (!p.bookings) return; const g = get(p.bookings.created_by_id); const pr = Number(p.amount) - Number(p.cost || 0); g.sales += Number(p.amount); g.salesCount++; g.profit += pr; g.dueComm += Math.round(pr * commRate / 100); });
   clients.forEach(c => {
     const d = String(c.created_at).slice(0, 10);
     if (d >= b.first && d < b.next && c.created_by_id) { const g = get(c.created_by_id); if (g.received[c.priority] != null) g.received[c.priority]++; }
@@ -3267,7 +3276,7 @@ async function renderMyDash() {
     const { per, totalProfit } = await collectStaffDash(ym);
     const g = per[me.id] || blankStaffDash();
     const pct = totalProfit > 0 ? Math.round(100 * g.profit / totalProfit) : 0;
-    const classRows = ["interested", "very_interested", "top"].map(k => `<tr><td>${PRIORITY_LABEL[k]}</td><td class="money">${g.received[k]}</td><td class="money">${g.portfolio[k]}</td></tr>`).join("");
+    const classRows = ["interested", "very_interested", "top", "booked"].map(k => `<tr><td>${PRIORITY_LABEL[k]}</td><td class="money">${g.received[k]}</td><td class="money">${g.portfolio[k]}</td></tr>`).join("");
     body.innerHTML = `
       <div class="kpis">
         <div class="kpi"><div class="num">${fmt(g.sales)}</div><div class="lbl">مبيعاتي (${g.salesCount} بيع)</div></div>
@@ -3675,6 +3684,11 @@ async function appendFundingRequests(body) {
     try { await apiPatch("funding_requests?id=eq." + r.id, { status: "received" }); await notify(managers(), "funding_decision", "المحاسبة أكدت استلام تمويل الصندوق: " + fmt(Number(r.amount)) + " — تزاد في رصيد الصندوق.", null, null); toast("تسجل استلام التمويل — تزاد في الصندوق"); renderMissions(currentRadarBody()); } catch (e) { toast(e.message); }
   }));
 }
+async function renderSalaries() {
+  await renderSalaryRequests();
+  await renderPayroll();
+  initBulletin();
+}
 async function renderPayments() {
   await loadBookingsJoined();
   cachePayments = await apiGet("payments?select=*,bookings(service,specialty,trip_date,clients(first_name,last_name))&order=created_at.desc&limit=100");
@@ -3697,7 +3711,7 @@ async function renderPayments() {
     const p = cachePayments.find(x => x.id === Number(btn.dataset.receipt));
     if (p) { const fb = (cacheBookings || []).find(x => x.id === p.booking_id); openReceipt(p, fb || p.bookings || {}); }
   }));
-  if (canAccount()) { renderInvoices(); renderDebts(); renderFinReportStatus(); renderPayroll(); renderSalaryRequests(); }
+  if (canAccount()) { renderInvoices(); renderDebts(); renderFinReportStatus(); }
   const finBox = $("#fin-dash");
   $$(".acct-only").forEach(el => { if (el.id !== "cash-alert") el.style.display = canAccount() ? "" : "none"; });
   if (canAccount()) {
@@ -4633,7 +4647,7 @@ $("#btn-pay-send-hr") && $("#btn-pay-send-hr").addEventListener("click", async (
 let adminEmps = [];
 const PERM_TABS = [
   ["dashboard", "لوحة القيادة"], ["mydash", "لوحتي"], ["clients", "الزبائن"], ["bookings", "الحجوزات"], ["offers", "عروض الوكالة"],
-  ["payments", "المحاسبة"], ["cashbox", "الصندوق"], ["commissions", "العمولات"], ["reports", "التقارير"], ["requests", "طلبات البحث"],
+  ["payments", "المحاسبة"], ["salaries", "الرواتب"], ["cashbox", "الصندوق"], ["commissions", "العمولات"], ["reports", "التقارير"], ["requests", "طلبات البحث"],
   ["notifications", "الإشعارات"], ["hr", "الموارد البشرية"]
 ];
 let permEmpId = null;
