@@ -1212,7 +1212,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261201-1615";
+const BUILD_ID = "20261201-1630";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2126,10 +2126,13 @@ function openWaModal(title, msg, phone) {
   a.style.opacity = num ? "1" : ".45";
   openModal("#modal-wa");
 }
+function clientServiceText(s) {
+  return String(s || "").replace(/\s*[—–-]\s*فلاين تريبس/g, "").replace(/فلاين تريبس/g, "").replace(/\s{2,}/g, " ").trim();
+}
 function waConfirmMsg(b, pay) {
   const c = b.clients || {};
   return "السلام عليكم " + fullName(c) + "، معك وكالة منور ترافل.\n" +
-    "نأكدولك بلي حجزك تم بنجاح: " + (b.service || "") + "\n" +
+    "نأكدولك بلي حجزك تم بنجاح: " + clientServiceText(b.service) + "\n" +
     (b.trip_date ? "تاريخ الرحلة: " + b.trip_date + "\n" : "") +
     "المبلغ المدفوع: " + fmt(Number(pay.amount)) + " — وصل الدفع رقم " + (pay.receipt_number || "") + "\n" +
     "شكرا لثقتك فينا. أي استفسار رانا في الخدمة: 0799 99 02 07";
@@ -2137,7 +2140,7 @@ function waConfirmMsg(b, pay) {
 function waRemindMsg(b) {
   const c = b.clients || {};
   return "السلام عليكم " + fullName(c) + "، معك وكالة منور ترافل.\n" +
-    "تذكير: رحلتك (" + (b.service || "") + ") مبرمجة بتاريخ " + (b.trip_date || "") + ".\n" +
+    "تذكير: رحلتك (" + clientServiceText(b.service) + ") مبرمجة بتاريخ " + (b.trip_date || "") + ".\n" +
     "تأكد من جواز السفر والوثائق، وكون جاهز في الوقت.\n" +
     "أي استفسار رانا في الخدمة: 0799 99 02 07 — رحلة سعيدة!";
 }
@@ -2168,7 +2171,7 @@ function receiptHtml(p, b) {
     ${row("التاريخ", fmtDate(p.created_at))}
     ${row(isOrg ? "الشركة / الجهة" : "الزبون", esc(fullName(c)))}
     ${row("نوع الزبون", CLIENT_TYPE_LABEL[c.client_type] || "فردي")}
-    ${row("الخدمة", esc((b && b.service) || ""))}
+    ${row("الخدمة", esc(clientServiceText(b && b.service)))}
     ${row("التخصص", esc((b && b.specialty) || "أخرى"))}
     ${b && b.trip_date ? row("تاريخ الرحلة", '<span dir="ltr">' + esc(b.trip_date) + "</span>") : ""}
     ${row("طريقة الدفع", (p.method === "bank" ? "بنك / تحويل" : "نقدا — الصندوق"))}
