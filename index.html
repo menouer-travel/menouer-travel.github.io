@@ -819,7 +819,7 @@
         <option value="تذاكر">تذاكر</option>
         <option value="سياحة داخلية">سياحة داخلية</option>
         <option value="سياحة خارجية">سياحة خارجية</option>
-        <option value="سياحة دراسة">سياحة دراسة</option>
+        <option value="سياحة دراسية">سياحة دراسية</option>
         <option value="مخيمات">مخيمات</option>
         <option value="مؤتمرات وفعاليات">مؤتمرات وفعاليات</option>
         <option value="تأشيرات">تأشيرات</option>
@@ -882,7 +882,7 @@
         <option value="تذاكر">تذاكر</option>
         <option value="سياحة داخلية">سياحة داخلية</option>
         <option value="سياحة خارجية">سياحة خارجية</option>
-        <option value="سياحة دراسة">سياحة دراسة</option>
+        <option value="سياحة دراسية">سياحة دراسية</option>
         <option value="مخيمات">مخيمات</option>
         <option value="مؤتمرات وفعاليات">مؤتمرات وفعاليات</option>
         <option value="تأشيرات">تأشيرات</option>
@@ -1221,7 +1221,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261201-1715";
+const BUILD_ID = "20261201-2230";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1674,7 +1674,7 @@ async function renderSellerIcons() {
   if (!card || !body) return;
   if (clientsScope() !== "all") { card.classList.add("hidden"); return; }
   card.classList.remove("hidden");
-  const sellers = (staff || []).filter(e => e.role === "reception" || e.role === "accounting");
+  const sellers = (staff || []).filter(e => e.role === "reception");
   if (!sellers.length) { body.innerHTML = "<p class='muted'>لا توجد بائعات.</p>"; return; }
   try { await loadSettings(); } catch (e) {}
   const rate = settings && settings.commission_rate != null ? Number(settings.commission_rate) : 10;
@@ -3165,7 +3165,7 @@ async function renderMissionsAccounting(body) {
 async function renderMissions(targetBody) {
   const body = targetBody || $("#home-radar-body");
   if (!body) return;
-  if (me.role === "accounting") { try { await renderMissionsAccounting(body); await appendPlannedTasks(body); await appendFundingRequests(body); } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; } return; }
+  if (me.role === "accounting") { try { await renderMissionsAccounting(body); await appendPlannedTasks(body); await appendStudyTourism(body); await appendFundingRequests(body); } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; } return; }
   try {
     await loadBookingsJoined();
     const clients = await apiGet("clients?select=*&assigned_employee_id=eq." + me.id + "&limit=500") || [];
@@ -3190,11 +3190,45 @@ async function renderMissions(targetBody) {
       if (b) openWaModal("تذكير بالرحلة — رسالة جاهزة للزبون", waRemindMsg(b), (b.clients || {}).phone);
     }));
     await appendPlannedTasks(body);
+    await appendStudyTourism(body);
     await appendFundingRequests(body);
   } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; }
 }
 function currentRadarBody() {
   return $("#home-radar-body");
+}
+async function appendStudyTourism(body) {
+  try {
+    const isStudy = t => /دراس|ugrad/i.test(String(t || ""));
+    const cls = await apiGet("clients?select=id,first_name,last_name,phone,interest,priority,follow_status,assigned_employee_id,created_at&order=created_at.desc&limit=1000") || [];
+    const bks = await apiGet("bookings?select=id,client_id,stage,specialty&limit=1000") || [];
+    const studyBk = bks.filter(b => b.stage !== "cancelled" && (b.specialty === "سياحة دراسية" || b.specialty === "سياحة دراسة"));
+    const bkClient = {}; studyBk.forEach(b => { bkClient[b.client_id] = true; });
+    const mine = cls.filter(c => isStudy(c.interest) || bkClient[c.id]);
+    const pays = await apiGet("payments?select=amount,cost,bookings(specialty,stage)&limit=1000") || [];
+    let sell = 0, prof = 0;
+    pays.forEach(p => { const b = p.bookings || {}; if (b.stage === "cancelled") return; if (b.specialty === "سياحة دراسية" || b.specialty === "سياحة دراسة") { sell += Number(p.amount) || 0; prof += (Number(p.amount) || 0) - (Number(p.cost) || 0); } });
+    const sec = document.createElement("div");
+    sec.style.marginTop = "10px";
+    const rows = mine.slice(0, 8).map(c => {
+      const wa = c.phone ? "https://wa.me/" + waPhone(c.phone) : "";
+      return `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow"><b>${esc(fullName(c))}</b> <span class="muted ltr">${esc(c.phone || "")}</span> — <span class="badge">${esc(PRIORITY_LABEL[c.priority] || c.priority || "")}</span> <span class="muted">${esc(FOLLOW_LABEL[c.follow_status] || "")} — عند: ${esc(staffName(c.assigned_employee_id))}</span></span>${wa ? `<a class="btn small green" href="${wa}" target="_blank" rel="noopener">واتساب</a>` : ""}</div>`;
+    }).join("");
+    sec.innerHTML = `<div style="border-top:2px dashed var(--border);padding-top:8px"><strong>🎓 السياحة الدراسية — متابعة العرض (Global UGRAD)</strong>
+      <div class="rowline" style="margin-top:6px"><span class="grow">زبائن مهتمون بالعرض</span><strong>${mine.length}</strong></div>
+      <div class="rowline"><span class="grow">ملفات/حجوزات مفتوحة في التخصص</span><strong>${studyBk.length}</strong></div>
+      <div class="rowline"><span class="grow">مبيعات السياحة الدراسية</span><strong>${fmt(sell)}</strong></div>
+      <div class="rowline"><span class="grow">أرباحها</span><strong>${fmt(prof)}</strong></div>
+      ${rows || "<p class='muted' style='margin-top:6px'>لا يوجد زبائن مسجلين في السياحة الدراسية بعد — سجلوا المهتمين بالاهتمام: سياحة دراسية.</p>"}
+      <div style="margin-top:8px"><button class="btn small" type="button" data-study-add>+ زبون سياحة دراسية جديد</button></div>
+    </div>`;
+    body.appendChild(sec);
+    const btn = sec.querySelector("[data-study-add]");
+    if (btn) btn.addEventListener("click", () => {
+      switchTab("clients");
+      setTimeout(() => { openClientModal(null); const inp = $("#cl-interest"); if (inp) inp.value = "سياحة دراسية — Global UGRAD"; }, 350);
+    });
+  } catch (e) {}
 }
 async function appendPlannedTasks(body) {
   try {
@@ -3220,7 +3254,7 @@ async function appendPlannedTasks(body) {
       ${overdue.length ? `<div style="margin-top:6px"><span class="badge b-canc">متأخرة (${overdue.length})</span>${overdue.map(rowHtml).join("")}</div>` : ""}
       ${todayList.length ? `<div style="margin-top:6px">${todayList.map(rowHtml).join("")}</div>` : "<p class='muted' style='margin-top:6px'>لا توجد أشغال مبرمجة لليوم.</p>"}
       ${upcoming.length ? `<div style="margin-top:6px"><span class="muted">القادمة:</span>${upcoming.map(rowHtml).join("")}</div>` : ""}
-      <div class="rowline" style="margin-top:8px;flex-wrap:wrap;gap:6px"><input class="finput grow" type="text" data-pt-title placeholder="شغل مبرمج جديد (مثال: مكالمة الزبون فلان)"><input class="finput" type="date" data-pt-date value="${today}" style="max-width:150px"><input class="finput" type="time" data-pt-time style="max-width:110px"><button class="btn small" type="button" data-pt-add>+ إضافة</button></div>
+      <div style="margin-top:10px"><label style="display:block;font-weight:700;margin-bottom:4px">برمجة شغل جديد — اكتب هنا واش راح تدير:</label><input class="finput" type="text" data-pt-title placeholder="مثال: مكالمة الزبون فلان، اجتماع، زيارة..." style="width:100%"><div class="rowline" style="margin-top:6px;gap:6px"><input class="finput" type="date" data-pt-date value="${today}" style="max-width:160px"><input class="finput" type="time" data-pt-time style="max-width:120px"><button class="btn small" type="button" data-pt-add>+ إضافة الشغل</button></div></div>
     </div>`;
     body.appendChild(sec);
     sec.querySelector("[data-pt-add]").addEventListener("click", async () => {
@@ -3804,16 +3838,16 @@ async function renderAccountingHub() {
   const ym = (inp && inp.value) || finDateStr(new Date()).slice(0, 7);
   const b = monthBounds(ym);
   try {
-    const pays = (await apiGet("payments?select=*,bookings(service,trip_date,stage,client_id,clients(first_name,last_name,phone,client_type,priority))&order=created_at.asc&limit=1000") || [])
+    const pays = (await apiGet("payments?select=*,bookings(service,trip_date,stage,client_id,clients(first_name,last_name,phone,client_type,priority,assigned_employee_id))&order=created_at.asc&limit=1000") || [])
       .filter(p => { const d = String(p.created_at).slice(0, 10); return d >= b.first && d < b.next && !isCancelled(p); });
     let tSell = 0, tCost = 0;
     const rows = pays.map(p => {
       const bk = p.bookings || {}, cl = bk.clients || {};
       const profit = Number(p.amount) - Number(p.cost || 0);
       tSell += Number(p.amount); tCost += Number(p.cost || 0);
-      return `<tr><td class="money">${esc(String(p.created_at).slice(0, 10))}</td><td>${esc(fullName(cl))}<div class="muted">${esc(CLIENT_TYPE_LABEL[cl.client_type] || "")} — <span class="ltr">${esc(cl.phone || "")}</span></div></td><td>${esc(bk.service || "")}<div class="muted">السفر: ${esc(bk.trip_date || "—")}</div></td><td class="money">${fmt(p.amount)}</td><td class="money">${fmt(p.cost || 0)}</td><td class="money">${fmt(profit)}</td><td class="money">${esc(METHOD_LABEL[p.method] || "نقدا")} — وصل <span class="ltr">${esc(p.receipt_number || "")}</span></td></tr>`;
+      return `<tr><td class="money">${esc(String(p.created_at).slice(0, 10))}</td><td>${esc(fullName(cl))}<div class="muted">${esc(CLIENT_TYPE_LABEL[cl.client_type] || "")} — <span class="ltr">${esc(cl.phone || "")}</span></div></td><td>${esc(staffName(cl.assigned_employee_id))}</td><td>${esc(bk.service || "")}<div class="muted">السفر: ${esc(bk.trip_date || "—")}</div></td><td class="money">${fmt(p.amount)}</td><td class="money">${fmt(p.cost || 0)}</td><td class="money">${fmt(profit)}</td><td class="money">${esc(METHOD_LABEL[p.method] || "نقدا")} — وصل <span class="ltr">${esc(p.receipt_number || "")}</span><div class="muted">جمعت الدفع: ${esc(staffName(p.recorded_by_id))}</div></td></tr>`;
     }).join("");
-    salesEl.innerHTML = rows ? `<div style="overflow-x:auto"><table class="btable"><tr><th>التاريخ</th><th>الزبون</th><th>الخدمة</th><th>البيع</th><th>التكلفة</th><th>الربح</th><th>الدفع</th></tr>${rows}<tr><td colspan="3"><strong>المجموع</strong></td><td class="money"><strong>${fmt(tSell)}</strong></td><td class="money"><strong>${fmt(tCost)}</strong></td><td class="money"><strong>${fmt(tSell - tCost)}</strong></td><td></td></tr></table></div>` : "<p class='muted'>لا توجد دفعات في هذا الشهر.</p>";
+    salesEl.innerHTML = rows ? `<div style="overflow-x:auto"><table class="btable"><tr><th>التاريخ</th><th>الزبون</th><th>صاحب الزبون (البائع)</th><th>الخدمة</th><th>البيع</th><th>التكلفة</th><th>الربح</th><th>الدفع</th></tr>${rows}<tr><td colspan="4"><strong>المجموع</strong></td><td class="money"><strong>${fmt(tSell)}</strong></td><td class="money"><strong>${fmt(tCost)}</strong></td><td class="money"><strong>${fmt(tSell - tCost)}</strong></td><td></td></tr></table></div>` : "<p class='muted'>لا توجد دفعات في هذا الشهر.</p>";
   } catch (e) { salesEl.innerHTML = "<p class='muted'>" + esc(e.message) + "</p>"; }
   try {
     const offers = await apiGet("offers?select=supplier_name,supplier_phone,buy_price,sell_price,active&limit=500") || [];
