@@ -605,6 +605,11 @@
     <section id="tab-hr" class="tabview hidden">
       <h2 class="viewtitle">الموارد البشرية</h2>
       <div class="card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">الموظفون — بطاقات الوظيفة (Fiche de poste)</h3>
+        <p class="muted">اضغط على أي موظف تطلع لك بطاقة وظيفتو: المهمة وإجراءات العمل والمهام اليومية. البطاقة قابلة للتعديل والحفظ، ومنصب الموظف في وصل الراتب يتجاب منها آليا.</p>
+        <div id="jobcards-list" class="form-btns"></div>
+      </div>
+      <div class="card" style="border:1.5px solid var(--violet)">
         <h3 style="margin-top:0">مصادقات الرواتب والبريما والغيابات</h3>
         <p class="muted">المحاسبة تبعث ملخص الشهر من بطاقة الرواتب، ومدير الموارد البشرية يصادق عليه ولا يرجعو بملاحظة.</p>
         <div id="hr-approvals"></div>
@@ -779,6 +784,19 @@
 </div>
 
 <!-- ================= النوافذ ================= -->
+<div id="modal-fiche" class="modal hidden">
+  <div class="box">
+    <h3>بطاقة الوظيفة — <span id="fiche-emp-name"></span></h3>
+    <p class="muted" id="fiche-emp-title"></p>
+    <div id="fiche-view"></div>
+    <textarea id="fiche-edit" class="finput hidden" rows="16"></textarea>
+    <div class="form-btns">
+      <button class="btn" type="button" id="fiche-btn-edit">تعديل البطاقة</button>
+      <button class="btn green hidden" type="button" id="fiche-btn-save">حفظ البطاقة</button>
+      <button class="btn gray" type="button" data-close>إغلاق</button>
+    </div>
+  </div>
+</div>
 <div id="modal-perms" class="modal hidden">
   <div class="box">
     <h3>صلاحيات الحساب — <span id="perm-emp-name"></span></h3>
@@ -1297,7 +1315,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1300";
+const BUILD_ID = "20261202-1330";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2646,7 +2664,7 @@ function loadBulletin(r) {
   $("#bul-name").value = r.full_name || "";
   const now = new Date();
   $("#bul-period").value = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
-  $("#bul-poste").value = "";
+  { const normB = s => String(s || "").toLowerCase().replace(/[^a-zà-ÿ\u0600-\u06FF0-9 ]/g, " ").split(/\s+/).filter(Boolean); const ntB = normB(r.full_name); const empB = staff.find(e => normB(e.name).some(t => t.length > 2 && ntB.includes(t))); $("#bul-poste").value = empB ? (empB.job_title || (FICHE_POSTE[empB.role] || {}).title || "") : ""; }
   $("#bul-base").value = Number(r.amount || 0);
   $("#bul-abs").value = 0;
   $("#bul-prime").value = 0;
@@ -4036,6 +4054,73 @@ function exportIncomeCsv() {
 }
 
 
+/* ---------- بطاقات الوظيفة (Fiches de poste) ---------- */
+const FICHE_POSTE = {
+  reception: { title: "الاستقبال والتسويق والمبيعات", text: "## المهمة\nاستقبال الزبائن (حضوريا وواتساب) وتحويل الطلبات إلى مبيعات مؤكدة، ومتابعة الزبون حتى يوم السفر.\n## إجراءات العمل\n1. استقبال الزبون وتسجيلو في المنصة: الاسم واللقب، رقم الهاتف/واتساب، الاهتمام، وتصنيفو (مهتم / مهتم جدا / الأكثر أهمية).\n2. تقديم العرض بالسعر النهائي من عروض المنصة — ممنوع إعطاء سعر المورد كما هو للزبون.\n3. إنشاء الحجز الأولي في المنصة وربطو بالزبون.\n4. توجيه الزبون للدفع عند المحاسبة والتأكد من استلام الوصل.\n5. تأكيد البيع النهائي في المنصة بعد الدفع.\n6. متابعة الزبون حتى المغادرة: تذكير بالوثائق وبموعد المطار (3 ساعات قبل الإقلاع).\n## المهام اليومية\n- الرد على رسائل واتساب والمكالمات وتسجيل كل تواصل في ملف الزبون.\n- متابعة الزبائن في حالة «في انتظار المتابعة».\n- تحديث تصنيفات الزبائن وحالات البيع.\n- تسجيل الحضور وكتابة التقرير اليومي في المنصة قبل نهاية الدوام.\n## قواعد\n- اسم المورد (فلاين تريبس أو غيره) ما يظهر في حتى وثيقة ولا رسالة للزبون — كل شيء باسم منور ترافل.\n- العمولة 10% من الربح على مبيعات زبائنك وتدخل في راتب الشهر." },
+  accounting: { title: "المحاسبة", text: "## المهمة\nتحصيل المدفوعات وإصدار الوصولات، ومتابعة مالية الوكالة (الصندوق، البنك، الديون)، وتجهيز الرواتب وملفات الصفقات.\n## إجراءات العمل\n1. استلام الدفع من الزبون (نقدا أو بنكيا) وتسجيلو في ملف الزبون في المنصة وإصدار وصل مرقم — الدفع النقدي يدخل الصندوق والبنكي يدخل البنك آليا.\n2. البيع يبقى «في انتظار التسوية» حتى تأكيد البيع النهائي من الاستقبال.\n3. متابعة الديون والمبالغ المتبقية وتنبيه البائعين.\n4. آخر الشهر: تجهيز ملخص الرواتب (الأساسي، الخصومات، البريما، العمولات) وإرسالو لمصادقة الموارد البشرية.\n5. متابعة إيميلات الوكالة والصفقات ودفاتر الشروط وآجالها.\n## المهام اليومية\n- تسجيل كل دفعة في نفس النهار ومراجعة الصندوق.\n- متابعة الحجوزات الأولية اللي قربت مهلتها.\n- الرد على إيميلات الشركاء والإدارات.\n- تسجيل الحضور والتقرير في المنصة.\n## قواعد\n- حتى دفعة ما تتسجلش بلا وصل.\n- أسماء الموردين تبقى داخلية وما تظهرش في وصولات الزبائن." },
+  hr: { title: "مدير الموارد البشرية", text: "## المهمة\nمتابعة الحضور والانضباط والرواتب والاستخلافات، وتقييم الموظفين ومرافقة الإدارة في تنظيم الفريق.\n## إجراءات العمل\n1. مراجعة سجلات الحضور (البوانتاج): التأخر بعد سماح 10 دقائق والخروج المبكر يتحسبو بالدقائق.\n2. إرسال الاستجوابات عند الغياب أو الخروج المبكر أو السلوك، ومراجعة التبريرات: المقبول «مبرر»، والمرفوض يتسجل خطأ جودة وينحي منحة الجودة (3,000 دج) تاع الشهر كاملة.\n3. المصادقة على ملخص الرواتب الشهري اللي تجهزو المحاسبة، ولا إرجاعو بملاحظة.\n4. معالجة طلبات إذن الخروج والعطلات (قبول/رفض) وإشعار الموظف بالقرار.\n5. عند غياب أو عطلة أي موظف: تجهيز مخطط الاستخلاف وتعيين المعوّض وإرسالو لمصادقة المدير.\n## المهام اليومية\n- مراجعة حضور النهار والطلبات المعلقة.\n- متابعة الاستجوابات بلا جواب.\n- تقرير موارد بشرية دوري للإدارة.\n## قواعد\n- كل قرار (مصادقة/رفض) يتوثق في المنصة مع السبب." },
+  tenders: { title: "مكتب الصفقات والمناقصات", text: "## المهمة\nرصد المناقصات والاستشارات (السياحة للوكالة، والطاقة والأشغال لـ ZIAMA) وتجهيز ملفات الترشح وإيداعها في الآجال.\n## إجراءات العمل\n1. متابعة BAOSEM وبوابات الصفقات والإيميلات، وتسجيل كل صفقة في المنصة بمعلومات كاملة (الجهة، المرجع، الولاية، الآجال، ثمن دفتر الشروط ومكان سحبو).\n2. سحب دفتر الشروط في الأجل وتصفيح النسخة الورقية كاملة.\n3. تجهيز الملف من خزنة وثائق الشركة والتأكد من صلاحية كل وثيقة (تنبيه قبل 10 أيام من انتهائها).\n4. إيداع العرض قبل الأجل القانوني ومتابعة النتائج (ناجحة/خاسرة) وأرباحها ومصاريفها.\n## المهام اليومية\n- فحص الإعلانات الجديدة وتنبيه الإدارة والمحاسبة.\n- تحديث حالات الصفقات في المنصة.\n- تسجيل الحضور والتقرير اليومي.\n## قواعد\n- ما كان حتى إيداع بلا مراجعة دفتر الشروط والآجال." },
+  manager: { title: "المدير العام", text: "## المهمة\nالإشراف العام على الوكالة والشركة: القرارات والمصادقات والمتابعة اليومية للمبيعات والمالية والفريق.\n## إجراءات العمل\n- المصادقة على مخططات الاستخلاف والقرارات الكبرى.\n- متابعة تقارير الموظفين ومؤشرات المبيعات والأرباح.\n- متابعة الصفقات والملفات الاستراتيجية." }
+};
+function ficheRender(text) {
+  return String(text || "").split("\n").map(l => {
+    l = l.trim();
+    if (!l) return "";
+    if (l.startsWith("## ")) return `<h4 style="margin:12px 0 4px">${esc(l.slice(3))}</h4>`;
+    return `<div style="margin:3px 0">${esc(l)}</div>`;
+  }).join("");
+}
+let ficheEmpId = null, ficheSavedId = null;
+function renderJobCardsList() {
+  const el = $("#jobcards-list");
+  if (!el) return;
+  el.innerHTML = staff.filter(e => e.active !== false).map(e => `<button class="btn small secondary" type="button" data-fiche="${e.id}">${esc(e.name)} — ${esc(e.job_title || ROLE_LABEL[e.role] || "")}</button>`).join("");
+  $$("#jobcards-list [data-fiche]").forEach(b => b.addEventListener("click", () => openFiche(Number(b.dataset.fiche))));
+}
+async function openFiche(empId) {
+  const emp = staff.find(e => e.id === empId);
+  if (!emp) return;
+  ficheEmpId = empId; ficheSavedId = null;
+  const def = FICHE_POSTE[emp.role] || { title: emp.job_title || "", text: "" };
+  let title = emp.job_title || def.title, text = def.text;
+  try {
+    const rows = await apiGet("job_cards?select=*&employee_id=eq." + empId + "&limit=1") || [];
+    if (rows.length) { ficheSavedId = rows[0].id; if (rows[0].title) title = rows[0].title; if (rows[0].content) text = rows[0].content; }
+  } catch (e) {}
+  $("#fiche-emp-name").textContent = emp.name;
+  $("#fiche-emp-title").textContent = title;
+  $("#fiche-view").innerHTML = ficheRender(text);
+  const ed = $("#fiche-edit"); ed.value = text; ed.classList.add("hidden");
+  $("#fiche-view").classList.remove("hidden");
+  $("#fiche-btn-save").classList.add("hidden");
+  $("#fiche-btn-edit").classList.remove("hidden");
+  const canEdit = isManager() || isHR();
+  $("#fiche-btn-edit").style.display = canEdit ? "" : "none";
+  openModal("#modal-fiche");
+}
+{ const be = () => $("#fiche-btn-edit"), bs = () => $("#fiche-btn-save");
+  document.addEventListener("click", ev => {
+    if (ev.target && ev.target.id === "fiche-btn-edit") { $("#fiche-edit").classList.remove("hidden"); $("#fiche-view").classList.add("hidden"); bs().classList.remove("hidden"); be().classList.add("hidden"); }
+    if (ev.target && ev.target.id === "fiche-btn-save") { saveFiche(); }
+  });
+}
+async function saveFiche() {
+  if (!ficheEmpId) return;
+  const emp = staff.find(e => e.id === ficheEmpId);
+  const text = $("#fiche-edit").value;
+  const title = ($("#fiche-emp-title").textContent || "").trim();
+  try {
+    if (ficheSavedId) await apiPatch("job_cards?id=eq." + ficheSavedId, { title, content: text, updated_at: new Date().toISOString() });
+    else { const r = await apiPost("job_cards", { employee_id: ficheEmpId, title, content: text }); if (r && r[0]) ficheSavedId = r[0].id; }
+    toast("تحفظت بطاقة الوظيفة");
+  } catch (e) { toast("الحفظ الدائم يتفعل بعد ترحيل قاعدة البيانات — التعديل يبان عندك دروك"); }
+  $("#fiche-view").innerHTML = ficheRender(text);
+  $("#fiche-edit").classList.add("hidden");
+  $("#fiche-view").classList.remove("hidden");
+  $("#fiche-btn-save").classList.add("hidden");
+  $("#fiche-btn-edit").classList.remove("hidden");
+}
+
 /* ---------- الاستجوابات والتبريرات (الموارد البشرية) ---------- */
 const HRQ_KIND = { absence: "غياب", exit: "خروج مبكر", late: "تأخر", behavior: "سلوك / خطأ", other: "أخرى" };
 const HRQ_TPL = {
@@ -4095,7 +4180,7 @@ async function renderMyQuestionnaires() {
 async function renderHRQuestionnaires() {
   const list = $("#hrq-list"); if (!list) return;
   const empSel = $("#hrq-emp"), kindSel = $("#hrq-kind"), dateInp = $("#hrq-date"), qInp = $("#hrq-question");
-  if (empSel && !empSel.options.length) empSel.innerHTML = staff.filter(e => e.id !== me.id).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("");
+  if (empSel && !empSel.options.length) empSel.innerHTML = staff.filter(e => e.id !== me.id && e.role !== "manager" && e.active !== false).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("");
   const fillTpl = () => { if (qInp) qInp.value = (HRQ_TPL[kindSel.value] || "").replace("{d}", dateInp.value || ""); };
   if (kindSel && !kindSel.dataset.bound) { kindSel.dataset.bound = "1"; kindSel.addEventListener("change", fillTpl); dateInp.addEventListener("change", fillTpl); fillTpl(); }
   const send = $("#hrq-send");
@@ -5150,6 +5235,7 @@ async function renderDashboard() {
    ============================================================ */
 const HR_STATUS = { pending: "بانتظار المصادقة", approved: "تمت المصادقة", returned: "مرجع بملاحظة" };
 async function renderHR() {
+  renderJobCardsList();
   renderHRQuestionnaires();
   renderHRRequests();
   renderHRReplacements();
