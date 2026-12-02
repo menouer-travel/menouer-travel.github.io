@@ -1374,7 +1374,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1745";
+const BUILD_ID = "20261202-1800";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2742,6 +2742,14 @@ function fmtFR(n) { return Number(n || 0).toLocaleString("fr-FR", { minimumFract
 const BUL_MONTHS_FR = ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOÛT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DÉCEMBRE"];
 const SCHED_DAYS_BY_NAME = { "INSAF": 26, "MAROUA": 24, "MARWA": 24, "NOUR": 24, "SIDALI": 26, "ABDELMOUMEN": 26, "HADJER": 24, "CHAHRA": 24, "KARIM": 20 };
 const SCHED_DAYS_BY_EMP = { 2: 26, 3: 24, 4: 24 };
+/* تركيبة الراتب الرسمية (من وصل الراتب): الأساسي + منحة المردودية — تطبق غير إذا مجموع الجدول يساوي الأساسي + المنحة */
+const SALARY_SPLIT_BY_NAME = { "MAROUA": { base: 30000, prime: 15000 }, "MARWA": { base: 30000, prime: 15000 } };
+function salarySplitForName(name, amount) {
+  const total = Number(amount || 0);
+  const up = String(name || "").toUpperCase().replace(/\s+/g, " ");
+  for (const k of Object.keys(SALARY_SPLIT_BY_NAME)) { if (up.includes(k)) { const sp = SALARY_SPLIT_BY_NAME[k]; if (total === sp.base + sp.prime) return { base: sp.base, prime: sp.prime }; } }
+  return { base: total, prime: 0 };
+}
 function schedDaysForName(name) {
   const up = String(name || "").toUpperCase().replace(/\s+/g, " ");
   for (const k of Object.keys(SCHED_DAYS_BY_NAME)) { if (up.includes(k)) return SCHED_DAYS_BY_NAME[k]; }
@@ -2751,8 +2759,8 @@ function isAgreementPaid(name) { return /SABRINA|ADEL/i.test(String(name || ""))
 function bulletinFigures() {
   const base = Number($("#bul-base").value || 0);
   const days = Number($("#bul-abs").value || 0);
-  const daily = base / schedDaysForName(($("#bul-name") || {}).value);
-  const hourly = daily / 7.5;
+  const daily = base / 26;
+  const hourly = daily / 8;
   const lateMin = Number(($("#bul-late-min") || {}).value || 0);
   const extraMin = Number(($("#bul-extra-min") || {}).value || 0);
   const lateRetenue = Math.round(hourly * (lateMin / 60) * 100) / 100;
@@ -2788,10 +2796,10 @@ function loadBulletin(r) {
   const now = new Date();
   $("#bul-period").value = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
   { const empB = empForSalaryName(r.full_name); $("#bul-poste").value = empB ? (empB.job_title || (FICHE_POSTE[empB.role] || {}).title || "") : ""; }
-  $("#bul-base").value = Number(r.amount || 0);
+  $("#bul-base").value = salarySplitForName(r.full_name, r.amount).base;
   $("#bul-abs").value = 0;
   { const lm = $("#bul-late-min"); if (lm) lm.value = 0; const em = $("#bul-extra-min"); if (em) em.value = 0; const nt = $("#bul-att-note"); if (nt) nt.textContent = ""; }
-  $("#bul-prime").value = 0;
+  $("#bul-prime").value = salarySplitForName(r.full_name, r.amount).prime;
   $("#bul-autre").value = 0;
   const commEl0 = $("#bul-comm"); if (commEl0) commEl0.value = 0;
   bulletinRefresh();
@@ -2824,6 +2832,30 @@ async function fillBulletinAttendance() {
     bulletinRefresh();
   } catch (e) {}
 }
+/* عمولات بيع البرامج: ربح صفقات ملف الزبون (deal_buy/deal_sell) للفترة، إذا الزبون ما عندوش دفعات في نفس الفترة (باش الربح ما يتحسبش مرتين) */
+async function dealProfitMap(first, next) {
+  const out = {};
+  try {
+    const cls = (await apiGet("clients?select=id,deal_buy,deal_sell,assigned_employee_id,created_by_id,updated_at&deal_sell=gt.0&limit=1000") || [])
+      .filter(c => c.deal_buy != null && Number(c.deal_sell || 0) > Number(c.deal_buy || 0));
+    if (!cls.length) return out;
+    const pays = await apiGet("payments?select=created_at,bookings(clients(id))&limit=1000") || [];
+    const paidClients = new Set();
+    pays.forEach(p => { const d = String(p.created_at).slice(0, 10); if (d >= first && d < next) { const cid = p.bookings && p.bookings.clients && p.bookings.clients.id; if (cid) paidClients.add(cid); } });
+    cls.forEach(c => {
+      const d = String(c.updated_at || "").slice(0, 10);
+      if (d < first || d >= next) return;
+      if (paidClients.has(c.id)) return;
+      const owner = (c.assigned_employee_id && c.assigned_employee_id !== 1) ? c.assigned_employee_id : c.created_by_id;
+      if (!owner) return;
+      const e = out[owner] || (out[owner] = { profit: 0, sales: 0, count: 0 });
+      e.profit += Number(c.deal_sell || 0) - Number(c.deal_buy || 0);
+      e.sales += Number(c.deal_sell || 0);
+      e.count++;
+    });
+  } catch (e) {}
+  return out;
+}
 async function fillBulletinCommissions() {
   const nameEl = $("#bul-name"), perEl = $("#bul-period"), commEl = $("#bul-comm");
   if (!nameEl || !perEl || !commEl || !perEl.value) return;
@@ -2839,6 +2871,7 @@ async function fillBulletinCommissions() {
       const pays = await apiGet("payments?select=amount,cost,created_at,bookings!inner(stage,created_by_id,clients(assigned_employee_id))&limit=1000") || [];
       let profit = 0;
       pays.forEach(p => { const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; const owner = (bk.clients && bk.clients.assigned_employee_id && bk.clients.assigned_employee_id !== 1) ? bk.clients.assigned_employee_id : bk.created_by_id; if (owner === emp.id) profit += Number(p.amount || 0) - Number(p.cost || 0); });
+      { const dm = (await dealProfitMap(b.first, b.next))[emp.id]; if (dm) profit += dm.profit; }
       sum = Math.round(profit * rate / 100);
     }
     commEl.value = sum; bulletinRefresh();
@@ -3344,9 +3377,10 @@ async function showManualResult(empId, dateStr) {
     let money = "";
     const base = emp.monthly_salary != null ? Number(emp.monthly_salary) : null;
     if (base) {
-      const daily = base / sched, hourly = daily / 7.5;
+      const split = emp.id === 4 && base === 45000 ? { base: 30000, prime: 15000 } : salarySplitForName(emp.name, base);
+      const daily = split.base / 26, hourly = daily / 8;
       const ded = Math.round(daily * absDays + hourly * (late + early) / 60);
-      money = `<div style="margin-top:4px">الخصم التقديري: <strong>${fmt(ded)}</strong> — الصافي التقديري (قبل البريما والعمولات): <strong>${fmt(base - ded)}</strong></div>`;
+      money = `<div style="margin-top:4px">الخصم التقديري: <strong>${fmt(ded)}</strong> — الصافي التقديري (أساسي + منحة المردودية، قبل العمولات): <strong>${fmt(split.base - ded + split.prime)}</strong></div>`;
     }
     box.innerHTML = `<div style="background:rgba(5,150,105,.08);border:1px solid #059669;border-radius:10px;padding:10px">
       <strong>النتيجة المباشرة — ${esc(emp.name)} — شهر <span dir="ltr">${ym}</span></strong>
@@ -3756,6 +3790,7 @@ async function collectStaffDash(ym) {
     }
   });
   comms.forEach(x => { if (x.status === "due" && x.amount != null) get(x.employee_id).dueComm += Number(x.amount); });
+  { const dm = await dealProfitMap(b.first, b.next); Object.keys(dm).forEach(id => { const g = get(Number(id)); g.sales += dm[id].sales; g.salesCount += dm[id].count; g.profit += dm[id].profit; g.dueComm += Math.round(dm[id].profit * commRate / 100); }); }
   return { per, totalProfit, bounds: b };
 }
 async function renderMyDash() {
@@ -3892,7 +3927,8 @@ async function computeSellerReport(type, custom) {
   const pays = (await apiGet("payments?select=amount,cost,created_at,bookings(created_by_id,stage,clients(assigned_employee_id))&limit=1000") || [])
     .filter(p => { if (!p.bookings || p.bookings.stage === "cancelled" || !inRange(p.created_at)) return false; const owner = p.bookings.clients ? p.bookings.clients.assigned_employee_id : null; const eff = (owner && owner !== 1) ? owner : p.bookings.created_by_id; return eff === me.id; });
   const salesAmount = pays.reduce((s, p) => s + Number(p.amount), 0);
-  const profit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
+  let profit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
+  { const nx = new Date(r.to + "T00:00:00"); nx.setDate(nx.getDate() + 1); const dm = (await dealProfitMap(r.from, nx.toISOString().slice(0, 10)))[me.id]; if (dm) profit += dm.profit; }
   const clients = await apiGet("clients?select=*&limit=1000") || [];
   const received = clients.filter(c => c.created_by_id === me.id && inRange(c.created_at));
   const byPr = { interested: 0, very_interested: 0, top: 0 };
