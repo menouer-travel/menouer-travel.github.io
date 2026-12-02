@@ -757,6 +757,50 @@
         <div id="cahiers-list"></div>
       </div>
     </section>
+    <section id="tab-archive" class="tabview hidden">
+      <h2 class="viewtitle">تسيير الأرشيف</h2>
+      <p class="muted">سجل وثائق الشركتين (منور ترافل و ZIAMA GROUP): كل وثيقة برقم مرجعي، صنف، مكان الحفظ الورقي، ونسخة PDF — مع تنبيه قبل انتهاء الصلاحية. القوانين الكاملة في بطاقة «نظام الأرشيف» تحت.</p>
+      <div id="archive-stats"></div>
+      <div class="card">
+        <h3>إضافة وثيقة للأرشيف</h3>
+        <form id="form-archive-doc">
+          <div class="form-grid">
+            <label>عنوان الوثيقة *<input id="ar-title" required placeholder="مثال: السجل التجاري الرئيسي"></label>
+            <label>الشركة
+              <select id="ar-company"><option value="menouer">منور ترافل</option><option value="ziama">ZIAMA GROUP</option><option value="both">الشركتان</option></select></label>
+            <label>الصنف
+              <select id="ar-category">
+                <option value="legal">قانونية وتأسيسية</option><option value="accounting">محاسبة ومالية</option>
+                <option value="hr">موارد بشرية</option><option value="tenders">صفقات وعقود</option>
+                <option value="clients">زبائن وحجوزات</option><option value="commercial">تجارية وتسويق</option><option value="other">أخرى</option>
+              </select></label>
+            <label>تاريخ الوثيقة<input id="ar-docdate" type="date"></label>
+            <label>تاريخ انتهاء الصلاحية<input id="ar-expiry" type="date"></label>
+            <label>مكان الحفظ الورقي<input id="ar-location" placeholder="مثال: خزانة 1 — درج 2"></label>
+            <label>رابط نسخة PDF<input id="ar-fileurl" type="url" placeholder="https://..."></label>
+            <label>مدة الحفظ (سنوات)<input id="ar-retention" type="number" min="0" step="1" placeholder="10"></label>
+          </div>
+          <label>ملاحظات<textarea id="ar-notes" rows="2"></textarea></label>
+          <div class="form-btns"><button class="btn" type="submit">حفظ في الأرشيف</button></div>
+        </form>
+      </div>
+      <div class="card">
+        <h3>سجل الأرشيف</h3>
+        <div class="form-grid">
+          <label>بحث<input id="ar-search" placeholder="عنوان، رقم مرجعي، ملاحظة..."></label>
+          <label>الصنف
+            <select id="ar-filter-cat"><option value="">الكل</option><option value="legal">قانونية وتأسيسية</option><option value="accounting">محاسبة ومالية</option><option value="hr">موارد بشرية</option><option value="tenders">صفقات وعقود</option><option value="clients">زبائن وحجوزات</option><option value="commercial">تجارية وتسويق</option><option value="other">أخرى</option></select></label>
+          <label>الشركة
+            <select id="ar-filter-co"><option value="">الكل</option><option value="menouer">منور ترافل</option><option value="ziama">ZIAMA GROUP</option><option value="both">الشركتان</option></select></label>
+        </div>
+        <div id="archive-list"></div>
+      </div>
+      <div class="card">
+        <h3>نظام الأرشيف — القوانين الخاصة بالوكلاء</h3>
+        <div id="archive-rules"></div>
+        <div class="form-btns"><button class="btn small secondary" type="button" id="btn-archive-rules-print">طباعة / PDF</button></div>
+      </div>
+    </section>
     <section id="tab-admin" class="tabview hidden">
       <h2 class="viewtitle">الإدارة</h2>
       <div class="card">
@@ -1580,6 +1624,7 @@ function permTab(emp, id) {
     case "tenders": return emp.role === "tenders" || emp.role === "accounting";
     case "tendersfeed": return emp.role === "tenders" || emp.role === "accounting";
     case "cahiers": return emp.role === "tenders" || emp.role === "accounting";
+    case "archive": return emp.role === "archive" || emp.role === "accounting";
     default: return false;
   }
 }
@@ -1607,6 +1652,7 @@ const TABS = [
   { id: "tenders",       label: "الصفقات",      show: () => canTab("tenders") },
   { id: "tendersfeed",   label: "العروض",       show: () => canTab("tendersfeed") },
   { id: "cahiers",       label: "دفاتر الشروط", show: () => canTab("cahiers") },
+  { id: "archive",       label: "الأرشيف",      show: () => canTab("archive") },
   { id: "admin",         label: "الإدارة",      show: () => canTab("admin") }
 ];
 function buildNav() {
@@ -1624,7 +1670,7 @@ function switchTab(id) {
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
   ({ home: renderHome, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
      payments: renderPayments, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
-     notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, admin: renderAdmin }[id] || (() => {}))()
+     notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
   refreshNotifBadge();
 }
@@ -4433,6 +4479,7 @@ const FICHE_POSTE = {
   accounting: { title: "المحاسبة", text: "## المهمة\nتحصيل المدفوعات وإصدار الوصولات، ومتابعة مالية الوكالة (الصندوق، البنك، الديون)، وتجهيز الرواتب وملفات الصفقات.\n## إجراءات العمل\n1. استلام الدفع من الزبون (نقدا أو بنكيا) وتسجيلو في ملف الزبون في المنصة وإصدار وصل مرقم — الدفع النقدي يدخل الصندوق والبنكي يدخل البنك آليا.\n2. البيع يبقى «في انتظار التسوية» حتى تأكيد البيع النهائي من الاستقبال.\n3. متابعة الديون والمبالغ المتبقية وتنبيه البائعين.\n4. آخر الشهر: تجهيز ملخص الرواتب (الأساسي، الخصومات، البريما، العمولات) وإرسالو لمصادقة الموارد البشرية.\n5. متابعة إيميلات الوكالة والصفقات ودفاتر الشروط وآجالها.\n## المهام اليومية\n- تسجيل كل دفعة في نفس النهار ومراجعة الصندوق.\n- متابعة الحجوزات الأولية اللي قربت مهلتها.\n- الرد على إيميلات الشركاء والإدارات.\n- تسجيل الحضور والتقرير في المنصة.\n## قواعد\n- حتى دفعة ما تتسجلش بلا وصل.\n- أسماء الموردين تبقى داخلية وما تظهرش في وصولات الزبائن.\n- أيام العمل المبرمجة تاع المحاسبة: 24 يوم في الشهر — كشف الراتب يتحسب عليها (اليومي = الأساسي ÷ 24)." },
   hr: { title: "مدير الموارد البشرية", text: "## المهمة\nمتابعة الحضور والانضباط والرواتب والاستخلافات، وتقييم الموظفين ومرافقة الإدارة في تنظيم الفريق.\n## إجراءات العمل\n1. مراجعة سجلات الحضور (البوانتاج): التأخر بعد سماح 10 دقائق والخروج المبكر يتحسبو بالدقائق.\n2. إرسال الاستجوابات عند الغياب أو الخروج المبكر أو السلوك، ومراجعة التبريرات: المقبول «مبرر»، والمرفوض يتسجل خطأ جودة وينحي منحة الجودة (3,000 دج) تاع الشهر كاملة.\n3. المصادقة على ملخص الرواتب الشهري اللي تجهزو المحاسبة، ولا إرجاعو بملاحظة.\n4. معالجة طلبات إذن الخروج والعطلات (قبول/رفض) وإشعار الموظف بالقرار.\n5. عند غياب أو عطلة أي موظف: تجهيز مخطط الاستخلاف وتعيين المعوّض وإرسالو لمصادقة المدير.\n## المهام اليومية\n- مراجعة حضور النهار والطلبات المعلقة.\n- متابعة الاستجوابات بلا جواب.\n- تقرير موارد بشرية دوري للإدارة.\n## قواعد\n- كل قرار (مصادقة/رفض) يتوثق في المنصة مع السبب.\n## أيام العمل المبرمجة (تضبطها الموارد البشرية في بطاقة الوظيفة — الرواتب تتحسب عليها عند المحاسبة)\n- انصاف: 26 يوم — مروة (المحاسبة): 24 يوم — نور الهدى: 24 يوم (السبت بالتناوب).\n- سيد علي: 26 يوم — عبد المؤمن: 26 يوم — هاجر: 24 يوم — شهرزاد: 24 يوم — عمي كريم: 20 يوم.\n- صبرينة (محاسبة خارجية): مبلغ متفق مسبقا (اتفاقية) على الخدمة المنجزة — بلا بوانتاج، وإذا ما خدمتش ما تخلصش.\n- عادل (الموارد البشرية): مبلغ متفق (اتفاقية) — بلا خصم بوانتاج." },
   tenders: { title: "مكتب الصفقات والمناقصات", text: "## المهمة\nرصد المناقصات والاستشارات (السياحة للوكالة، والطاقة والأشغال لـ ZIAMA) وتجهيز ملفات الترشح وإيداعها في الآجال.\n## إجراءات العمل\n1. متابعة BAOSEM وبوابات الصفقات والإيميلات، وتسجيل كل صفقة في المنصة بمعلومات كاملة (الجهة، المرجع، الولاية، الآجال، ثمن دفتر الشروط ومكان سحبو).\n2. سحب دفتر الشروط في الأجل وتصفيح النسخة الورقية كاملة.\n3. تجهيز الملف من خزنة وثائق الشركة والتأكد من صلاحية كل وثيقة (تنبيه قبل 10 أيام من انتهائها).\n4. إيداع العرض قبل الأجل القانوني ومتابعة النتائج (ناجحة/خاسرة) وأرباحها ومصاريفها.\n## المهام اليومية\n- فحص الإعلانات الجديدة وتنبيه الإدارة والمحاسبة.\n- تحديث حالات الصفقات في المنصة.\n- تسجيل الحضور والتقرير اليومي.\n## قواعد\n- ما كان حتى إيداع بلا مراجعة دفتر الشروط والآجال." },
+  archive: { title: "مسؤول الأرشيف وتسيير الوثائق", text: "## المهمة\nحفظ وتنظيم كل وثائق الشركتين (منور ترافل و ZIAMA GROUP) ورقيا ورقميا، بحيث أي وثيقة تتوجد في دقائق بسجل مرجعي ونسخة PDF.\n## إجراءات العمل\n1. تسجيل كل وثيقة جديدة في تبويب «الأرشيف» في نفس يوم وصولها: عنوان، شركة، صنف، تاريخ، مكان الحفظ الورقي.\n2. مسح الوثيقة PDF وربط النسخة بسجلها — ممنوع أرشفة بلا نسخة رقمية.\n3. إعطاء الرقم المرجعي آليا من المنصة (AR-شركة-صنف-سنة-رقم) وكتابتو على الأصل الورقي.\n4. متابعة تواريخ انتهاء الصلاحية وتنبيه الإدارة والمحاسبة قبل 30 يوم.\n5. الرد على طلبات بحث الفريق في نفس اليوم، وتسجيل أي خروج لوثيقة أصلية (المستلم والسبب) وإرجاعها خلال 48 ساعة.\n## المهام اليومية\n- مراجعة قائمة الصلاحيات القريبة كل صباح.\n- أرشفة وثائق اليوم (عقود، فواتير، ملفات صفقات، ملفات زبائن منتهية).\n- تسجيل الحضور والتقرير اليومي.\n## قواعد\n- وثائق الزبائن والموظفين سرية: لا خروج ولا تصوير ولا إرسال إلا بإذن كتابي من المدير.\n- ممنوع إتلاف أي وثيقة قبل نهاية مدة حفظها، والإتلاف بمحضر موقع من المدير فقط." },
   manager: { title: "المدير العام", text: "## المهمة\nالإشراف العام على الوكالة والشركة: القرارات والمصادقات والمتابعة اليومية للمبيعات والمالية والفريق.\n## إجراءات العمل\n- المصادقة على مخططات الاستخلاف والقرارات الكبرى.\n- متابعة تقارير الموظفين ومؤشرات المبيعات والأرباح.\n- متابعة الصفقات والملفات الاستراتيجية." }
 };
 function ficheRender(text) {
@@ -5242,6 +5289,79 @@ $("#btn-notif-enable") && $("#btn-notif-enable").addEventListener("click", async
 });
 if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js"); } catch (e) {} }
 
+
+/* ============================================================
+   الأرشيف — تسيير وثائق الشركتين
+   ============================================================ */
+const ARCH_CAT_LABEL = { legal: "قانونية وتأسيسية", accounting: "محاسبة ومالية", hr: "موارد بشرية", tenders: "صفقات وعقود", clients: "زبائن وحجوزات", commercial: "تجارية وتسويق", other: "أخرى" };
+const ARCH_CAT_CODE = { legal: "LEG", accounting: "COMPTA", hr: "RH", tenders: "MARCH", clients: "CLI", commercial: "COMM", other: "DIV" };
+const ARCH_RULES = [
+  "الترقيم المرجعي: كل وثيقة تدخل الأرشيف تاخذ رقم مرجعي وحيد بهذا الشكل: AR-<الشركة>-<الصنف>-<السنة>-<رقم تسلسلي> (مثال: AR-MEN-LEG-2026-001). ممنوع أرشفة أي وثيقة بلا رقم مرجعي.",
+  "التصنيف: سبعة أصناف رسمية — قانونية وتأسيسية / محاسبة ومالية / موارد بشرية / صفقات وعقود / زبائن وحجوزات / تجارية وتسويق / أخرى. كل وثيقة في صنف واحد واضح، والشركة محددة (منور ترافل / ZIAMA / الشركتان).",
+  "الرقمنة PDF: كل وثيقة ورقية تُمسح ضوئيا بصيغة PDF واضحة وتتربط بسجلها في المنصة (حقل رابط PDF). الأصل الورقي يبقى في مكانه المسجل في حقل «مكان الحفظ الورقي» — السجل يذكر الخزانة والدرج/العلبة دائما.",
+  "مدد الحفظ: الوثائق المحاسبية والضريبية 10 سنوات على الأقل؛ العقود والسجلات التجارية والوثائق التأسيسية حفظ دائم؛ ملفات الصفقات 10 سنوات من الإيداع؛ ملفات الزبائن (جوازات، حجوزات) 5 سنوات من آخر رحلة؛ وثائق الموظفين طوال مدة العمل + 5 سنوات. ممنوع إتلاف أي وثيقة قبل نهاية مدتها، والإتلاف يكون بمحضر موقع من المدير.",
+  "الصلاحية: أي وثيقة عندها تاريخ انتهاء (سجل تجاري، شهادة، تأمين، رخصة) تُسجل بتاريخ انتهائها، والوكيل ينبه الإدارة والمحاسبة قبل 30 يوم من الانتهاء، ويتابع التجديد حتى يتسجل الإصدار الجديد.",
+  "السرية والوصول: وثائق الزبائن والموظفين سرية — ما تخرج من الأرشيف ولا تتصور ولا تتبعث لأي جهة إلا بإذن كتابي من المدير. كل خروج لوثيقة أصلية يتسجل (التاريخ، المستلم، السبب) وتُرجع في أجل أقصاه 48 ساعة.",
+  "مهام وكيل الأرشيف اليومية: تسجيل الوثائق الجديدة في نفس يوم وصولها، مسحها PDF وربطها بالسجل، الرد على طلبات البحث من الفريق (الوثيقة المطلوبة توصل لصاحبها في نفس اليوم)، ومراجعة قائمة الصلاحيات القريبة كل صباح.",
+  "مراجعة دورية: كل ثلاثي، الوكيل يجرد عينة من السجل ويقارنها بالورقي، ويرفع تقريرا للمدير: وثائق ناقصة النسخ، وثائق قريبة الانتهاء، ووثائق وصلت مدة إتلافها."
+];
+let archDocsCache = [];
+function archRefCode(d) {
+  if (d.ref_code) return d.ref_code;
+  const co = d.company === "ziama" ? "ZIA" : d.company === "both" ? "COM" : "MEN";
+  const yr = String(d.doc_date || d.created_at || "").slice(0, 4) || "----";
+  return "AR-" + co + "-" + (ARCH_CAT_CODE[d.category] || "DIV") + "-" + yr + "-" + d.id;
+}
+async function renderArchive() {
+  const rulesBox = $("#archive-rules");
+  if (rulesBox) rulesBox.innerHTML = ARCH_RULES.map((r, i) => `<p style="margin:6px 0"><strong>${i + 1}.</strong> ${esc(r)}</p>`).join("");
+  let docs = [];
+  try { docs = await apiGet("archive_docs?select=*&order=created_at.desc&limit=500") || []; }
+  catch (e) {
+    $("#archive-list").innerHTML = "<p class='muted'>سجل الأرشيف ينتظر التفعيل (جدول الأرشيف يخلق مع ترحيل المنصة عند المدير).</p>";
+    $("#archive-stats").innerHTML = ""; return;
+  }
+  archDocsCache = docs;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const expSoon = docs.filter(d => d.expiry_date && (new Date(d.expiry_date) - today) / 864e5 <= 30 && (new Date(d.expiry_date) - today) / 864e5 >= 0).length;
+  const expired = docs.filter(d => d.expiry_date && new Date(d.expiry_date) < today).length;
+  const noPdf = docs.filter(d => !d.file_url).length;
+  $("#archive-stats").innerHTML = `<div class="card"><div class="rowline"><span class="grow">مجموع الوثائق المؤرشفة: <strong>${docs.length}</strong></span><span>بلا نسخة PDF: <strong>${noPdf}</strong></span><span>تنتهي خلال 30 يوم: <strong>${expSoon}</strong></span><span>منتهية: <strong style="color:#dc2626">${expired}</strong></span></div></div>`;
+  drawArchiveList();
+}
+function drawArchiveList() {
+  const q = ($("#ar-search") ? $("#ar-search").value : "").trim().toLowerCase();
+  const fc = $("#ar-filter-cat") ? $("#ar-filter-cat").value : "";
+  const fco = $("#ar-filter-co") ? $("#ar-filter-co").value : "";
+  const rows = archDocsCache.filter(d =>
+    (!fc || d.category === fc) && (!fco || d.company === fco) &&
+    (!q || (d.title || "").toLowerCase().includes(q) || archRefCode(d).toLowerCase().includes(q) || (d.notes || "").toLowerCase().includes(q)));
+  $("#archive-list").innerHTML = rows.length ? rows.map(d => `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(d.title)}</strong> <span class="muted ltr">${esc(archRefCode(d))}</span><br><span class="muted">${esc(ARCH_CAT_LABEL[d.category] || d.category || "")} — ${esc(COMPANY_LABEL[d.company] || d.company || "")}${d.doc_date ? " — " + esc(d.doc_date) : ""}${d.location ? " — الحفظ: " + esc(d.location) : ""}${d.retention_years ? " — حفظ " + Number(d.retention_years) + " سنوات" : ""}${d.notes ? " — " + esc(d.notes) : ""}</span></span>${d.expiry_date ? docExpiryBadge(d) : ""}${d.file_url ? `<a class="btn small" href="${esc(d.file_url)}" target="_blank" rel="noopener">PDF</a>` : '<span class="badge b-over">بلا PDF</span>'}${(isManager() || me.role === "accounting" || me.role === "archive") ? `<button class="btn small red" type="button" data-arch-del="${d.id}">حذف</button>` : ""}</div>`).join("")
+    : "<p class='muted'>لا وثائق مطابقة — زيدوا أول وثيقة من النموذج فوق.</p>";
+  $$("#archive-list [data-arch-del]").forEach(b => b.addEventListener("click", async () => { if (!confirm("حذف هذه الوثيقة من سجل الأرشيف؟")) return; try { await apiDelete("archive_docs?id=eq." + b.dataset.archDel); renderArchive(); } catch (e) { toast(e.message); } }));
+}
+$("#form-archive-doc") && $("#form-archive-doc").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const body = { title: $("#ar-title").value.trim(), company: $("#ar-company").value, category: $("#ar-category").value,
+    doc_date: $("#ar-docdate").value || null, expiry_date: $("#ar-expiry").value || null, location: $("#ar-location").value.trim() || null,
+    file_url: $("#ar-fileurl").value.trim() || null, retention_years: $("#ar-retention").value ? Number($("#ar-retention").value) : null,
+    notes: $("#ar-notes").value.trim() || null, created_by_id: me.id };
+  if (!body.title) { toast("عنوان الوثيقة لازم"); return; }
+  try {
+    const yr = String(body.doc_date || new Date().toISOString().slice(0, 10)).slice(0, 4);
+    const co = body.company === "ziama" ? "ZIA" : body.company === "both" ? "COM" : "MEN";
+    const same = archDocsCache.filter(d => d.company === body.company && d.category === body.category && String(d.doc_date || d.created_at || "").slice(0, 4) === yr).length + 1;
+    body.ref_code = "AR-" + co + "-" + (ARCH_CAT_CODE[body.category] || "DIV") + "-" + yr + "-" + String(same).padStart(3, "0");
+    await apiPost("archive_docs", body);
+    await notify([1, 4], "archive", "وثيقة جديدة في الأرشيف: " + body.title + " (" + body.ref_code + ")", null, null);
+    toast("تسجلت في الأرشيف: " + body.ref_code); ev.target.reset(); renderArchive();
+  } catch (e) { toast(e.message); }
+});
+["ar-search", "ar-filter-cat", "ar-filter-co"].forEach(id => { const el = document.getElementById(id); if (el) { el.addEventListener("input", drawArchiveList); el.addEventListener("change", drawArchiveList); } });
+$("#btn-archive-rules-print") && $("#btn-archive-rules-print").addEventListener("click", () => {
+  openPrintDoc("نظام الأرشيف — منور ترافل", "<h2>قوانين نظام الأرشيف الخاصة بالوكلاء</h2>" + ARCH_RULES.map((r, i) => `<p><strong>${i + 1}.</strong> ${esc(r)}</p>`).join(""));
+});
+
 async function renderNotifications() {
   const rows = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=100");
   $("#notifications-list").innerHTML = rows.length ? rows.map(n => `
@@ -5816,7 +5936,7 @@ let adminEmps = [];
 const PERM_TABS = [
   ["dashboard", "لوحة القيادة"], ["mydash", "لوحتي"], ["clients", "الزبائن"], ["bookings", "الحجوزات"], ["offers", "عروض الوكالة"],
   ["payments", "المحاسبة"], ["salaries", "الرواتب"], ["cashbox", "الصندوق"], ["commissions", "العمولات"], ["reports", "التقارير"], ["requests", "طلبات البحث"],
-  ["notifications", "الإشعارات"], ["hr", "الموارد البشرية"]
+  ["notifications", "الإشعارات"], ["hr", "الموارد البشرية"], ["archive", "الأرشيف"]
 ];
 let permEmpId = null;
 function openPerms(emp) {
