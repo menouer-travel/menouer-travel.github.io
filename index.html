@@ -189,6 +189,13 @@
         <h3 style="margin-top:0">مهامي اليوم — رادار المتابعة</h3>
         <div id="home-radar-body"><p class="muted">جارٍ التحميل…</p></div>
       </div>
+      <div class="card" id="home-msg-card">
+        <h3 style="margin-top:0">✉️ إرسال رسالة — للفريق</h3>
+        <label class="flabel">لمن؟</label><select id="home-msg-to" class="finput"></select>
+        <label class="flabel">الرسالة</label><textarea id="home-msg-text" class="finput" rows="3" placeholder="اكتب الرسالة هنا..."></textarea>
+        <button class="btn" type="button" id="home-msg-send" style="margin-top:8px">إرسال الرسالة</button>
+        <p class="muted" style="margin-top:6px">توصل الرسالة للمستلم في حسابو: تخرج لو في الإشعارات وعلى هاتفو.</p>
+      </div>
       <div class="card" id="home-link-card">
         <h3 style="margin-top:0">ربط حسابي — واتساب وإيمايل</h3>
         <div id="home-link-body"><p class="muted">جارٍ التحميل…</p></div>
@@ -3635,6 +3642,7 @@ async function renderMissionsAccounting(body) {
 async function renderMissions(targetBody) {
   const body = targetBody || $("#home-radar-body");
   if (!body) return;
+  if (me.role === "manager") { try { await renderManagerRadar(body); await appendPlannedTasks(body); await appendStudyTourism(body); await appendFundingRequests(body); } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; } return; }
   if (me.role === "accounting") { try { await renderMissionsAccounting(body); await appendPlannedTasks(body); await appendStudyTourism(body); await appendFundingRequests(body); } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; } return; }
   try {
     await loadBookingsJoined();
@@ -3663,6 +3671,34 @@ async function renderMissions(targetBody) {
     await appendStudyTourism(body);
     await appendFundingRequests(body);
   } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; }
+}
+async function renderManagerRadar(body) {
+  await loadBookingsJoined();
+  const now = Date.now(), today = finDateStr(new Date());
+  const tomorrow = finDateStr(new Date(now + 864e5));
+  const active = cacheBookings.filter(b => b.stage !== "cancelled");
+  const stale = active.filter(b => b.stage === "preliminary" && (now - new Date(b.created_at).getTime()) > 48 * 3600e3);
+  const paidWait = active.filter(b => b.stage === "paid");
+  const trips = active.filter(b => b.stage === "confirmed" && b.trip_date && (b.trip_date === today || b.trip_date === tomorrow));
+  const bookedClientIds = new Set(active.map(b => b.client_id));
+  let topClients = [];
+  try { topClients = ((await apiGet("clients?select=*&priority=eq.top&order=created_at.desc&limit=200")) || []).filter(c => !bookedClientIds.has(c.id)).slice(0, 5); } catch (e) {}
+  let poolCount = 0;
+  try { poolCount = ((await apiGet("clients?select=id&assigned_employee_id=is.null&channel=eq.whatsapp&limit=500")) || []).length; } catch (e) {}
+  let unreadCount = 0;
+  try { unreadCount = ((await apiGet("notifications?select=id&employee_id=eq." + me.id + "&is_read=eq.false")) || []).length; } catch (e) {}
+  const waBtn = phone => phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(phone)}">واتساب</a>` : "";
+  const own = id => ` <span class="muted">— عند: ${esc(staffName(id))}</span>`;
+  const sec = (title, items) => items.length ? `<div style="margin-top:8px"><strong>${title} (${items.length})</strong>${items.join("")}</div>` : "";
+  const chip = (n, lbl, tab) => n ? `<button class="btn small secondary" type="button" data-mgr-go="${tab}" style="margin:2px">${lbl}: <strong>${n}</strong></button>` : "";
+  const chips = `<div style="margin-bottom:4px">${chip(poolCount, "زبائن واتساب بلا مسند", "mydash")}${chip(stale.length, "حجوزات أولية عالقة +48 سا", "bookings")}${chip(paidWait.length, "دفعات تستنى تأكيد البيع", "bookings")}${chip(trips.length, "رحلات اليوم/غدا", "bookings")}${chip(unreadCount, "إشعارات غير مقروءة", "notifications")}</div>`;
+  const sections =
+    sec("حجوزات أولية عالقة أكثر من 48 ساعة — في الوكالة كاملة", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}${own(b.created_by_id)}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
+    sec("دفعات مسجلة تستنى تأكيد البيع النهائي", paidWait.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}${own(b.created_by_id)}</span></div>`)) +
+    sec("زبائن «الأكثر أهمية» بلا حجز", topClients.map(c => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}${own(c.assigned_employee_id)}</span>${waBtn(c.phone)}</div>`)) +
+    sec("رحلات مؤكدة اليوم/غدا — في الوكالة كاملة", trips.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} — ${esc(b.trip_date)}${own(b.created_by_id)}</span></div>`));
+  body.innerHTML = chips + (sections || "<p class='muted'>ما كاين حتى أولوية عاجلة في الوكالة اليوم — كلش مرتب.</p>");
+  body.querySelectorAll("[data-mgr-go]").forEach(btn => btn.addEventListener("click", () => switchTab(btn.dataset.mgrGo)));
 }
 function currentRadarBody() {
   return $("#home-radar-body");
@@ -5636,8 +5672,26 @@ function bindHomePeriod() {
     renderHome();
   });
 }
+function initHomeMsg() {
+  const sel = $("#home-msg-to"), btn = $("#home-msg-send");
+  if (!sel || !btn || !me) return;
+  sel.innerHTML = `<option value="all">الكل — جميع الفريق</option>` + staff.filter(e => e.id !== me.id).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("");
+  if (btn.dataset.bound) return;
+  btn.dataset.bound = "1";
+  btn.addEventListener("click", async () => {
+    const txt = ($("#home-msg-text").value || "").trim();
+    if (!txt) { toast("اكتب الرسالة أولا"); return; }
+    const v = sel.value;
+    const ids = v === "all" ? staff.filter(e => e.id !== me.id).map(e => e.id) : [Number(v)];
+    if (!ids.length) { toast("ما كاين حتى مستلم"); return; }
+    await notify(ids, "message", "✉️ رسالة من " + me.name + ": " + txt, null, null);
+    $("#home-msg-text").value = "";
+    toast("تبعتت الرسالة — توصل في إشعارات المستلم وهاتفو");
+  });
+}
 async function renderHome() {
   bindHomePeriod();
+  initHomeMsg();
   renderMyQuestionnaires();
   const kpis = $("#home-kpis");
   try {
