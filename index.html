@@ -310,8 +310,18 @@
         <div id="acct-dash-body" style="margin-top:10px"></div>
       </div>
       <div class="card hidden" id="myq-card" style="border:1.5px solid var(--amber)">
-        <h3 style="margin-top:0">الاستجوابات والتبريرات</h3>
+        <h3 style="margin-top:0">الاستجوابات والتبريرات والطلبات</h3>
         <div id="myq-list"></div>
+        <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
+          <h4 style="margin:0 0 6px">طلباتي — إذن خروج / عطلة</h4>
+          <label class="flabel">نوع الطلب</label><select id="rq-kind" class="finput"><option value="exit">إذن خروج (نخرج قبل الوقت)</option><option value="leave">طلب عطلة</option></select>
+          <label class="flabel">التاريخ (للخروج) / من (للعطلة)</label><input id="rq-date" class="finput" type="date">
+          <label class="flabel">إلى (للعطلة برك)</label><input id="rq-dateto" class="finput" type="date">
+          <label class="flabel">ساعة الخروج (لإذن الخروج برك)</label><input id="rq-time" class="finput" placeholder="مثال: 14:00">
+          <label class="flabel">السبب</label><textarea id="rq-reason" class="finput" rows="2" placeholder="اكتب سبب الطلب"></textarea>
+          <button class="btn small" type="button" id="rq-send" style="margin-top:8px">إرسال الطلب</button>
+          <div id="myq-reqs" style="margin-top:8px"></div>
+        </div>
         <details style="margin-top:8px"><summary class="muted">تقديم تبرير (غياب / خروج مبكر / تأخر)</summary>
           <div style="margin-top:8px">
             <label class="flabel">النوع</label><select id="myq-j-kind" class="finput"><option value="absence">غياب</option><option value="exit">خروج مبكر</option><option value="late">تأخر</option></select>
@@ -600,6 +610,11 @@
         </div>
         <label class="flabel">نص الاستجواب</label><textarea id="hrq-question" class="finput" rows="2"></textarea>
         <div id="hrq-list" style="margin-top:10px"></div>
+      </div>
+      <div class="card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">طلبات الموظفين — إذن خروج / عطلة</h3>
+        <p class="muted">الطلبات اللي يبعثها الموظفون من صفحة حسابهم: وافق ولا ارفض، والقرار يوصل للموظف كإشعار.</p>
+        <div id="hrreq-list"></div>
       </div>
       <div class="card">
         <h3>مراجعة الرواتب والبريما والغيابات</h3>
@@ -1250,7 +1265,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-0930";
+const BUILD_ID = "20261202-1100";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1460,9 +1475,9 @@ function permTab(emp, id) {
 }
 function canTab(id) { return permTab(me, id); }
 function clientsScope() {
-  if (!me || me.role === "manager") return "all";
+  if (!me || me.role === "manager" || me.role === "accounting") return "all";
   const p = me.permissions || {};
-  return p.clients_scope === "own" ? "own" : "all";
+  return p.clients_scope === "all" ? "all" : "own";
 }
 const TABS = [
   { id: "home",          label: "الرئيسية",     show: () => canTab("home") },
@@ -3228,6 +3243,7 @@ function currentRadarBody() {
   return $("#home-radar-body");
 }
 async function appendStudyTourism(body) {
+  if (me && me.role === "hr") return;
   try {
     const isStudy = t => /دراس|ugrad/i.test(String(t || ""));
     const cls = await apiGet("clients?select=id,first_name,last_name,phone,interest,priority,follow_status,assigned_employee_id,created_at&order=created_at.desc&limit=1000") || [];
@@ -3423,6 +3439,15 @@ async function renderMyDash() {
         <p class="muted">قيد المتابعة حاليا: ${g.following} — بدلي الجدد لمتابعة ولا بيع من سجل الزبائن.</p>
         ${g.waitingList.map(c => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}</span><span class="badge">${PRIORITY_LABEL[c.priority] || ""}</span>${c.phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(c.phone)}">واتساب</a>` : ""}</div>`).join("")}
       </div>`;
+    body.innerHTML += `<div class="card"><h3>طلباتي — إذن خروج / عطلة</h3>
+      <label class="flabel">نوع الطلب</label><select id="mdrq-kind" class="finput"><option value="exit">إذن خروج (نخرج قبل الوقت)</option><option value="leave">طلب عطلة</option></select>
+      <label class="flabel">التاريخ (للخروج) / من (للعطلة)</label><input id="mdrq-date" class="finput" type="date">
+      <label class="flabel">إلى (للعطلة برك)</label><input id="mdrq-dateto" class="finput" type="date">
+      <label class="flabel">ساعة الخروج (لإذن الخروج برك)</label><input id="mdrq-time" class="finput" placeholder="مثال: 14:00">
+      <label class="flabel">السبب</label><textarea id="mdrq-reason" class="finput" rows="2" placeholder="اكتب سبب الطلب"></textarea>
+      <button class="btn small" type="button" id="mdrq-send" style="margin-top:8px">إرسال الطلب</button>
+      <div id="md-reqs" style="margin-top:8px"></div></div>`;
+    bindHrReqForm("md"); renderMyRequests();
   } catch (err) { body.innerHTML = "<p class='muted'>" + esc(err.message) + "</p>"; }
 }
 $("#btn-mydash-refresh") && $("#btn-mydash-refresh").addEventListener("click", () => renderMyDash());
@@ -3975,6 +4000,7 @@ async function renderMyQuestionnaires() {
       toast("تبعث الجواب"); renderMyQuestionnaires();
     } catch (e) { toast(e.message); }
   }));
+  bindHrReqForm(""); renderMyRequests();
   const send = $("#myq-j-send");
   if (send && !send.dataset.bound) { send.dataset.bound = "1"; send.addEventListener("click", async () => {
     const kind = $("#myq-j-kind").value, date = $("#myq-j-date").value, txt = $("#myq-j-text").value.trim();
@@ -4034,6 +4060,65 @@ async function renderHRQuestionnaires() {
       await apiPost("incidents", { employee_id: r.employee_id, incident_date: r.ref_date || finDateStr(new Date()), type: HRQ_INC_TYPE[r.kind] || "أخرى", severity: "medium", description: ("استجواب/تبرير مرفوض — " + (r.question || "") + " — جواب الموظف: " + (r.answer || "بلا جواب")).slice(0, 500), recorded_by_id: me.id });
       await hrqNotify([r.employee_id], "تبريرك (" + (HRQ_KIND[r.kind] || r.kind) + " — " + (r.ref_date || "") + ") ما تقبلش: تسجل خطأ جودة وينحي منحة الجودة تاع هذا الشهر.");
       toast("ترفض وتسجل خطأ جودة"); renderHRQuestionnaires();
+    } catch (e) { toast(e.message); }
+  }));
+}
+
+
+/* ---------- طلبات الموظفين: إذن خروج / عطلة ---------- */
+const HRREQ_KIND = { exit: "إذن خروج", leave: "طلب عطلة" };
+const HRREQ_STATUS = { pending: "في الانتظار", approved: "مقبول", refused: "مرفوض" };
+function hrReqLine(r) {
+  return "• " + (HRREQ_KIND[r.kind] || r.kind) + " — " + esc(r.req_date || "") + (r.kind === "leave" && r.date_to ? " إلى " + esc(r.date_to) : "") + (r.time_text ? " — " + esc(r.time_text) : "") + " — <strong>" + (HRREQ_STATUS[r.status] || r.status) + "</strong>" + (r.reason ? " — " + esc(r.reason) : "");
+}
+async function renderMyRequests() {
+  const targets = [$("#myq-reqs"), $("#md-reqs")].filter(Boolean);
+  if (!targets.length || !me) return;
+  let rows = [];
+  try { rows = await apiGet("hr_requests?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=20") || []; }
+  catch (e) { targets.forEach(t => t.innerHTML = "<p class='muted'>الطلبات تتفعل بعد تنفيذ الترحيل في قاعدة البيانات.</p>"); return; }
+  const html = rows.length ? "<h4 style='margin:6px 0 4px'>طلباتي الأخيرة</h4>" + rows.map(r => `<div class="muted" style="padding:4px 0;border-bottom:1px solid var(--border)">${hrReqLine(r)}</div>`).join("") : "<p class='muted'>ما عندك حتى طلب مرسل.</p>";
+  targets.forEach(t => t.innerHTML = html);
+}
+function bindHrReqForm(p) {
+  const btn = $("#" + p + "rq-send");
+  if (!btn || btn.dataset.bound) return;
+  btn.dataset.bound = "1";
+  btn.addEventListener("click", async () => {
+    const kind = $("#" + p + "rq-kind").value;
+    const date = $("#" + p + "rq-date").value;
+    const dateTo = $("#" + p + "rq-dateto").value;
+    const time = $("#" + p + "rq-time").value.trim();
+    const reason = $("#" + p + "rq-reason").value.trim();
+    if (!date || !reason) { toast("عمر التاريخ والسبب"); return; }
+    try {
+      await apiPost("hr_requests", { employee_id: me.id, kind, req_date: date, date_to: kind === "leave" && dateTo ? dateTo : null, time_text: kind === "exit" && time ? time : null, reason, status: "pending" });
+      await hrqNotify([hrqHrId(), 1], "طلب جديد: " + staffName(me.id) + " — " + (HRREQ_KIND[kind] || kind) + " نهار " + date + " — بانتظار قرار الموارد البشرية.");
+      $("#" + p + "rq-reason").value = "";
+      toast("تبعث الطلب"); renderMyRequests();
+    } catch (e) { toast(e.message); }
+  });
+}
+async function renderHRRequests() {
+  const list = $("#hrreq-list"); if (!list) return;
+  let rows = [];
+  try { rows = await apiGet("hr_requests?select=*&order=created_at.desc&limit=100") || []; }
+  catch (e) { list.innerHTML = "<p class='muted'>جدول الطلبات مازال ما تفعلش في قاعدة البيانات (بانتظار تنفيذ الترحيل).</p>"; return; }
+  const pend = rows.filter(r => r.status === "pending");
+  const done = rows.filter(r => r.status !== "pending").slice(0, 10);
+  const rowHtml = (r, actions) => `<div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px">
+    <div><strong>${esc(staffName(r.employee_id))}</strong> — ${hrReqLine(r)}</div>${actions}</div>`;
+  list.innerHTML =
+    (pend.length ? pend.map(r => rowHtml(r, `<div style="margin-top:6px"><button class="btn small green" type="button" data-hrreq-ok="${r.id}">موافقة</button> <button class="btn small" type="button" data-hrreq-ko="${r.id}" style="background:#dc2626">رفض</button></div>`)).join("") : "<p class='muted'>لا طلبات في الانتظار.</p>") +
+    (done.length ? "<h4 style='margin:12px 0 6px'>المحسومة أخيرا</h4>" + done.map(r => rowHtml(r, "")).join("") : "");
+  $$("#hrreq-list [data-hrreq-ok], #hrreq-list [data-hrreq-ko]").forEach(btn => btn.addEventListener("click", async () => {
+    const ok = btn.dataset.hrreqOk != null;
+    const id = Number(ok ? btn.dataset.hrreqOk : btn.dataset.hrreqKo);
+    const r = rows.find(x => x.id === id); if (!r) return;
+    try {
+      await apiPatch("hr_requests?id=eq." + id, { status: ok ? "approved" : "refused", decided_by_id: me.id });
+      await hrqNotify([r.employee_id], "طلبك (" + (HRREQ_KIND[r.kind] || r.kind) + " — " + (r.req_date || "") + ") " + (ok ? "تقبل. بالتوفيق." : "ترفض. شوف مع الموارد البشرية للتفاصيل."));
+      toast(ok ? "توافق على الطلب" : "ترفض الطلب"); renderHRRequests();
     } catch (e) { toast(e.message); }
   }));
 }
@@ -4935,6 +5020,7 @@ async function renderDashboard() {
 const HR_STATUS = { pending: "بانتظار المصادقة", approved: "تمت المصادقة", returned: "مرجع بملاحظة" };
 async function renderHR() {
   renderHRQuestionnaires();
+  renderHRRequests();
   const box = $("#hr-approvals");
   try {
     const rows = await apiGet("hr_approvals?select=*&order=created_at.desc&limit=50") || [];
