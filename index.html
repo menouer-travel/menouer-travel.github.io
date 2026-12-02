@@ -1166,13 +1166,13 @@
 
 <div id="modal-client-detail" class="modal hidden">
   <div class="box">
-    <h3 id="cd-title">ملف الزبون</h3>
+    <div class="rowline"><h3 id="cd-title" class="grow" style="margin:0">ملف الزبون</h3><button class="btn" type="button" data-close>→ عودة للقائمة</button></div>
     <div id="cd-body"></div>
     <div class="form-btns">
       <button class="btn" type="button" id="cd-book">حجز أولي</button>
       <button class="btn secondary" type="button" id="cd-delegate">تفويض المتابعة</button>
       <button class="btn secondary" type="button" id="cd-edit">تعديل الزبون</button>
-      <button class="btn gray" type="button" data-close>إغلاق</button>
+      <button class="btn" type="button" data-close>عودة للقائمة</button>
     </div>
   </div>
 </div>
@@ -1315,7 +1315,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1330";
+const BUILD_ID = "20261202-1400";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1887,6 +1887,7 @@ async function openClientDetail(c) {
     <div class="rowline" style="background:rgba(22,163,74,.07);border:1px solid rgba(22,163,74,.35);border-radius:10px;padding:8px;margin:8px 0"><span>مبلغ البيع: <strong>${c.deal_sell != null ? fmt(c.deal_sell) : "—"}</strong></span><span>مجموع المدفوع: <strong>${fmt(paid)}</strong></span><span>الباقي (كريدي): <strong>${c.deal_sell != null ? fmt(Number(c.deal_sell) - paid) : "—"}</strong></span>${canAccount() ? `<button class="btn small green" type="button" id="cd-pay-main">تسجيل دفع</button>` : ""}</div>
     <div class="rowline" style="align-items:center"><span class="muted">سجل التواصل مع هذا الزبون:</span><span><button class="btn small" type="button" data-clog="msg_sent">📩 رسالة مرسلة</button> <button class="btn small secondary" type="button" data-clog="msg_replied">↩️ رد على رسالة</button> <button class="btn small secondary" type="button" data-clog="call_in">📞 مكالمة واردة</button></span></div>
     <div class="rowline muted"><span id="cd-clog-counts">تواصل اليوم مع هذا الزبون: ...</span></div>
+    <div id="cd-wa-chat"></div>
     <div class="rowline muted"><span>مسند إلى: ${esc(staffName(c.assigned_employee_id))}</span><span>تاريخ التسجيل: ${esc(String(c.created_at).slice(0, 10))}</span></div>
     ${(c.address || c.rc_number || c.nif || c.nis || c.ai_number) ? `<div class="rowline muted"><span>بيانات الفوترة: ${[c.address ? "العنوان: " + esc(c.address) : "", c.rc_number ? "RC: " + esc(c.rc_number) : "", c.nif ? "NIF: " + esc(c.nif) : "", c.nis ? "NIS: " + esc(c.nis) : "", c.ai_number ? "AI: " + esc(c.ai_number) : ""].filter(Boolean).join(" — ")}</span></div>` : ""}
     ${sharesFor(c.id).length ? `<div class="rowline muted"><span>متابعة مفوَّضة إلى: ${sharesFor(c.id).map(s => esc(staffName(s.to_employee_id))).join("، ")}</span></div>` : ""}
@@ -1897,7 +1898,12 @@ async function openClientDetail(c) {
     ${mine.length ? mine.map(b => `<div style="padding:5px 0;border-bottom:1px solid var(--border)"><div class="rowline"><span class="grow">${esc(b.service || "")}${b.trip_date ? " — رحلة " + esc(b.trip_date) : ""}</span><span class="badge ${STAGE_CLASS[b.stage]}">${STAGE_LABEL[b.stage]}</span>${canAccount() && b.stage !== "cancelled" && b.stage !== "paid" ? `<button class="btn small green" type="button" data-cd-pay="${b.id}">تم الدفع</button>` : ""}${(canAccount() || isManager() || b.created_by_id === me.id) ? `<button class="btn small secondary" type="button" data-cd-edit="${b.id}">تعديل</button>` : ""}</div>${(b.payments || []).map(p => `<div class="rowline muted" style="padding:3px 0"><span class="grow">دفعة: ${fmt(Number(p.amount))} — وصل <span class="ltr">${esc(p.receipt_number || "")}</span> — ${esc(String(p.created_at).slice(0, 10))}</span>${canAccount() ? `<button class="btn small secondary" type="button" data-cd-rcpt="${p.id}" data-bk="${b.id}">طباعة وصل الدفع</button>` : ""}</div>`).join("")}</div>`).join("") : "<p class='muted'>لا توجد حجوزات بعد.</p>"}`;
   try {
     const cds = await apiGet("debts?select=*&client_id=eq." + c.id + "&order=created_at.desc") || [];
-    const cdBox = $("#cd-debts");
+    try {
+    const wrows = await apiGet("whatsapp_chats?select=*&client_id=eq." + c.id + "&limit=1") || [];
+    const wEl = $("#cd-wa-chat");
+    if (wEl && wrows.length) { const w = wrows[0]; wEl.innerHTML = `<div class="card" style="margin:8px 0"><h4 style="margin:0 0 6px">محادثة الواتساب مع الروبوت</h4><div class="muted">رسائل واردة: ${w.msgs_in} — صادرة: ${w.msgs_out}</div><div style="white-space:pre-wrap;margin-top:6px">${esc(w.history || "")}</div></div>`; }
+  } catch (e) {}
+  const cdBox = $("#cd-debts");
     if (cdBox) cdBox.innerHTML = cds.length ? cds.map(d => `<div class="rowline" style="padding:4px 0;border-bottom:1px solid var(--border)"><span class="grow">${d.direction === "receivable" ? "دين لنا عند الزبون" : "دين علينا للزبون"}${d.label ? " — " + esc(d.label) : ""} — الباقي <strong>${fmt(Number(d.amount_total) - Number(d.amount_paid))}</strong>${d.due_date ? ` — تاريخ التسديد <span class="ltr">${esc(d.due_date)}</span>` : ""}</span>${Number(d.amount_total) - Number(d.amount_paid) <= 0 ? '<span class="badge b-conf">مسدد</span>' : ""}</div>`).join("") : "<p class='muted'>لا توجد ديون مرتبطة بهذا الزبون — اربطي الدين بالزبون عند تسجيلو في سجل الديون.</p>";
   } catch (e) {}
   $$("#cd-body [data-cd-pay]").forEach(btn => btn.addEventListener("click", () => {
@@ -1952,6 +1958,16 @@ async function loadShares() {
   catch (e) { allShares = allShares || []; }
 }
 function sharesFor(clientId) { return (allShares || []).filter(s => s.client_id === clientId); }
+async function claimClient(c) {
+  if (!c) return false;
+  if (c.assigned_employee_id === me.id) return true;
+  if (c.assigned_employee_id) return false;
+  try {
+    const rows = await apiPatch("clients?id=eq." + c.id + "&assigned_employee_id=is.null", { assigned_employee_id: me.id });
+    if (rows && rows.length) { c.assigned_employee_id = me.id; return true; }
+    return false;
+  } catch (e) { return false; }
+}
 function sharedWithMe(clientId) { return (allShares || []).some(s => s.client_id === clientId && s.to_employee_id === (me && me.id)); }
 let dgClient = null;
 function openDelegateModal(c) {
@@ -3529,6 +3545,41 @@ async function renderMyDash() {
         <div style="margin-top:8px">${myc.length ? myc.map((c, i) => `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — ${esc(c.interest || "")} <span class="muted">${esc(c.phone || "")}</span></span><span class="badge">${PRIORITY_LABEL[c.priority] || ""}</span><button class="btn small secondary" type="button" data-md-client="${i}">الملف</button></div>`).join("") : "<p class='muted'>ما عندك حتى زبون مسند ليك بعد.</p>"}</div></div>`;
       const addB = $("#md-add-client"); if (addB) addB.addEventListener("click", () => openClientModal(null));
       $$("#mydash-body [data-md-client]").forEach(btn => btn.addEventListener("click", () => openClientDetail(myc[Number(btn.dataset.mdClient)])));
+    } catch (e) {}
+    try {
+      if (me.role === "reception" || me.can_sell === true) {
+        const pool = await apiGet("clients?select=*&assigned_employee_id=is.null&channel=eq.whatsapp&order=created_at.desc&limit=100") || [];
+        if (pool.length) {
+          body.innerHTML += `<div class="card" style="border:1.5px solid var(--violet)"><h3>زبائن واتساب جدد — بلا مسند (${pool.length})</h3><p class="muted">هاذو زبائن تكلموا مع الروبوت. أول وحدة تضغط «واتساب» وتتواصل مع الزبون يولي الزبون تاعها آليا ويختفي من عند الباقي.</p>${pool.map((c, i) => `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — ${esc(c.interest || "")} <span class="muted">${esc(c.phone || "")}</span></span><span class="badge">${PRIORITY_LABEL[c.priority] || ""}</span><button class="btn small green" type="button" data-pool-wa="${i}">واتساب</button><button class="btn small secondary" type="button" data-pool-file="${i}">الملف</button></div>`).join("")}</div>`;
+          $$("#mydash-body [data-pool-wa]").forEach(btn => btn.addEventListener("click", async () => {
+            const c = pool[Number(btn.dataset.poolWa)];
+            const ok = await claimClient(c);
+            if (!ok) { toast("هذا الزبون تحجز من زميلة قبل"); renderMyDash(); return; }
+            window.open(waClientLink(c), "_blank");
+            setTimeout(renderMyDash, 800);
+          }));
+          $$("#mydash-body [data-pool-file]").forEach(btn => btn.addEventListener("click", () => openClientDetail(pool[Number(btn.dataset.poolFile)])));
+        }
+      }
+    } catch (e) {}
+    try {
+      const chats = await apiGet("whatsapp_chats?select=*&order=updated_at.desc&limit=60") || [];
+      if (chats.length) {
+        const ids = [...new Set(chats.map(x => x.client_id).filter(Boolean))];
+        const cmap = {};
+        if (ids.length) { const cls = await apiGet("clients?select=id,first_name,last_name,phone,interest,priority,assigned_employee_id&id=in.(" + ids.join(",") + ")&limit=200") || []; cls.forEach(x => cmap[x.id] = x); }
+        const visible = (me.role === "reception" || isManager()) ? chats : chats.filter(x => { const cl = cmap[x.client_id]; return cl && cl.assigned_employee_id === me.id; });
+        if (visible.length) {
+          body.innerHTML += `<div class="card"><h3>محادثات الواتساب — الروبوت</h3><p class="muted">آخر الرسائل اللي استلمها الروبوت واللي بعثها. اضغط «واتساب» باش تكمل مع الزبون بنفسك — أول تواصل يحجز الزبون ليك.</p>${visible.map((x, i) => { const cl = cmap[x.client_id]; const owner = cl ? cl.assigned_employee_id : null; const lastTxt = (x.last_in_at && (!x.last_out_at || x.last_in_at >= x.last_out_at)) ? ("وارد: " + (x.last_in_text || "")) : ("صادر: " + (x.last_out_text || "")); return `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(x.client_name || (cl ? fullName(cl) : ""))}</strong> <span class="muted">${esc(x.phone || "")}</span><div class="muted">${esc(String(lastTxt).slice(0, 90))}</div></span><span class="badge">${cl ? (PRIORITY_LABEL[cl.priority] || "") : ""}</span>${owner && owner !== me.id ? `<span class="muted">عند ${esc(staffName(owner))}</span>` : `<button class="btn small green" type="button" data-chat-wa="${i}">واتساب</button>`}</div>`; }).join("")}</div>`;
+          $$("#mydash-body [data-chat-wa]").forEach(btn => btn.addEventListener("click", async () => {
+            const x = visible[Number(btn.dataset.chatWa)]; const cl = cmap[x.client_id];
+            if (cl && !cl.assigned_employee_id) { const ok = await claimClient(cl); if (!ok) { toast("هذا الزبون تحجز من زميلة قبل"); renderMyDash(); return; } }
+            const phone = (cl && cl.phone) || x.phone || "";
+            if (phone) window.open("https://wa.me/" + waPhone(phone), "_blank");
+            if (cl && !cl.assigned_employee_id) setTimeout(renderMyDash, 800);
+          }));
+        }
+      }
     } catch (e) {}
   } catch (err) { body.innerHTML = "<p class='muted'>" + esc(err.message) + "</p>"; }
 }
