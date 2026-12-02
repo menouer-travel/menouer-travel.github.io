@@ -1265,7 +1265,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1100";
+const BUILD_ID = "20261202-1115";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1489,7 +1489,7 @@ const TABS = [
   { id: "payments",      label: "المحاسبة",     show: () => canTab("payments") },
   { id: "salaries",      label: "الرواتب",      show: () => canTab("salaries") },
   { id: "cashbox",       label: "الصندوق",      show: () => canTab("cashbox") },
-  { id: "commissions",   label: "العمولات",     show: () => canTab("commissions") },
+  { id: "commissions",   label: "العمولات",     show: () => false },
   { id: "reports",       label: "التقارير",     show: () => canTab("reports") },
   { id: "requests",      label: "طلبات البحث",  show: () => canTab("requests") },
   { id: "notifications", label: "الإشعارات",    show: () => canTab("notifications") },
@@ -1520,11 +1520,11 @@ function switchTab(id) {
 }
 async function refreshNotifBadge() {
   const badge = $("#nav-notif-badge");
-  if (!badge || !me) return;
+  if (!me) return;
   try {
     const rows = await apiGet("notifications?select=id&employee_id=eq." + me.id + "&is_read=eq.false");
     const n = rows ? rows.length : 0;
-    badge.textContent = n; badge.classList.toggle("hidden", n === 0);
+    $$("#nav-notif-badge, .js-notif-badge").forEach(b => { b.textContent = n; b.classList.toggle("hidden", n === 0); });
     if (typeof registerPushSub === "function" && (!registerPushSub._t || Date.now() - registerPushSub._t > 600000)) { registerPushSub._t = Date.now(); registerPushSub(); }
     if ("setAppBadge" in navigator) { try { if (n > 0) navigator.setAppBadge(n); else navigator.clearAppBadge(); } catch (e) {} }
   } catch (e) { /* ignore */ }
@@ -4931,7 +4931,7 @@ async function renderHome() {
   } catch (e) { $("#home-notifs").innerHTML = ""; }
   renderHomeLink();
   const nav = $("#home-nav");
-  nav.innerHTML = TABS.filter(t => t.show() && t.id !== "home").map(t => `<button class="btn secondary" type="button" data-goto="${t.id}" style="padding:14px 8px">${t.label}</button>`).join("");
+  nav.innerHTML = TABS.filter(t => t.show() && t.id !== "home").map(t => `<button class="btn secondary" type="button" data-goto="${t.id}" style="padding:14px 8px;position:relative">${t.label}${t.id === "notifications" ? '<span class="nbadge js-notif-badge hidden">0</span>' : ""}</button>`).join("");
   $$("#home-nav [data-goto]").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.goto)));
   const rb = $("#home-radar-body");
   if (rb) {
