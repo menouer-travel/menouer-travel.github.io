@@ -341,6 +341,7 @@
           <option value="interested">مهتم</option>
         </select>
         <button class="btn" id="btn-add-client" type="button">+ زبون جديد</button>
+        <button class="btn secondary" id="btn-clients-org" type="button">المنظمات فقط</button>
         <button class="btn secondary" id="btn-clients-view" type="button">عرض: جدول</button>
         <button class="btn secondary" id="btn-clients-xlsx" type="button">تصدير Excel</button>
         <button class="btn secondary" id="btn-clients-pdf" type="button">تصدير PDF</button>
@@ -835,7 +836,7 @@
     <h3 id="client-modal-title">زبون جديد</h3>
     <form id="form-client">
       <input type="hidden" id="cl-id">
-      <label class="flabel">الاسم</label>
+      <label class="flabel" id="cl-first-label">الاسم</label>
       <input id="cl-first" class="finput" type="text" required maxlength="60">
       <label class="flabel">اللقب</label>
       <input id="cl-last" class="finput" type="text" maxlength="60">
@@ -845,6 +846,7 @@
       <select id="cl-channel" class="finput">
         <option value="whatsapp">واتساب</option><option value="phone">هاتف</option>
         <option value="facebook">فيسبوك</option><option value="instagram">إنستغرام</option>
+        <option value="tiktok">تيك توك</option><option value="website">الموقع</option>
         <option value="visit">زيارة للوكالة</option><option value="other">أخرى</option>
       </select>
       <label class="flabel">نوع الزبون</label>
@@ -852,6 +854,8 @@
         <option value="individual">فردي</option><option value="group">مجموعة</option>
         <option value="org">منظمة / شركة</option>
       </select>
+      <label class="flabel">رقم الجواز / بطاقة التعريف الوطنية</label>
+      <input id="cl-passport" class="finput" type="text" maxlength="40">
       <label class="flabel">العنوان (للشركات والمؤسسات — للفوترة)</label>
       <input id="cl-address" class="finput" type="text" maxlength="120">
       <label class="flabel">رقم السجل التجاري RC (للشركات)</label>
@@ -1303,7 +1307,7 @@ const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
 const PRIORITY_LABEL = { interested: "مهتم", very_interested: "مهتم جدا", top: "الأكثر أهمية", booked: "تم تأكيد الحجز" };
 const PRIORITY_CLASS = { interested: "b-int", very_interested: "b-very", top: "b-top", booked: "b-booked" };
-const CHANNEL_LABEL = { whatsapp: "واتساب", phone: "هاتف", facebook: "فيسبوك", instagram: "إنستغرام", visit: "زيارة للوكالة", other: "أخرى" };
+const CHANNEL_LABEL = { whatsapp: "واتساب", phone: "هاتف", facebook: "فيسبوك", instagram: "إنستغرام", tiktok: "تيك توك", website: "الموقع", visit: "زيارة للوكالة", other: "أخرى" };
 const CLIENT_TYPE_LABEL = { individual: "فردي", group: "مجموعة", org: "منظمة / شركة" };
 const STAGE_LABEL = { preliminary: "حجز أولي — بانتظار الدفع", paid: "مدفوع — بانتظار تأكيد البيع", confirmed: "بيع مؤكد", cancelled: "ملغي" };
 const STAGE_CLASS = { preliminary: "b-pre", paid: "b-paid", confirmed: "b-conf", cancelled: "b-canc" };
@@ -1315,7 +1319,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1415";
+const BUILD_ID = "20261202-1430";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1634,7 +1638,7 @@ async function renderAcctDash() {
   const turnover = pays.reduce((s, p) => s + Number(p.amount), 0);
   const profit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
   const cls = (cacheClients || []).filter(c => inAcctRange(c.created_at));
-  const msgSocial = cls.filter(c => ["whatsapp", "facebook", "instagram"].includes(c.channel)).length;
+  const msgSocial = cls.filter(c => ["whatsapp", "facebook", "instagram", "tiktok", "website"].includes(c.channel)).length;
   const groups = cls.filter(c => c.client_type === "group" || c.client_type === "org").length;
   const box = (label, val) => `<div style="flex:1 1 128px;background:rgba(124,58,237,.06);border:1px solid var(--border);border-radius:12px;padding:10px;text-align:center"><div style="font-size:21px;font-weight:900;color:var(--violet)">${val}</div><div class="muted" style="font-size:12.5px">${label}</div></div>`;
   $("#acct-dash-body").innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:8px">
@@ -1663,6 +1667,7 @@ async function renderClients() {
   if (canAccount()) renderAcctDash().catch(() => {});
   if (!(cacheBookings || []).length) { try { await loadBookingsJoined(); } catch (e) {} }
   let list = cacheClients;
+  if (clientsOrgOnly) list = list.filter(c => c.client_type === "org" || c.client_type === "group");
   if (f) list = list.filter(c => c.priority === f);
   if (q) {
     const svcByClient = {};
@@ -1765,6 +1770,7 @@ function clientDealStatus(c) {
 }
 let clientsViewMode = "table";
 let sellerFilter = null;
+let clientsOrgOnly = false;
 async function renderSellerIcons() {
   const card = $("#sellers-card"), body = $("#sellers-body");
   if (!card || !body) return;
@@ -1877,6 +1883,7 @@ async function openClientDetail(c) {
   const mine = (cacheBookings || []).filter(b => b.client_id === c.id);
   const paid = mine.filter(b => b.stage !== "cancelled").reduce((s, b) => s + (b.payments || []).reduce((x, p) => x + Number(p.amount), 0), 0);
   $("#cd-body").innerHTML = `
+    ${c.passport_id ? `<div class="rowline muted"><span>رقم الجواز / بطاقة التعريف: <span class="ltr">${esc(c.passport_id)}</span></span></div>` : ""}
     <div class="rowline muted"><span>الهاتف: <span class="ltr">${esc(c.phone || "")}</span></span>
       ${c.phone ? `<span><a class="btn small green" target="_blank" rel="noopener" href="${waClientLink(c)}">واتساب</a> <a class="btn small secondary" href="tel:${esc((c.phone || "").replace(/\s/g, ""))}">اتصال</a></span>` : ""}</div>
     <div class="rowline muted"><span>القناة: ${CHANNEL_LABEL[c.channel] || ""}</span><span>النوع: ${CLIENT_TYPE_LABEL[c.client_type] || "فردي"}</span><span>التصنيف: ${PRIORITY_LABEL[c.priority] || ""}</span></div>
@@ -1993,6 +2000,12 @@ $("#btn-dg-save") && $("#btn-dg-save").addEventListener("click", async () => {
   } catch (err) { toast(err.message); }
 });
 
+$("#btn-clients-org") && $("#btn-clients-org").addEventListener("click", ev => {
+  clientsOrgOnly = !clientsOrgOnly;
+  ev.target.textContent = clientsOrgOnly ? "عرض الكل" : "المنظمات فقط";
+  ev.target.classList.toggle("secondary", !clientsOrgOnly);
+  renderClients();
+});
 $("#btn-clients-view") && $("#btn-clients-view").addEventListener("click", ev => {
   clientsViewMode = clientsViewMode === "table" ? "cards" : "table";
   ev.target.textContent = "عرض: " + (clientsViewMode === "table" ? "جدول" : "بطاقات");
@@ -2060,6 +2073,7 @@ function openClientModal(c) {
   $("#cl-first").value = c ? c.first_name : "";
   $("#cl-last").value = c ? c.last_name : "";
   $("#cl-phone").value = c ? c.phone : "";
+  $("#cl-passport").value = c ? (c.passport_id || "") : "";
   $("#cl-channel").value = c ? c.channel : "whatsapp";
   $("#cl-type").value = c ? (c.client_type || "individual") : "individual";
   $("#cl-address").value = c ? (c.address || "") : "";
@@ -2077,8 +2091,15 @@ function openClientModal(c) {
   $("#cl-follow").value = c ? c.follow_status : "new";
   $("#cl-notes").value = c ? c.notes : "";
   fillAssigneeSelect($("#cl-assigned"), c ? c.assigned_employee_id : me.id);
+  updClientTypeLabel();
   openModal("#modal-client");
 }
+function updClientTypeLabel() {
+  const t = $("#cl-type").value;
+  const lbl = $("#cl-first-label");
+  if (lbl) lbl.textContent = t === "org" ? "اسم المؤسسة / المنظمة" : (t === "group" ? "اسم المجموعة" : "الاسم");
+}
+$("#cl-type") && $("#cl-type").addEventListener("change", updClientTypeLabel);
 $("#form-client").addEventListener("submit", async ev => {
   ev.preventDefault();
   const id = $("#cl-id").value;
@@ -2091,20 +2112,28 @@ $("#form-client").addEventListener("submit", async ev => {
     deal_sell: $("#cl-sell").value === "" ? null : Number($("#cl-sell").value),
     reminder_date: $("#cl-reminder").value || null,
     assigned_employee_id: Number($("#cl-assigned").value), follow_status: $("#cl-follow").value,
+    passport_id: $("#cl-passport").value.trim() || null,
     address: $("#cl-address").value.trim() || null, rc_number: $("#cl-rc").value.trim() || null,
     nif: $("#cl-nif").value.trim() || null, nis: $("#cl-nis").value.trim() || null, ai_number: $("#cl-ai").value.trim() || null,
     notes: $("#cl-notes").value.trim(), updated_at: new Date().toISOString()
   };
-  try {
-    if (id) { await apiPatch("clients?id=eq." + id, body); toast("تعدل الزبون"); }
-    else {
-      body.created_by_id = me.id;
-      const created = await apiPost("clients", body);
-      await notify(managers(), "client", "زبون جديد: " + fullName(body) + " — " + body.interest, null, created && created[0] ? created[0].id : null);
-      toast("تزاد الزبون");
+  let savedOk = false;
+  for (let attempt = 0; attempt < 2 && !savedOk; attempt++) {
+    try {
+      if (id) { await apiPatch("clients?id=eq." + id, body); toast("تعدل الزبون"); }
+      else {
+        body.created_by_id = me.id;
+        const created = await apiPost("clients", body);
+        await notify(managers(), "client", "زبون جديد: " + fullName(body) + " — " + body.interest, null, created && created[0] ? created[0].id : null);
+        toast("تزاد الزبون");
+      }
+      savedOk = true;
+    } catch (err) {
+      if (attempt === 0 && body.passport_id && String(err.message).includes("passport_id")) { delete body.passport_id; continue; }
+      toast(err.message);
     }
-    closeModal(ev.target); renderClients();
-  } catch (err) { toast(err.message); }
+  }
+  if (savedOk) { closeModal(ev.target); renderClients(); }
 });
 
 /* ============================================================
@@ -5024,7 +5053,10 @@ $("#form-offer") && $("#form-offer").addEventListener("submit", async ev => {
   try {
     const id = $("#of-id").value;
     if (id) await apiPatch("offers?id=eq." + id, payload);
-    else await apiPost("offers", Object.assign({ created_by_id: me.id }, payload));
+    else {
+      await apiPost("offers", Object.assign({ created_by_id: me.id }, payload));
+      try { await notify(staff.map(e => e.id), "offer", "عرض جديد جاهز للتسويق: " + payload.title + (payload.sell_price != null ? " — سعر البيع " + fmt(payload.sell_price) : "") + " — التفاصيل والملفات الجاهزة في «عروض الوكالة»", null, null); } catch (e) {}
+    }
     toast("تسجل العرض في عروض الوكالة");
     closeModal(ev.target); renderOffers();
   } catch (err) { toast(err.message); }
