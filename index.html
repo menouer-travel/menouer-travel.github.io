@@ -171,6 +171,17 @@
     <!-- لوحة قيادة المدير -->
     <section id="tab-home" class="tabview hidden">
       <h2 class="viewtitle">الرئيسية</h2>
+      <div class="card" id="home-radar-card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">مهامي اليوم — رادار المتابعة</h3>
+        <div id="home-radar-body"><p class="muted">جارٍ التحميل…</p></div>
+      </div>
+      <div class="card" id="home-msg-card">
+        <h3 style="margin-top:0">✉️ إرسال رسالة — للفريق</h3>
+        <label class="flabel">لمن؟</label><select id="home-msg-to" class="finput"></select>
+        <label class="flabel">الرسالة</label><textarea id="home-msg-text" class="finput" rows="3" placeholder="اكتب الرسالة هنا..."></textarea>
+        <button class="btn" type="button" id="home-msg-send" style="margin-top:8px">إرسال الرسالة</button>
+        <p class="muted" style="margin-top:6px">توصل الرسالة للمستلم في حسابو: تخرج لو في الإشعارات وعلى هاتفو.</p>
+      </div>
       <div class="card" style="padding:10px 12px">
         <div class="rowline" style="flex-wrap:wrap;gap:6px">
           <strong>الفترة:</strong>
@@ -185,17 +196,6 @@
         <div id="home-range-info" class="muted" style="margin-top:6px"></div>
       </div>
       <div class="kpis" id="home-kpis"></div>
-      <div class="card" id="home-radar-card" style="border:1.5px solid var(--violet)">
-        <h3 style="margin-top:0">مهامي اليوم — رادار المتابعة</h3>
-        <div id="home-radar-body"><p class="muted">جارٍ التحميل…</p></div>
-      </div>
-      <div class="card" id="home-msg-card">
-        <h3 style="margin-top:0">✉️ إرسال رسالة — للفريق</h3>
-        <label class="flabel">لمن؟</label><select id="home-msg-to" class="finput"></select>
-        <label class="flabel">الرسالة</label><textarea id="home-msg-text" class="finput" rows="3" placeholder="اكتب الرسالة هنا..."></textarea>
-        <button class="btn" type="button" id="home-msg-send" style="margin-top:8px">إرسال الرسالة</button>
-        <p class="muted" style="margin-top:6px">توصل الرسالة للمستلم في حسابو: تخرج لو في الإشعارات وعلى هاتفو.</p>
-      </div>
       <div class="card" id="home-link-card">
         <h3 style="margin-top:0">ربط حسابي — واتساب وإيمايل</h3>
         <div id="home-link-body"><p class="muted">جارٍ التحميل…</p></div>
