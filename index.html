@@ -351,6 +351,10 @@
       <h2 class="viewtitle">دفعات بانتظار التسجيل</h2>
       <div id="payments-queue"></div>
       <div class="card"><h3>آخر الدفعات المسجلة</h3><div id="payments-recent"></div></div>
+      <div class="card acct-only" style="border:1.5px solid var(--violet)">
+        <div class="rowline"><h3 class="grow" style="margin:0">قائمة الدخل — نتيجة الشهر</h3><label class="flabel" style="margin:0">الشهر</label><input id="inc-month" class="finput" type="month" style="max-width:190px"><button class="btn small secondary" type="button" id="inc-print">طباعة القائمة</button><button class="btn small secondary" type="button" id="inc-csv">تصدير Excel</button></div>
+        <div id="income-body" style="margin-top:8px"></div>
+      </div>
       <div class="card acct-only">
         <div class="rowline"><h3 class="grow" style="margin:0">سجل المبيعات — الزبائن والحجوزات والدفعات مرتبطة</h3><label class="flabel" style="margin:0">الشهر</label><input id="acct-month" class="finput" type="month" style="max-width:190px"></div>
         <div id="acct-sales" style="margin-top:8px"></div>
@@ -1222,7 +1226,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-0015";
+const BUILD_ID = "20261202-0815";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3817,7 +3821,7 @@ async function renderPayments() {
     const p = cachePayments.find(x => x.id === Number(btn.dataset.receipt));
     if (p) { const fb = (cacheBookings || []).find(x => x.id === p.booking_id); openReceipt(p, fb || p.bookings || {}); }
   }));
-  if (canAccount()) { renderInvoices(); renderDebts(); renderFinReportStatus(); renderAccountingHub(); }
+  if (canAccount()) { renderInvoices(); renderDebts(); renderFinReportStatus(); renderAccountingHub(); renderIncomeStatement(); }
   const finBox = $("#fin-dash");
   $$(".acct-only").forEach(el => { if (el.id !== "cash-alert") el.style.display = canAccount() ? "" : "none"; });
   if (canAccount()) {
@@ -3828,6 +3832,78 @@ async function renderPayments() {
   } else {
     finBox.classList.add("hidden");
   }
+}
+
+
+/* ---------- قائمة الدخل الشهرية: رقم الأعمال − التكلفة − المصاريف − الرواتب = الصافي ---------- */
+let incCache = null;
+async function renderIncomeStatement() {
+  const el = $("#income-body"); if (!el || !canAccount()) return;
+  const inp = $("#inc-month");
+  if (inp && !inp.value) inp.value = finDateStr(new Date()).slice(0, 7);
+  if (inp && !inp.dataset.bound) { inp.dataset.bound = "1"; inp.addEventListener("change", () => renderIncomeStatement()); }
+  const pb = $("#inc-print"), cb = $("#inc-csv");
+  if (pb && !pb.dataset.bound) { pb.dataset.bound = "1"; pb.addEventListener("click", () => printIncomeStatement()); }
+  if (cb && !cb.dataset.bound) { cb.dataset.bound = "1"; cb.addEventListener("click", () => exportIncomeCsv()); }
+  const ym = (inp && inp.value) || finDateStr(new Date()).slice(0, 7);
+  const b = monthBounds(ym);
+  try {
+    const pays = (await apiGet("payments?select=amount,cost,method,created_at,receipt_number,recorded_by_id,bookings(service,stage,clients(first_name,last_name))&order=created_at.asc&limit=1000") || [])
+      .filter(p => { const d = String(p.created_at).slice(0, 10); return d >= b.first && d < b.next && !isCancelled(p); });
+    const exps = (await apiGet("expenses?select=amount,category,label,method,spent_on&order=spent_on.asc&limit=1000") || [])
+      .filter(e => { const d = String(e.spent_on).slice(0, 10); return d >= b.first && d < b.next; });
+    const sched = (await apiGet("salary_schedule?select=amount&active=eq.true&limit=100") || []);
+    const turnover = pays.reduce((s, p) => s + Number(p.amount || 0), 0);
+    const cogs = pays.reduce((s, p) => s + Number(p.cost || 0), 0);
+    const gross = turnover - cogs;
+    const byCat = {};
+    exps.forEach(e => { const k = (e.category || "أخرى").trim() || "أخرى"; byCat[k] = (byCat[k] || 0) + Number(e.amount || 0); });
+    const expTotal = Object.values(byCat).reduce((s, v) => s + v, 0);
+    const salaries = sched.reduce((s, r) => s + Number(r.amount || 0), 0);
+    const net = gross - expTotal - salaries;
+    incCache = { ym, pays, exps, turnover, cogs, gross, byCat, expTotal, salaries, net };
+    const catRows = Object.keys(byCat).sort((x, y) => byCat[y] - byCat[x]).map(k => `<tr><td style="padding-right:22px">— مصاريف: ${esc(k)}</td><td class="money">${fmt(byCat[k])}</td></tr>`).join("");
+    el.innerHTML = `<div style="overflow-x:auto"><table class="btable">
+      <tr><td>رقم الأعمال (مجموع المبيعات المحصلة)</td><td class="money"><strong>${fmt(turnover)}</strong></td></tr>
+      <tr><td>تكلفة المبيعات (الموردون)</td><td class="money">− ${fmt(cogs)}</td></tr>
+      <tr><td><strong>هامش الربح الإجمالي</strong></td><td class="money"><strong>${fmt(gross)}</strong></td></tr>
+      ${catRows}
+      <tr><td>مجموع المصاريف والأعباء</td><td class="money">− ${fmt(expTotal)}</td></tr>
+      <tr><td>الرواتب الشهرية (حسب جدول الرواتب — ${sched.length} مستفيد)</td><td class="money">− ${fmt(salaries)}</td></tr>
+      <tr style="background:${net >= 0 ? "#ecfdf5" : "#fef2f2"}"><td><strong>صافي نتيجة الشهر</strong></td><td class="money"><strong style="color:${net >= 0 ? "#059669" : "#dc2626"}">${fmt(net)}</strong></td></tr>
+    </table></div>
+    <p class="muted" style="margin-top:6px">تتحسب من الدفعات المسجلة والمصاريف المدخلة في المنصة. الرواتب تُحتسب كاملة لكل شهر حسب الجدول — البيلتان الرسمي (CNAS/IRG) يبقى عند المحاسبة الخارجية.</p>`;
+  } catch (e) { el.innerHTML = "<p class='muted'>" + esc(e.message) + "</p>"; }
+}
+function printIncomeStatement() {
+  if (!incCache) { toast("استنى تتحمل القائمة"); return; }
+  const c = incCache;
+  const catRows = Object.keys(c.byCat).map(k => `<tr><td>مصاريف: ${esc(k)}</td><td>${fmt(c.byCat[k])}</td></tr>`).join("");
+  printWin("قائمة الدخل — " + c.ym, `<table>
+    <tr><td>رقم الأعمال</td><td>${fmt(c.turnover)}</td></tr>
+    <tr><td>تكلفة المبيعات</td><td>− ${fmt(c.cogs)}</td></tr>
+    <tr><td><strong>هامش الربح الإجمالي</strong></td><td><strong>${fmt(c.gross)}</strong></td></tr>
+    ${catRows}
+    <tr><td>مجموع المصاريف</td><td>− ${fmt(c.expTotal)}</td></tr>
+    <tr><td>الرواتب الشهرية</td><td>− ${fmt(c.salaries)}</td></tr>
+    <tr><td><strong>صافي نتيجة الشهر</strong></td><td><strong>${fmt(c.net)}</strong></td></tr></table>
+    <p class="muted">وثيقة داخلية مبسطة محسوبة من دفعات ومصاريف المنصة بتاريخ ${finDateStr(new Date())}.</p>`);
+}
+function exportIncomeCsv() {
+  if (!incCache) { toast("استنى تتحمل القائمة"); return; }
+  const c = incCache;
+  const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+  let csv = "\ufeffقائمة الدخل — " + c.ym + "\n";
+  csv += "رقم الأعمال," + c.turnover + "\nتكلفة المبيعات," + c.cogs + "\nهامش الربح الإجمالي," + c.gross + "\nمجموع المصاريف," + c.expTotal + "\nالرواتب الشهرية," + c.salaries + "\nصافي نتيجة الشهر," + c.net + "\n\n";
+  csv += "الدفعات\nالتاريخ,الزبون,الخدمة,البيع,التكلفة,الربح,الطريقة,رقم الوصل\n";
+  c.pays.forEach(p => { const bk = p.bookings || {}, cl = bk.clients || {}; csv += [String(p.created_at).slice(0, 10), q(fullName(cl)), q(bk.service || ""), Number(p.amount || 0), Number(p.cost || 0), Number(p.amount || 0) - Number(p.cost || 0), q(METHOD_LABEL[p.method] || "نقدا"), q(p.receipt_number || "")].join(",") + "\n"; });
+  csv += "\nالمصاريف\nالتاريخ,البيان,الصنف,المبلغ,الطريقة\n";
+  c.exps.forEach(e => { csv += [String(e.spent_on).slice(0, 10), q(e.label || ""), q(e.category || ""), Number(e.amount || 0), q(METHOD_LABEL[e.method] || "")].join(",") + "\n"; });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = "قائمة_الدخل_" + c.ym + ".csv";
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast("تصدر ملف Excel (CSV)");
 }
 
 /* ---------- مركز المحاسبة: سجل مبيعات مرتبط + الموردون ---------- */
