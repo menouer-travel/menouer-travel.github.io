@@ -1352,7 +1352,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1530";
+const BUILD_ID = "20261202-1545";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3706,6 +3706,13 @@ $("#sd-month") && $("#sd-month").addEventListener("change", () => renderStaffDas
 /* ---------- تقارير البائعة الآلية (جاهزة بنقرة) ---------- */
 function accountingIds() { return staff.filter(e => e.role === "accounting").map(e => e.id); }
 function hrIds() { return staff.filter(e => e.role === "hr").map(e => e.id); }
+function reportSupervisors(authorId) {
+  const a = staff.find(x => x.id === authorId);
+  if (!a) return managers();
+  if (a.role === "accounting") return managers();
+  if (a.role === "hr" || a.role === "tenders") return [...new Set([...managers(), ...accountingIds()])];
+  return [...new Set([...managers(), ...accountingIds(), ...hrIds()])];
+}
 function reportRange(type, custom) {
   const now = new Date(); const today = finDateStr(now);
   if (type === "custom" && custom && custom.from && custom.to) return { from: custom.from, to: custom.to, label: "من " + custom.from + " إلى " + custom.to };
@@ -4904,7 +4911,7 @@ $("#form-report").addEventListener("submit", async ev => {
   };
   try {
     await apiPost("reports", body);
-    await notify([...new Set([...managers(), ...accountingIds(), ...hrIds()])], "report", "تقرير " + PERIOD_LABEL[body.period_type] + " جديد من " + (body.author_agent || me.name), null, null);
+    await notify(reportSupervisors(me.id).filter(id => id !== me.id), "report", "تقرير " + PERIOD_LABEL[body.period_type] + " جديد من " + (body.author_agent || me.name), null, null);
     toast("تبعث التقرير"); closeModal(ev.target); renderReports();
   } catch (err) { toast(err.message); }
 });
@@ -4949,7 +4956,7 @@ async function renderReports() {
   if (arc) arc.classList.toggle("hidden", !((canSell() || (me && (me.role === "hr" || me.role === "tenders"))) && !isManager()));
   if (arc && me && me.role === "tenders") { const p = arc.querySelector("p.muted"); if (p) p.textContent = "اختاري الفترة: المنصة تحسب مناقصاتك وحدها — الجديدة، المودعة، الناجحة بأرباحها، الخاسرة بمصاريفها، والآجال القريبة — تراجعيهم وتبعثي بنقرة وحدة. يوصلو تلقائيا للمدير والمحاسبة."; }
   const allRows = await apiGet("reports?select=*&order=created_at.desc&limit=100");
-  const rows = isManager() ? allRows : allRows.filter(r => r.author_employee_id === me.id);
+  const rows = isManager() ? allRows : allRows.filter(r => r.author_employee_id === me.id || reportSupervisors(r.author_employee_id).includes(me.id));
   $("#reports-list").innerHTML = rows.length ? rows.map(r => `
     <div class="card">
       <div class="rowline"><strong class="grow">${esc(r.author_agent || staffName(r.author_employee_id))}</strong>
