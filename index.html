@@ -455,6 +455,7 @@
           </div>
           <div class="frow">
             <span><label class="flabel">وقت الدخول (للحضور اليدوي)</label><input id="manatt-in" class="finput" type="time" value="08:00"></span>
+            <span><label class="flabel">وقت الخروج (للحضور اليدوي)</label><input id="manatt-out" class="finput" type="time" value="16:00"></span>
             <span><label class="flabel">الدقائق (للساعات الإضافية)</label><input id="manatt-min" class="finput" type="number" min="0" step="1" value="0"></span>
             <span class="grow"><label class="flabel">التبرير (إلزامي)</label><input id="manatt-note" class="finput" type="text" placeholder="مثال: خرج للبنك في مهمة / السبت خدمة استثنائية..."></span>
           </div>
@@ -1372,7 +1373,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1615";
+const BUILD_ID = "20261202-1630";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3274,11 +3275,24 @@ async function saveManualAttendance() {
       await apiPatch("attendance?id=eq." + row.id, { late_minutes: 0, status: row.status === "late" ? "present" : row.status, note: ((row.note || "") + " — " + noteTxt + " (ألغي التأخر)").trim() });
     } else if (kind === "manual_presence") {
       const tin = (($("#manatt-in") || {}).value || "08:00");
-      const [hh, mm] = tin.split(":").map(Number);
-      const late = Math.max(0, (hh * 60 + mm) - 8 * 60 - 10);
-      const body = { check_in: date + "T" + tin + ":00", late_minutes: late, status: late > 0 ? "late" : "present", note: noteTxt };
-      if (row) await apiPatch("attendance?id=eq." + row.id, body);
-      else await apiPost("attendance", { employee_id: empId, work_date: date, ...body, recorded_by_id: me.id });
+      const tout = (($("#manatt-out") || {}).value || "16:00");
+      const [h1, m1] = tin.split(":").map(Number);
+      const [h2, m2] = tout.split(":").map(Number);
+      const inMin = h1 * 60 + m1, outMin = h2 * 60 + m2;
+      const late = Math.max(0, inMin - 8 * 60 - 10);
+      const early = Math.max(0, 16 * 60 - outMin);
+      const extra = Math.max(0, outMin - 16 * 60);
+      const worked = Math.max(0, outMin - inMin);
+      const full = { check_in: date + "T" + tin + ":00", check_out: date + "T" + tout + ":00", late_minutes: late, early_minutes: early, extra_minutes: extra, status: late > 0 ? "late" : "present", note: noteTxt + " — خدم " + (worked / 60).toFixed(1) + " ساعة = " + (worked / 420).toFixed(2) + " يوم عادي" };
+      try {
+        if (row) await apiPatch("attendance?id=eq." + row.id, full);
+        else await apiPost("attendance", { employee_id: empId, work_date: date, ...full, recorded_by_id: me.id });
+      } catch (e) {
+        const lite = { check_in: full.check_in, late_minutes: late, status: full.status, note: full.note };
+        if (row) await apiPatch("attendance?id=eq." + row.id, lite);
+        else await apiPost("attendance", { employee_id: empId, work_date: date, ...lite, recorded_by_id: me.id });
+        toast("تسجل الحضور اليدوي — وقت الخروج بالتفصيل يستنى تحديث قاعدة البيانات");
+      }
     } else if (kind === "extra_hours") {
       const mins = Number((($("#manatt-min") || {}).value || 0));
       if (!mins) { toast("دخل عدد دقائق الساعات الإضافية"); return; }
@@ -3327,6 +3341,9 @@ function payslipHtml(e, c, f, commSum, ym) {
     ${row("الشهر", '<span dir="ltr">' + esc(ym) + "</span>")}
     ${row("الراتب الأساسي", fmt(f.salary || 0))}
     ${row("أيام العمل المحتسبة", String(c.schedDays))}
+    ${row("الساعات اللازمة في الشهر", fmtH(hoursCompare(c).reqH))}
+    ${row("الساعات الفعلية", fmtH(hoursCompare(c).actH))}
+    ${row("فرق الساعات", hoursCompare(c).diffH < -0.01 ? "ناقصة " + fmtH(-hoursCompare(c).diffH) : hoursCompare(c).diffH > 0.01 ? "زايدة " + fmtH(hoursCompare(c).diffH) : "كاملة")}
     ${row("التأخر في الشهر", c.lateMin + " دقيقة")}
     ${row("الخروج المبكر", (c.earlyMin || 0) + " دقيقة")}
     ${row("الساعات الإضافية", (c.extraMin || 0) + " دقيقة")}
@@ -3339,6 +3356,13 @@ function payslipHtml(e, c, f, commSum, ym) {
     <div style="margin-top:16px;color:#444;font-size:13px">توقيع الإدارة: ........................</div>
   </div>`;
 }
+function hoursCompare(c) {
+  const reqMin = c.schedDays * 7 * 60;
+  const missMin = (c.lateMin || 0) + (c.earlyMin || 0) + ((c.justAbs || 0) + (c.unjustAbs || 0)) * 7 * 60;
+  const actMin = reqMin - missMin + (c.extraMin || 0);
+  return { reqH: reqMin / 60, actH: actMin / 60, diffH: (actMin - reqMin) / 60 };
+}
+function fmtH(h) { return (Math.round(h * 10) / 10).toString().replace(".", ",") + " س"; }
 let payrollCache = { emps: [], ctxBy: {}, commBy: {}, ym: "" };
 async function renderPayroll() {
   initManualAtt();
@@ -3352,12 +3376,13 @@ async function renderPayroll() {
     const commBy = {};
     try { const dash = await collectStaffDash(ym); Object.entries(dash.per).forEach(([id, g]) => { commBy[id] = g.dueComm || 0; }); } catch (e) {}
     payrollCache = { emps, ctxBy, commBy, ym };
-    bodyEl.innerHTML = emps.length ? `<table class="btable"><tr><th>الموظفة</th><th>الأساسي</th><th>الخصم</th><th>البريما</th><th>العمولات</th><th>الصافي</th><th></th></tr>` +
+    bodyEl.innerHTML = emps.length ? `<table class="btable"><tr><th>الموظفة</th><th>الأساسي</th><th>ساعات لازمة</th><th>ساعات فعلية</th><th>الفرق</th><th>الخصم</th><th>البريما</th><th>العمولات</th><th>الصافي</th><th></th></tr>` +
       emps.map(e => {
-        const c = ctxBy[e.id], f = evalFigures(e, c), comm = commBy[e.id] || 0;
+        const c = ctxBy[e.id], f = evalFigures(e, c), comm = commBy[e.id] || 0, hc = hoursCompare(c);
         const net = f.salary == null ? null : (f.salary || 0) + (f.bonus || 0) + comm - (f.deduction || 0);
-        return `<tr><td>${esc(e.name)}</td><td class="money">${f.salary == null ? "غير مضبوط" : fmt(f.salary)}</td><td class="money">${f.deduction == null ? "—" : fmt(f.deduction)}</td><td class="money">${f.bonus == null ? "—" : fmt(f.bonus)}</td><td class="money">${fmt(comm)}</td><td class="money"><strong>${net == null ? "—" : fmt(net)}</strong></td><td>${net == null ? "" : `<button class="btn small secondary" type="button" data-payslip="${e.id}">وصل الراتب</button>`}</td></tr>`;
-      }).join("") + "</table>" : "<p class='muted'>لا توجد موظفات.</p>";
+        const diffTxt = hc.diffH < -0.01 ? "ناقصة " + fmtH(-hc.diffH) : hc.diffH > 0.01 ? "زايدة " + fmtH(hc.diffH) : "كاملة";
+        return `<tr><td>${esc(e.name)}</td><td class="money">${f.salary == null ? "غير مضبوط" : fmt(f.salary)}</td><td>${fmtH(hc.reqH)}</td><td>${fmtH(hc.actH)}</td><td>${diffTxt}</td><td class="money">${f.deduction == null ? "—" : fmt(f.deduction)}</td><td class="money">${f.bonus == null ? "—" : fmt(f.bonus)}</td><td class="money">${fmt(comm)}</td><td class="money"><strong>${net == null ? "—" : fmt(net)}</strong></td><td>${net == null ? "" : `<button class="btn small secondary" type="button" data-payslip="${e.id}">وصل الراتب</button>`}</td></tr>`;
+      }).join("") + "</table><p class='muted'>الساعات اللازمة = أيام العمل في بطاقة الوظيفة × 7 ساعات. الفعلية = اللازمة − (التأخر + الخروج المبكر + الغياب) + الساعات الإضافية. الناقص يتخصم والزايد يخرج كساعات إضافية.</p>" : "<p class='muted'>لا توجد موظفات.</p>";
     $$("#payroll-body [data-payslip]").forEach(btn => btn.addEventListener("click", () => {
       const e = payrollCache.emps.find(x => x.id === Number(btn.dataset.payslip));
       if (!e) return;
