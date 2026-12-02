@@ -1374,7 +1374,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1715";
+const BUILD_ID = "20261202-1730";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3776,6 +3776,7 @@ async function renderMyDash() {
         <div class="kpi"><div class="num">${commRate}%</div><div class="lbl">نسبة عمولتي من الربح</div></div>
         <div class="kpi"><div class="num">${fmt(g.dueComm)}</div><div class="lbl">عمولاتي المستحقة</div></div>
       </div>
+      <div id="mydash-pool"></div>
       <div class="card"><h3>الزبائن حسب التصنيف</h3>
         <table class="btable"><tr><th>التصنيف</th><th>استقبلت هذا الشهر</th><th>محفظتي الحالية (مسندين لي)</th></tr>${classRows}</table>
       </div>
@@ -3804,7 +3805,7 @@ async function renderMyDash() {
       if (me.role === "reception" || me.can_sell === true) {
         const pool = await apiGet("clients?select=*&assigned_employee_id=is.null&channel=eq.whatsapp&order=created_at.desc&limit=100") || [];
         if (pool.length) {
-          body.innerHTML += `<div class="card" style="border:1.5px solid var(--violet)"><h3>زبائن واتساب جدد — بلا مسند (${pool.length})</h3><p class="muted">هاذو زبائن تكلموا مع الروبوت. أول وحدة تضغط «واتساب» وتتواصل مع الزبون يولي الزبون تاعها آليا ويختفي من عند الباقي.</p>${pool.map((c, i) => `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — ${esc(c.interest || "")} <span class="muted">${esc(c.phone || "")}</span></span><span class="badge">${PRIORITY_LABEL[c.priority] || ""}</span><button class="btn small green" type="button" data-pool-wa="${i}">واتساب</button><button class="btn small secondary" type="button" data-pool-file="${i}">الملف</button></div>`).join("")}</div>`;
+          const phEl = $("#mydash-pool"); if (phEl) phEl.innerHTML = `<div class="card" style="border:1.5px solid var(--violet)"><h3>زبائن واتساب جدد — بلا مسند (${pool.length})</h3><p class="muted">هاذو زبائن تكلموا مع الروبوت. أول وحدة تضغط «واتساب» وتتواصل مع الزبون يولي الزبون تاعها آليا ويختفي من عند الباقي.</p>${pool.map((c, i) => `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — ${esc(c.interest || "")} <span class="muted">${esc(c.phone || "")}</span></span><span class="badge">${PRIORITY_LABEL[c.priority] || ""}</span><button class="btn small green" type="button" data-pool-wa="${i}">واتساب</button><button class="btn small secondary" type="button" data-pool-file="${i}">الملف</button></div>`).join("")}</div>`;
           $$("#mydash-body [data-pool-wa]").forEach(btn => btn.addEventListener("click", async () => {
             const c = pool[Number(btn.dataset.poolWa)];
             const ok = await claimClient(c);
@@ -5535,6 +5536,7 @@ async function renderHome() {
       cards.push(card(fmt(cash), "رصيد الصندوق النقدي"));
       cards.push(card(overdue, "ديون متأخرة للتحصيل"));
       cards.push(card(salDue, "رواتب مستحقة قريبة"));
+      try { const poolRows2 = await apiGet("clients?select=id&assigned_employee_id=is.null&channel=eq.whatsapp&limit=200") || []; if (poolRows2.length) cards.push(card(poolRows2.length, "زبائن واتساب جدد — بلا مسند")); } catch (e) {}
       cards.push(card(unread.length, "إشعارات غير مقروءة"));
     } else if (me.role === "tenders") {
       const trows = await apiGet("tenders?select=status,kind,profit,loss_cost,priority&limit=500") || [];
@@ -5560,6 +5562,9 @@ async function renderHome() {
       const topWait = myClients.filter(c => c.priority === "top" && !bookedIds.has(c.id)).length;
       cards.push(card(fmt(mySalesAmt) + " (" + mySales + " بيع)", "مبيعاتي " + pLbl));
       cards.push(card(fmt(dueComm), "عمولاتي المستحقة"));
+      let poolN = 0;
+      try { const poolRows = await apiGet("clients?select=id&assigned_employee_id=is.null&channel=eq.whatsapp&limit=200") || []; poolN = poolRows.length; } catch (e) {}
+      if (poolN) cards.push(card(poolN, "زبائن واتساب جدد — بلا مسند (شوف «لوحتي»)"));
       cards.push(card(topWait, "زبائن «الأكثر أهمية» بلا حجز"));
       cards.push(card(unread.length, "إشعارات غير مقروءة"));
     }
