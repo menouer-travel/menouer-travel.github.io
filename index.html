@@ -622,6 +622,28 @@
         <p class="muted">الطلبات اللي يبعثها الموظفون من صفحة حسابهم: وافق ولا ارفض، والقرار يوصل للموظف كإشعار.</p>
         <div id="hrreq-list"></div>
       </div>
+      <div class="card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">مخطط الاستخلاف — تعويض الغياب والعطل</h3>
+        <p class="muted">عيّن شكون يعوّض أي موظف غائب ولا في عطلة (مرضية / سنوية) ولا متوقف عن العمل: المخطط يوصل كتنبيه للمستخلف والمدير، ويبقى «مقترح» حتى يصادق عليه المدير.</p>
+        <div class="rowline" style="flex-wrap:wrap;gap:6px;align-items:flex-end">
+          <span><label class="flabel">الموظف الغائب</label><select id="repl-emp" class="finput"></select></span>
+          <span><label class="flabel">المستخلف (المعوّض)</label><select id="repl-sub" class="finput"></select></span>
+          <span><label class="flabel">السبب</label><select id="repl-reason" class="finput"><option value="absence">غياب</option><option value="sick">عطلة مرضية</option><option value="annual">عطلة سنوية</option><option value="departure">توقف عن العمل</option><option value="other">أخرى</option></select></span>
+        </div>
+        <div class="form-btns" style="margin:6px 0">
+          <button class="btn small secondary" type="button" data-repl-per="day">اليوم</button>
+          <button class="btn small secondary" type="button" data-repl-per="week">أسبوع</button>
+          <button class="btn small secondary" type="button" data-repl-per="month">الشهر</button>
+          <button class="btn small secondary" type="button" data-repl-per="nextyear">السنة القادمة</button>
+        </div>
+        <div class="rowline" style="flex-wrap:wrap;gap:6px;align-items:flex-end">
+          <span><label class="flabel">من</label><input id="repl-from" class="finput" type="date"></span>
+          <span><label class="flabel">إلى</label><input id="repl-to" class="finput" type="date"></span>
+          <span><label class="flabel">ملاحظة</label><input id="repl-notes" class="finput" type="text" placeholder="اختياري"></span>
+          <button class="btn small" type="button" id="btn-repl-add">تسجيل المخطط وإرسال تنبيه</button>
+        </div>
+        <div id="repl-list" style="margin-top:10px"></div>
+      </div>
       <div class="card">
         <h3>مراجعة الرواتب والبريما والغيابات</h3>
         <div class="rowline"><label class="flabel" style="margin:0">الشهر</label><input id="hr-month" class="finput" type="month" style="max-width:200px"><button class="btn small" type="button" id="btn-hr-refresh">تحديث المراجعة</button></div>
@@ -1271,7 +1293,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1200";
+const BUILD_ID = "20261202-1230";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3576,6 +3598,11 @@ async function computeHrReport(type, custom) {
   const incs = (await apiGet("incidents?select=*&limit=1000") || []).filter(x => inRange(x.incident_date));
   const apps = (await apiGet("hr_approvals?select=*&limit=500") || []).filter(x => inRange(x.created_at));
   const repsIn = (await apiGet("reports?select=id,created_at,author_employee_id&limit=500") || []).filter(x => inRange(x.created_at) && x.author_employee_id !== me.id);
+  let replLine = "";
+  try {
+    const repls = (await apiGet("hr_replacements?select=*&limit=200") || []).filter(x => x.date_to >= r.from && x.date_from <= r.to);
+    if (repls.length) replLine = "مخطط الاستخلاف في الفترة: " + repls.map(x => staffName(x.substitute_id) + " يعوّض " + staffName(x.employee_id) + " (" + (REPL_REASON[x.reason] || x.reason) + "، " + x.date_from + " ← " + x.date_to + (x.status === "approved" ? "، مصادق" : "، مقترح") + ")").join("؛ ");
+  } catch (e) {}
   const activeStaff = staff.filter(e => e.active !== false).length;
   const notes = [
     "تقرير موارد بشرية آلي — " + r.label,
@@ -3583,7 +3610,8 @@ async function computeHrReport(type, custom) {
     "سجلات الحضور في الفترة: " + att.length + " (غياب " + absences + " — تأخر " + lates + ")",
     "حوادث ومخالفات مسجلة: " + incs.length,
     "مصادقات الرواتب: وصلت " + apps.length + " (مصادق عليها " + apps.filter(a => a.status === "approved").length + " — مرجعة " + apps.filter(a => a.status === "returned").length + " — في الانتظار " + apps.filter(a => a.status === "pending").length + ")",
-    "تقارير واردة من الموظفين: " + repsIn.length
+    "تقارير واردة من الموظفين: " + repsIn.length,
+    ...(replLine ? [replLine] : [])
   ].join(" — ");
   return { label: r.label, commTotal: 0, body: { author_employee_id: me.id, author_agent: null, period_type: type, conversations: 0, qualified_requests: 0, sales_count: 0, sales_amount: 0, profit: 0, transfers: 0, expenses: 0, special_cases: "حضور " + att.length + " — غياب " + absences + " — تأخر " + lates + " — حوادث " + incs.length, notes } };
 }
@@ -4095,6 +4123,7 @@ async function renderHRQuestionnaires() {
 
 /* ---------- طلبات الموظفين: إذن خروج / عطلة ---------- */
 const HRREQ_KIND = { exit: "إذن خروج", leave: "طلب عطلة" };
+const REPL_REASON = { absence: "غياب", sick: "عطلة مرضية", annual: "عطلة سنوية", departure: "توقف عن العمل", other: "أخرى" };
 const HRREQ_STATUS = { pending: "في الانتظار", approved: "مقبول", refused: "مرفوض" };
 function hrReqLine(r) {
   return "• " + (HRREQ_KIND[r.kind] || r.kind) + " — " + esc(r.req_date || "") + (r.kind === "leave" && r.date_to ? " إلى " + esc(r.date_to) : "") + (r.time_text ? " — " + esc(r.time_text) : "") + " — <strong>" + (HRREQ_STATUS[r.status] || r.status) + "</strong>" + (r.reason ? " — " + esc(r.reason) : "");
@@ -4149,6 +4178,56 @@ async function renderHRRequests() {
       toast(ok ? "توافق على الطلب" : "ترفض الطلب"); renderHRRequests();
     } catch (e) { toast(e.message); }
   }));
+}
+
+/* ---------- مخطط الاستخلاف ---------- */
+async function renderHRReplacements() {
+  const listEl = $("#repl-list");
+  if (!listEl) return;
+  const todayR = finDateStr(new Date());
+  const fEl = $("#repl-from"), tEl = $("#repl-to");
+  if (fEl && !fEl.value) fEl.value = todayR;
+  if (tEl && !tEl.value) tEl.value = todayR;
+  const opts = staff.filter(e => e.active !== false && e.role !== "manager").map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("");
+  const empEl = $("#repl-emp"), subEl = $("#repl-sub");
+  if (empEl && !empEl.options.length) empEl.innerHTML = opts;
+  if (subEl && !subEl.options.length) subEl.innerHTML = opts;
+  $$("#tab-hr [data-repl-per]").forEach(b => { if (!b.dataset.bound) { b.dataset.bound = "1"; b.addEventListener("click", () => {
+    const t = new Date();
+    if (b.dataset.replPer === "day") { fEl.value = finDateStr(t); tEl.value = finDateStr(t); }
+    else if (b.dataset.replPer === "week") { fEl.value = finDateStr(t); tEl.value = finDateStr(new Date(t.getTime() + 6 * 864e5)); }
+    else if (b.dataset.replPer === "month") { fEl.value = finDateStr(t); tEl.value = finDateStr(new Date(t.getFullYear(), t.getMonth() + 1, 0)); }
+    else if (b.dataset.replPer === "nextyear") { fEl.value = (t.getFullYear() + 1) + "-01-01"; tEl.value = (t.getFullYear() + 1) + "-12-31"; }
+  }); } });
+  const addB = $("#btn-repl-add");
+  if (addB && !addB.dataset.bound) { addB.dataset.bound = "1"; addB.addEventListener("click", async () => {
+    try {
+      const emp = Number($("#repl-emp").value), sub = Number($("#repl-sub").value);
+      if (!emp || !sub) throw new Error("اختار الموظف والمستخلف");
+      if (emp === sub) throw new Error("المستخلف لازم يكون شخص آخر");
+      const f = $("#repl-from").value, u = $("#repl-to").value;
+      if (!f || !u || f > u) throw new Error("راجع التواريخ");
+      const reason = $("#repl-reason").value;
+      await apiPost("hr_replacements", { employee_id: emp, substitute_id: sub, reason, date_from: f, date_to: u, notes: $("#repl-notes").value.trim() || null, status: "proposed", created_by_id: me.id });
+      await notify([...new Set([sub, ...managers()])], "hr", "مخطط استخلاف: " + staffName(sub) + " يعوّض " + staffName(emp) + " (" + (REPL_REASON[reason] || "") + ") من " + f + " إلى " + u + " — في انتظار مصادقة المدير", null, null);
+      toast("تسجل المخطط وتبعث التنبيه"); renderHRReplacements();
+    } catch (err) { toast(err.message); }
+  }); }
+  try {
+    const repls = (await apiGet("hr_replacements?select=*&order=date_from.asc&limit=200") || []).filter(x => x.date_to >= todayR);
+    listEl.innerHTML = repls.length ? repls.map(x => `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(staffName(x.substitute_id))}</strong> يعوّض <strong>${esc(staffName(x.employee_id))}</strong> — ${REPL_REASON[x.reason] || esc(x.reason || "")} — ${esc(x.date_from)} ← ${esc(x.date_to)}${x.notes ? " — " + esc(x.notes) : ""}</span><span class="badge ${x.status === "approved" ? "b-conf" : "b-pre"}">${x.status === "approved" ? "مصادق" : "مقترح"}</span>${x.status !== "approved" && isManager() ? `<button class="btn small green" type="button" data-repl-ok="${x.id}">مصادقة</button>` : ""}<button class="btn small red" type="button" data-repl-del="${x.id}">حذف</button></div>`).join("") : "<p class='muted'>ما كاش مخططات استخلاف قادمة.</p>";
+    $$("#repl-list [data-repl-ok]").forEach(b => b.addEventListener("click", async () => {
+      try {
+        await apiPatch("hr_replacements?id=eq." + b.dataset.replOk, { status: "approved" });
+        const x = repls.find(r => r.id === Number(b.dataset.replOk));
+        if (x) await notify([...new Set([x.substitute_id, x.employee_id, ...hrIds()])], "hr", "مخطط استخلاف مصادق: " + staffName(x.substitute_id) + " يعوّض " + staffName(x.employee_id) + " من " + x.date_from + " إلى " + x.date_to, null, null);
+        toast("تصادق على المخطط"); renderHRReplacements();
+      } catch (err) { toast(err.message); }
+    }));
+    $$("#repl-list [data-repl-del]").forEach(b => b.addEventListener("click", async () => {
+      try { await apiDelete("hr_replacements?id=eq." + b.dataset.replDel); toast("تحذف المخطط"); renderHRReplacements(); } catch (err) { toast(err.message); }
+    }));
+  } catch (e) { listEl.innerHTML = "<p class='muted'>مخطط الاستخلاف يتفعل بعد ترحيل قاعدة البيانات (جدول الاستخلافات).</p>"; }
 }
 
 /* ---------- مركز المحاسبة: سجل مبيعات مرتبط + الموردون ---------- */
@@ -5049,6 +5128,7 @@ const HR_STATUS = { pending: "بانتظار المصادقة", approved: "تم�
 async function renderHR() {
   renderHRQuestionnaires();
   renderHRRequests();
+  renderHRReplacements();
   const box = $("#hr-approvals");
   try {
     const rows = await apiGet("hr_approvals?select=*&order=created_at.desc&limit=50") || [];
