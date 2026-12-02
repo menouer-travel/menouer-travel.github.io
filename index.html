@@ -1265,7 +1265,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1115";
+const BUILD_ID = "20261202-1130";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1461,8 +1461,9 @@ function permTab(emp, id) {
   switch (id) {
     case "home": case "notifications": case "requests": return true;
     case "mydash": return true;
-    case "clients": case "bookings": case "offers": case "reports": return true;
-    case "payments": return emp.role === "accounting" || emp.can_sell === true;
+    case "clients": return emp.role === "accounting";
+    case "bookings": case "offers": case "reports": return true;
+    case "payments": return emp.role === "accounting";
     case "cashbox": return emp.role === "accounting";
     case "salaries": return emp.role === "accounting" || emp.role === "hr";
     case "commissions": return emp.role === "reception" || emp.can_sell === true;
@@ -2082,7 +2083,7 @@ function bookingCard(b, actionsHtml) {
   </div>`;
 }
 async function loadBookingsJoined() {
-  cacheBookings = await apiGet("bookings?select=*,clients(first_name,last_name,phone,interest,client_type,deal_sell),payments(amount,cost,receipt_number,recorded_by_id,created_at,method),satisfaction(rating,is_complaint)&order=created_at.desc&limit=500");
+  cacheBookings = await apiGet("bookings?select=*,clients(first_name,last_name,phone,interest,client_type,deal_sell,assigned_employee_id),payments(amount,cost,receipt_number,recorded_by_id,created_at,method),satisfaction(rating,is_complaint)&order=created_at.desc&limit=500");
   return cacheBookings;
 }
 async function renderBookings() {
@@ -2092,13 +2093,16 @@ async function renderBookings() {
   selEl.innerHTML = '<option value="">كل البائعين</option>' + staff.filter(e => e.active !== false).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("");
   selEl.value = curSel;
   await loadBookingsJoined();
+  const seeAllBk = isManager() || me.role === "accounting";
+  selEl.style.display = seeAllBk ? "" : "none";
   let list = cacheBookings;
+  if (!seeAllBk) list = list.filter(b => (b.clients && b.clients.assigned_employee_id === me.id) || b.created_by_id === me.id || sharedWithMe(b.client_id));
   if (f) list = list.filter(b => b.stage === f);
-  if (curSel) list = list.filter(b => b.created_by_id === Number(curSel));
+  if (seeAllBk && curSel) list = list.filter(b => b.created_by_id === Number(curSel));
   const conf = list.filter(b => b.stage === "confirmed");
   let paidSum = 0, profSum = 0;
   list.forEach(b => (b.payments || []).forEach(p => { paidSum += Number(p.amount || 0); profSum += Number(p.amount || 0) - Number(p.cost || 0); }));
-  const who = curSel ? ("مبيعات " + staffName(Number(curSel))) : "كل البائعين";
+  const who = !seeAllBk ? "حجوزاتي" : (curSel ? ("مبيعات " + staffName(Number(curSel))) : "كل البائعين");
   $("#bookings-summary").innerHTML = `<div class="chips"><span class="chip">${who}: ${list.length} حجز</span><span class="chip">بيع مؤكد: ${conf.length}</span><span class="chip">مجموع المدفوع: ${fmt(paidSum)}</span><span class="chip">الربح: ${fmt(profSum)}</span></div>`;
   $("#bookings-list").innerHTML = list.length ? list.map(b => {
     let actions = "";
@@ -3448,6 +3452,14 @@ async function renderMyDash() {
       <button class="btn small" type="button" id="mdrq-send" style="margin-top:8px">إرسال الطلب</button>
       <div id="md-reqs" style="margin-top:8px"></div></div>`;
     bindHrReqForm("md"); renderMyRequests();
+    try {
+      const myc = await apiGet("clients?select=*&assigned_employee_id=eq." + me.id + "&order=created_at.desc&limit=500") || [];
+      body.innerHTML += `<div class="card"><h3>زبائني (${myc.length})</h3>
+        <button class="btn small" type="button" id="md-add-client">+ زبون جديد</button>
+        <div style="margin-top:8px">${myc.length ? myc.map((c, i) => `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — ${esc(c.interest || "")} <span class="muted">${esc(c.phone || "")}</span></span><span class="badge">${PRIORITY_LABEL[c.priority] || ""}</span><button class="btn small secondary" type="button" data-md-client="${i}">الملف</button></div>`).join("") : "<p class='muted'>ما عندك حتى زبون مسند ليك بعد.</p>"}</div></div>`;
+      const addB = $("#md-add-client"); if (addB) addB.addEventListener("click", () => openClientModal(null));
+      $$("#mydash-body [data-md-client]").forEach(btn => btn.addEventListener("click", () => openClientDetail(myc[Number(btn.dataset.mdClient)])));
+    } catch (e) {}
   } catch (err) { body.innerHTML = "<p class='muted'>" + esc(err.message) + "</p>"; }
 }
 $("#btn-mydash-refresh") && $("#btn-mydash-refresh").addEventListener("click", () => renderMyDash());
