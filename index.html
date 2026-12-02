@@ -478,6 +478,10 @@
           <span class="grow"><label class="flabel">Prime de rendement (دج)</label><input id="bul-prime" class="finput" type="number" min="0" step="any" value="0"></span>
           <span class="grow"><label class="flabel">Autre Prime / Indemnité (دج)</label><input id="bul-autre" class="finput" type="number" min="0" step="any" value="0"></span>
         </div>
+        <div class="rowline">
+          <span class="grow"><label class="flabel">Commissions — العمولات (دج)</label><input id="bul-comm" class="finput" type="number" min="0" step="any" value="0"></span>
+          <span class="grow"><div class="muted" style="padding-top:22px">تتجاب آليا من عمولات الشهر للموظف، وتتعدل يدويا إذا لزم.</div></span>
+        </div>
         <p style="margin:10px 0 0">NET À PAYER : <strong id="bul-net">0</strong></p>
         <div id="bul-preview" style="margin-top:12px;border:1px solid var(--border);border-radius:10px;padding:10px;background:#fff;overflow-x:auto"></div>
         <div class="form-btns" style="margin-top:10px">
@@ -1293,7 +1297,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1230";
+const BUILD_ID = "20261202-1300";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2624,7 +2628,8 @@ function bulletinFigures() {
   const retenue = Math.round(daily * days * 100) / 100;
   const prime = Number($("#bul-prime").value || 0);
   const autre = Number($("#bul-autre").value || 0);
-  return { base, days, daily, retenue, prime, autre, net: base - retenue + prime + autre };
+  const comm = Number(($("#bul-comm") || {}).value || 0);
+  return { base, days, daily, retenue, prime, autre, comm, net: base - retenue + prime + autre + comm };
 }
 function bulletinRefresh() {
   const f = bulletinFigures();
@@ -2646,7 +2651,24 @@ function loadBulletin(r) {
   $("#bul-abs").value = 0;
   $("#bul-prime").value = 0;
   $("#bul-autre").value = 0;
+  const commEl0 = $("#bul-comm"); if (commEl0) commEl0.value = 0;
   bulletinRefresh();
+  fillBulletinCommissions();
+}
+async function fillBulletinCommissions() {
+  const nameEl = $("#bul-name"), perEl = $("#bul-period"), commEl = $("#bul-comm");
+  if (!nameEl || !perEl || !commEl || !perEl.value) return;
+  const norm = s => String(s || "").toLowerCase().replace(/[^a-zà-ÿ\u0600-\u06FF0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+  const nt = norm(nameEl.value);
+  if (!nt.length) return;
+  const emp = staff.find(e => norm(e.name).some(t => t.length > 2 && nt.includes(t)));
+  if (!emp) return;
+  try {
+    const b = monthBounds(perEl.value);
+    const rows = await apiGet("commissions?select=amount,created_at&employee_id=eq." + emp.id + "&limit=500") || [];
+    const sum = rows.filter(x => { const d = String(x.created_at).slice(0, 10); return d >= b.first && d < b.next; }).reduce((s, x) => s + Number(x.amount || 0), 0);
+    commEl.value = sum; bulletinRefresh();
+  } catch (e) {}
 }
 function openBulletin(r) {
   loadBulletin(r);
@@ -2687,16 +2709,18 @@ function bulletinHtml() {
       ${row("Salaire de base", fmtFR(f.base), "1,00", fmtFR(f.base), "")}
       ${row("Retenue pour absence", fmtFR(f.daily), String(f.days).replace(".", ","), "", f.retenue ? fmtFR(f.retenue) : "")}
       ${row("Prime de rendement", "", "", fmtFR(f.prime), "")}
+      ${row("Commissions", "", "", fmtFR(f.comm), "")}
       ${row("Autre Prime / Indemnité", "", "", fmtFR(f.autre), "")}
       <tr style="background:#dbeafe;font-weight:900"><td colspan="3" style="padding:8px;border:1px solid #999">NET À PAYER</td><td colspan="2" style="padding:8px;border:1px solid #999;text-align:right">${fmtFR(f.net)}</td></tr>
     </table>
     <p style="text-align:right;font-style:italic;font-weight:700;margin-top:42px">Signature de l'employeur</p>
   </div>`;
 }
-["bul-base", "bul-abs", "bul-prime", "bul-autre", "bul-name", "bul-poste", "bul-period", "bul-company"].forEach(id => {
+["bul-base", "bul-abs", "bul-prime", "bul-autre", "bul-comm", "bul-name", "bul-poste", "bul-period", "bul-company"].forEach(id => {
   const n = $("#" + id);
   if (n) { n.addEventListener("input", bulletinRefresh); n.addEventListener("change", bulletinRefresh); }
 });
+$("#bul-period") && $("#bul-period").addEventListener("change", () => fillBulletinCommissions());
 $("#bul-emp") && $("#bul-emp").addEventListener("change", () => {
   const r = cacheSalary.find(x => String(x.id) === $("#bul-emp").value);
   if (r) loadBulletin(r);
