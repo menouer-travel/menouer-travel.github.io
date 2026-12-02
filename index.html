@@ -1315,7 +1315,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1400";
+const BUILD_ID = "20261202-1415";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3626,8 +3626,8 @@ let pendingAutoReport = null;
 async function computeSellerReport(type, custom) {
   const r = reportRange(type, custom);
   const inRange = ds => { const d = String(ds).slice(0, 10); return d >= r.from && d <= r.to; };
-  const pays = (await apiGet("payments?select=amount,cost,created_at,bookings(created_by_id,stage)&limit=1000") || [])
-    .filter(p => p.bookings && p.bookings.created_by_id === me.id && p.bookings.stage !== "cancelled" && inRange(p.created_at));
+  const pays = (await apiGet("payments?select=amount,cost,created_at,bookings(created_by_id,stage,clients(assigned_employee_id))&limit=1000") || [])
+    .filter(p => { if (!p.bookings || p.bookings.stage === "cancelled" || !inRange(p.created_at)) return false; const owner = p.bookings.clients ? p.bookings.clients.assigned_employee_id : null; const eff = (owner && owner !== 1) ? owner : p.bookings.created_by_id; return eff === me.id; });
   const salesAmount = pays.reduce((s, p) => s + Number(p.amount), 0);
   const profit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
   const clients = await apiGet("clients?select=*&limit=1000") || [];
@@ -3636,7 +3636,9 @@ async function computeSellerReport(type, custom) {
   received.forEach(c => { if (byPr[c.priority] != null) byPr[c.priority]++; });
   const waiting = clients.filter(c => c.assigned_employee_id === me.id && c.follow_status === "new").length;
   const comms = (await apiGet("commissions?select=amount,created_at&employee_id=eq." + me.id + "&limit=500") || []).filter(x => x.amount != null && inRange(x.created_at));
-  const commTotal = comms.reduce((s, x) => s + Number(x.amount), 0);
+  let commRatePct = 10;
+  try { if (!settings) await loadSettings(); if (settings && settings.commission_rate != null) commRatePct = Number(settings.commission_rate); } catch (e) {}
+  const commTotal = Math.round(profit * commRatePct / 100) + comms.reduce((s, x) => s + Number(x.amount), 0);
   const bookingsOpened = (await apiGet("bookings?select=id,created_at&created_by_id=eq." + me.id + "&limit=500") || []).filter(x => inRange(x.created_at)).length;
   let monthLine = "";
   if (type === "yearly" && salesAmount > 0) {
@@ -3664,10 +3666,14 @@ async function computeSellerReport(type, custom) {
     const ctxK = ctxBy[me.id];
     if (ctxK) { const f = evalFigures(me, ctxK); kpiLine = "تقييم KPI — شهر " + ymK + " حتى الآن: " + f.total + "/100 (" + gradeOf(f.total) + ") — مبيعات " + f.scores.sales + "/30، انضباط " + f.scores.disc + "/25، زبائن " + f.scores.client + "/20، جودة " + f.scores.qual + "/25 — الخصم التقديري " + (f.deduction == null ? "غير محسوب (الراتب غير مضبوط)" : fmt(f.deduction)) + " — منحة الجودة " + (f.bonus == null ? "غير مضبوطة في الإدارة" : fmt(f.bonus)); }
   } catch (e) {}
+  const byCh = {};
+  received.forEach(c => { const k = CHANNEL_LABEL[c.channel] || "أخرى"; byCh[k] = (byCh[k] || 0) + 1; });
+  const chLine = Object.keys(byCh).length ? "زبائن حسب القناة: " + Object.keys(byCh).map(k => k + " " + byCh[k]).join(" — ") : "";
   const notes = [
     "تقرير آلي — " + r.label,
     "حجوزات فتحتها: " + bookingsOpened,
     "زبائن استقبلتهم: " + received.length + " (مهتم " + byPr.interested + " — مهتم جدا " + byPr.very_interested + " — الأكثر أهمية " + byPr.top + ")",
+    chLine,
     "عمولات الفترة: " + fmt(commTotal) + (type === "monthly" ? " — للإدراج في الراتب" : ""),
     "زبائن في انتظار المتابعة الآن: " + waiting,
     monthLine, attLine, kpiLine
