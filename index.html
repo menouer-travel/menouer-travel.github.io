@@ -476,6 +476,11 @@
           <span class="grow"><label class="flabel">Retenue absence (دج)</label><input id="bul-retenue" class="finput" readonly></span>
         </div>
         <div class="rowline">
+          <span class="grow"><label class="flabel">دقائق التأخر + الخروج المبكر في الشهر (تتجاب آليا من البوانتاج)</label><input id="bul-late-min" class="finput" type="number" min="0" step="1" value="0"></span>
+          <span class="grow"><label class="flabel">الساعات الإضافية في الشهر — للعلم فقط، ما تتدفعش (بالدقائق)</label><input id="bul-extra-min" class="finput" type="number" min="0" step="1" value="0"></span>
+        </div>
+        <p class="muted" id="bul-att-note" style="margin:2px 0 0"></p>
+        <div class="rowline">
           <span class="grow"><label class="flabel">Prime de rendement (دج)</label><input id="bul-prime" class="finput" type="number" min="0" step="any" value="0"></span>
           <span class="grow"><label class="flabel">Autre Prime / Indemnité (دج)</label><input id="bul-autre" class="finput" type="number" min="0" step="any" value="0"></span>
         </div>
@@ -951,6 +956,33 @@
     </form>
   </div>
 </div>
+<div id="modal-offer-send" class="modal hidden">
+  <div class="box">
+    <h3 id="os-title">إرسال العرض</h3>
+    <input type="hidden" id="os-offer-id">
+    <div class="rowline">
+      <button class="btn small" type="button" id="os-mode-wa">واتساب</button>
+      <button class="btn small secondary" type="button" id="os-mode-mail">إيميل</button>
+    </div>
+    <div id="os-wa-block">
+      <label class="flabel">اختر زبونا من القائمة</label>
+      <select id="os-client" class="finput"></select>
+      <label class="flabel">أو اكتب رقم هاتف / واتساب مباشرة</label>
+      <input id="os-phone" class="finput" type="tel" placeholder="مثال: 0799 99 02 07">
+    </div>
+    <div id="os-mail-block" class="hidden">
+      <label class="flabel">البريد الإلكتروني للمرسل إليه</label>
+      <input id="os-email" class="finput" type="email" placeholder="exemple@mail.com">
+    </div>
+    <label class="flabel">النص الجاهز للإرسال — الروابط اللي فيه تعرض الصور والفيديوهات والملفات عند الزبون</label>
+    <textarea id="os-preview" class="finput" rows="9" readonly></textarea>
+    <div class="form-btns">
+      <button class="btn green" type="button" id="os-send">إرسال</button>
+      <button class="btn secondary" type="button" id="os-copy">نسخ النص</button>
+      <button class="btn secondary" type="button" data-close>إغلاق</button>
+    </div>
+  </div>
+</div>
 <div id="modal-offer-book" class="modal hidden">
   <div class="box">
     <h3>حجز مكان من عرض الوكالة</h3>
@@ -1319,7 +1351,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1430";
+const BUILD_ID = "20261202-1500";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2688,11 +2720,15 @@ function bulletinFigures() {
   const base = Number($("#bul-base").value || 0);
   const days = Number($("#bul-abs").value || 0);
   const daily = base / 26;
-  const retenue = Math.round(daily * days * 100) / 100;
+  const hourly = daily / 7.5;
+  const lateMin = Number(($("#bul-late-min") || {}).value || 0);
+  const extraMin = Number(($("#bul-extra-min") || {}).value || 0);
+  const lateRetenue = Math.round(hourly * (lateMin / 60) * 100) / 100;
+  const retenue = Math.round((daily * days + lateRetenue) * 100) / 100;
   const prime = Number($("#bul-prime").value || 0);
   const autre = Number($("#bul-autre").value || 0);
   const comm = Number(($("#bul-comm") || {}).value || 0);
-  return { base, days, daily, retenue, prime, autre, comm, net: base - retenue + prime + autre + comm };
+  return { base, days, daily, hourly, lateMin, extraMin, lateRetenue, retenue, prime, autre, comm, net: base - retenue + prime + autre + comm };
 }
 function bulletinRefresh() {
   const f = bulletinFigures();
@@ -2712,11 +2748,40 @@ function loadBulletin(r) {
   { const normB = s => String(s || "").toLowerCase().replace(/[^a-zà-ÿ\u0600-\u06FF0-9 ]/g, " ").split(/\s+/).filter(Boolean); const ntB = normB(r.full_name); const empB = staff.find(e => normB(e.name).some(t => t.length > 2 && ntB.includes(t))); $("#bul-poste").value = empB ? (empB.job_title || (FICHE_POSTE[empB.role] || {}).title || "") : ""; }
   $("#bul-base").value = Number(r.amount || 0);
   $("#bul-abs").value = 0;
+  { const lm = $("#bul-late-min"); if (lm) lm.value = 0; const em = $("#bul-extra-min"); if (em) em.value = 0; const nt = $("#bul-att-note"); if (nt) nt.textContent = ""; }
   $("#bul-prime").value = 0;
   $("#bul-autre").value = 0;
   const commEl0 = $("#bul-comm"); if (commEl0) commEl0.value = 0;
   bulletinRefresh();
   fillBulletinCommissions();
+  fillBulletinAttendance();
+}
+async function fillBulletinAttendance() {
+  const nameEl = $("#bul-name"), perEl = $("#bul-period");
+  if (!nameEl || !perEl || !perEl.value) return;
+  const norm = s => String(s || "").toLowerCase().replace(/[^a-zà-ÿ\u0600-\u06FF0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+  const nt = norm(nameEl.value);
+  if (!nt.length) return;
+  const emp = staff.find(e => norm(e.name).some(t => t.length > 2 && nt.includes(t)));
+  if (!emp) return;
+  try {
+    const b = monthBounds(perEl.value);
+    let rows = null;
+    try { rows = await apiGet("attendance?select=late_minutes,early_minutes,extra_minutes,status,work_date&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500"); }
+    catch (e) { rows = await apiGet("attendance?select=late_minutes,status,work_date&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500"); }
+    rows = rows || [];
+    const late = rows.reduce((s, x) => s + Number(x.late_minutes || 0), 0);
+    const early = rows.reduce((s, x) => s + Number(x.early_minutes || 0), 0);
+    const extra = rows.reduce((s, x) => s + Number(x.extra_minutes || 0), 0);
+    const absDays = rows.filter(x => x.status === "absent_unjustified" || x.status === "absent_justified").length;
+    const present = rows.filter(x => x.status === "present" || x.status === "late").length;
+    const lm = $("#bul-late-min"); if (lm) lm.value = late + early;
+    const em = $("#bul-extra-min"); if (em) em.value = extra;
+    if (absDays) $("#bul-abs").value = absDays;
+    const ntEl = $("#bul-att-note");
+    if (ntEl) ntEl.textContent = rows.length ? ("من البوانتاج تاع الشهر: " + present + " يوم حضور — التأخر " + late + " دقيقة، الخروج المبكر " + early + " دقيقة، الساعات الإضافية " + extra + " دقيقة (للعلم فقط)، الغياب " + absDays + " يوم. الخصم يتحسب غير على الناقصين.") : "ما كاش بيانات بوانتاج لهذا الموظف في هذا الشهر — حمّل ملف آلة البصمة في كارت الرواتب والبوانتاج الفوق أولا.";
+    bulletinRefresh();
+  } catch (e) {}
 }
 async function fillBulletinCommissions() {
   const nameEl = $("#bul-name"), perEl = $("#bul-period"), commEl = $("#bul-comm");
@@ -2770,7 +2835,9 @@ function bulletinHtml() {
     <table style="width:100%;border-collapse:collapse;font-size:13.5px">
       <tr style="background:#1e40af;color:#fff"><th style="padding:7px 8px;border:1px solid #1e40af;text-align:left">Désignation / Rubrique</th><th style="padding:7px 8px;border:1px solid #1e40af">Base</th><th style="padding:7px 8px;border:1px solid #1e40af">Taux / Quantité</th><th style="padding:7px 8px;border:1px solid #1e40af">Gain (+)</th><th style="padding:7px 8px;border:1px solid #1e40af">Retenue (−)</th></tr>
       ${row("Salaire de base", fmtFR(f.base), "1,00", fmtFR(f.base), "")}
-      ${row("Retenue pour absence", fmtFR(f.daily), String(f.days).replace(".", ","), "", f.retenue ? fmtFR(f.retenue) : "")}
+      ${row("Retenue pour absence", fmtFR(f.daily), String(f.days).replace(".", ","), "", (f.retenue - f.lateRetenue) ? fmtFR(f.retenue - f.lateRetenue) : "")}
+      ${f.lateMin ? row("Retenue retard / départ anticipé", fmtFR(f.hourly), fmtFR(f.lateMin / 60) + " h", "", fmtFR(f.lateRetenue)) : ""}
+      ${f.extraMin ? row("Heures supplémentaires (informatif — non rémunérées)", "", fmtFR(f.extraMin / 60) + " h", "", "") : ""}
       ${row("Prime de rendement", "", "", fmtFR(f.prime), "")}
       ${row("Commissions", "", "", fmtFR(f.comm), "")}
       ${row("Autre Prime / Indemnité", "", "", fmtFR(f.autre), "")}
@@ -2779,11 +2846,11 @@ function bulletinHtml() {
     <p style="text-align:right;font-style:italic;font-weight:700;margin-top:42px">Signature de l'employeur</p>
   </div>`;
 }
-["bul-base", "bul-abs", "bul-prime", "bul-autre", "bul-comm", "bul-name", "bul-poste", "bul-period", "bul-company"].forEach(id => {
+["bul-base", "bul-abs", "bul-late-min", "bul-extra-min", "bul-prime", "bul-autre", "bul-comm", "bul-name", "bul-poste", "bul-period", "bul-company"].forEach(id => {
   const n = $("#" + id);
   if (n) { n.addEventListener("input", bulletinRefresh); n.addEventListener("change", bulletinRefresh); }
 });
-$("#bul-period") && $("#bul-period").addEventListener("change", () => fillBulletinCommissions());
+$("#bul-period") && $("#bul-period").addEventListener("change", () => { fillBulletinCommissions(); fillBulletinAttendance(); });
 $("#bul-emp") && $("#bul-emp").addEventListener("change", () => {
   const r = cacheSalary.find(x => String(x.id) === $("#bul-emp").value);
   if (r) loadBulletin(r);
@@ -4999,12 +5066,14 @@ async function renderOffers() {
       <td>${esc(o.dates_text || "—")}</td>
       <td>${o.active ? "نشط" : "متوقف"}</td>
       <td style="white-space:nowrap">
-        ${o.active ? `<button class="btn small green" type="button" data-of-book="${o.id}">حجز لزبون</button>` : ""}
+        ${o.active ? `<button class="btn small green" type="button" data-of-book="${o.id}">حجز لزبون</button> <button class="btn small secondary" type="button" data-of-send="${o.id}">إرسال واتساب</button> <button class="btn small secondary" type="button" data-of-sendmail="${o.id}">إرسال إيميل</button>` : ""}
         ${o.supplier_phone ? `<a class="btn small secondary" target="_blank" rel="noopener" href="https://wa.me/${waPhone(o.supplier_phone)}">واتساب المورد</a>` : ""}
         ${canEdit(o) ? `<button class="btn small secondary" type="button" data-of-edit="${o.id}">تعديل</button> <button class="btn small" type="button" data-of-toggle="${o.id}">${o.active ? "تعطيل" : "تفعيل"}</button> <button class="btn small red" type="button" data-of-del="${o.id}">حذف</button>` : ""}
       </td></tr>`;
   }).join("")}</table>` : "<p class='muted'>لا توجد عروض بعد — زيد أول عرض بالزر الفوق.</p>";
   $$("#offers-body [data-of-book]").forEach(b => b.addEventListener("click", () => openOfferBook(Number(b.dataset.ofBook))));
+  $$("#offers-body [data-of-send]").forEach(b => b.addEventListener("click", () => openOfferSend(Number(b.dataset.ofSend), "wa")));
+  $$("#offers-body [data-of-sendmail]").forEach(b => b.addEventListener("click", () => openOfferSend(Number(b.dataset.ofSendmail), "mail")));
   $$("#offers-body [data-of-edit]").forEach(b => b.addEventListener("click", () => openOfferModal(cacheOffers.find(o => o.id === Number(b.dataset.ofEdit)))));
   $$("#offers-body [data-of-del]").forEach(b => b.addEventListener("click", async () => {
     const o = cacheOffers.find(x => x.id === Number(b.dataset.ofDel));
@@ -5066,6 +5135,78 @@ function offerVisaAuto() {
 }
 $("#of-buy") && $("#of-buy").addEventListener("input", offerVisaAuto);
 $("#of-category") && $("#of-category").addEventListener("change", offerVisaAuto);
+
+/* ===== إرسال العرض: واتساب / إيميل بنص جاهز ===== */
+let offerSendMode = "wa";
+function offerWaText(o) {
+  const d = o.details || "";
+  const m = d.match(/—— نص جاهز للإرسال في الواتساب ——\n([\s\S]*?)(?=\n—— نص جاهز للإيميل ——|$)/);
+  if (m) return m[1].trim();
+  let t = "🌟 " + o.title + " — Menouer Travel";
+  if (o.dates_text) t += "\n" + o.dates_text;
+  if (o.sell_price != null) t += "\nالسعر: " + fmt(o.sell_price);
+  if (d) t += "\n" + d.slice(0, 900);
+  t += "\n📞 0799 99 02 07 / 0660 13 03 45\n🌐 https://menouertravel.com";
+  return t;
+}
+function offerEmailParts(o) {
+  const d = o.details || "";
+  const sm = d.match(/الموضوع:\s*(.+)/);
+  const bm = d.match(/النص:\s*([\s\S]*)$/);
+  if (sm && bm) return { subject: sm[1].trim(), body: bm[1].trim() };
+  return { subject: o.title + " — Menouer Travel", body: offerWaText(o) };
+}
+async function openOfferSend(offerId, mode) {
+  const o = cacheOffers.find(x => x.id === offerId);
+  if (!o) return;
+  $("#os-offer-id").value = o.id;
+  $("#os-title").textContent = "إرسال العرض #" + o.id + " — " + o.title;
+  try {
+    if (!(cacheClients || []).length) cacheClients = await apiGet("clients?select=*&order=created_at.desc&limit=1000") || [];
+    try { await loadShares(); } catch (e) {}
+  } catch (e) {}
+  let cls = cacheClients || [];
+  if (clientsScope() === "own") cls = cls.filter(c => c.assigned_employee_id === me.id || sharedWithMe(c.id));
+  $("#os-client").innerHTML = cls.length ? cls.map(c => `<option value="${c.id}">${esc(fullName(c))} — ${esc(c.phone || "")}</option>`).join("") : "<option value=''>لا يوجد زبائن في قائمتك</option>";
+  $("#os-phone").value = ""; $("#os-email").value = "";
+  setOfferSendMode(mode || "wa");
+  openModal("#modal-offer-send");
+}
+function setOfferSendMode(mode) {
+  offerSendMode = mode;
+  const o = cacheOffers.find(x => x.id === Number($("#os-offer-id").value));
+  $("#os-mode-wa").className = "btn small" + (mode === "wa" ? "" : " secondary");
+  $("#os-mode-mail").className = "btn small" + (mode === "mail" ? "" : " secondary");
+  $("#os-wa-block").classList.toggle("hidden", mode !== "wa");
+  $("#os-mail-block").classList.toggle("hidden", mode !== "mail");
+  if (o) $("#os-preview").value = mode === "wa" ? offerWaText(o) : offerEmailParts(o).body;
+  $("#os-send").textContent = mode === "wa" ? "فتح الواتساب والإرسال" : "فتح الإيميل والإرسال";
+}
+$("#os-mode-wa") && $("#os-mode-wa").addEventListener("click", () => setOfferSendMode("wa"));
+$("#os-mode-mail") && $("#os-mode-mail").addEventListener("click", () => setOfferSendMode("mail"));
+$("#os-copy") && $("#os-copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText($("#os-preview").value); toast("تنسخ النص — الصقيه وين تحب"); }
+  catch (e) { $("#os-preview").select(); toast("حدد النص وانسخيه يدويا"); }
+});
+$("#os-send") && $("#os-send").addEventListener("click", () => {
+  const o = cacheOffers.find(x => x.id === Number($("#os-offer-id").value));
+  if (!o) return;
+  if (offerSendMode === "wa") {
+    let phone = ($("#os-phone").value || "").trim();
+    if (!phone) {
+      const c = (cacheClients || []).find(x => x.id === Number($("#os-client").value));
+      phone = c ? (c.phone || "") : "";
+    }
+    if (!phone) { toast("اختار زبونا ولا اكتب رقم الهاتف"); return; }
+    window.open("https://wa.me/" + waPhone(phone) + "?text=" + encodeURIComponent(offerWaText(o)), "_blank");
+  } else {
+    const email = ($("#os-email").value || "").trim();
+    if (!email) { toast("اكتب الإيميل تاع المرسل إليه"); return; }
+    const p = offerEmailParts(o);
+    window.open("mailto:" + email + "?subject=" + encodeURIComponent(p.subject) + "&body=" + encodeURIComponent(p.body), "_blank");
+  }
+});
+
 async function openOfferBook(offerId) {
   const o = cacheOffers.find(x => x.id === offerId);
   if (!o) return;
