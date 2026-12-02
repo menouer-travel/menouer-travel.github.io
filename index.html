@@ -441,6 +441,26 @@
         <label class="flabel">تحميل ملف إكسال آلة البوانتاج بالبصمة (.xlsx / .xls)</label>
         <input id="pay-file" class="finput" type="file" accept=".xlsx,.xls">
         <div id="pointage-preview" style="margin-top:8px"></div>
+        <div style="margin-top:14px;border-top:1px dashed var(--border);padding-top:10px">
+          <h4 style="margin:0 0 6px">تسجيل يدوي مبرر — يوم إضافي / غياب مبرر / إلغاء تأخر / ساعات إضافية</h4>
+          <div class="frow">
+            <span class="grow"><label class="flabel">الموظف</label><select id="manatt-emp" class="finput"></select></span>
+            <span><label class="flabel">التاريخ</label><input id="manatt-date" class="finput" type="date"></span>
+            <span><label class="flabel">النوع</label><select id="manatt-kind" class="finput">
+              <option value="justified_absence">غياب مبرر</option>
+              <option value="manual_presence">حضور يدوي (ما بصمش)</option>
+              <option value="cancel_late">إلغاء تأخر نهار (تصحيح مبرر)</option>
+              <option value="extra_hours">ساعات إضافية مبررة</option>
+            </select></span>
+          </div>
+          <div class="frow">
+            <span><label class="flabel">وقت الدخول (للحضور اليدوي)</label><input id="manatt-in" class="finput" type="time" value="08:00"></span>
+            <span><label class="flabel">الدقائق (للساعات الإضافية)</label><input id="manatt-min" class="finput" type="number" min="0" step="1" value="0"></span>
+            <span class="grow"><label class="flabel">التبرير (إلزامي)</label><input id="manatt-note" class="finput" type="text" placeholder="مثال: خرج للبنك في مهمة / السبت خدمة استثنائية..."></span>
+          </div>
+          <div class="form-btns"><button class="btn small" type="button" id="btn-manatt-save">حفظ التسجيل اليدوي</button></div>
+          <p class="muted" style="margin:6px 0 0">التسجيل اليدوي يأثر مباشرة في كشف الراتب تاع الشهر المعني. الساعات الإضافية تتحفظ غير إذا تحديث قاعدة البيانات مفعل.</p>
+        </div>
         <div class="rowline" style="margin-top:12px"><label class="flabel" style="margin:0">شهر الرواتب</label><input id="pay-month" class="finput" type="month" style="max-width:200px"><button class="btn small" type="button" id="btn-pay-refresh">حساب الرواتب</button><button class="btn small secondary" type="button" id="btn-pay-send-hr">إرسال للمصادقة عند عادل (الموارد البشرية)</button></div>
         <div id="payroll-body" style="margin-top:8px"></div>
         <p class="muted">الصافي هنا داخلي ومبسط: الراتب الأساسي + البريما الخاصة + عمولات الشهر − خصم التأخر والغياب (بالنظام العادل). البيلتان الرسمي (CNAS/IRG) يبقى عند المحاسبة.</p>
@@ -1352,7 +1372,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1600";
+const BUILD_ID = "20261202-1615";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3228,6 +3248,54 @@ async function importPointage() {
     renderPayroll(); renderKpi();
   } catch (err) { toast(err.message); }
 }
+function initManualAtt() {
+  const sel = $("#manatt-emp");
+  if (!sel || sel.options.length) return;
+  sel.innerHTML = staff.filter(e => e.role !== "manager").map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("");
+  const d = $("#manatt-date"); if (d && !d.value) d.value = new Date().toISOString().slice(0, 10);
+}
+async function saveManualAttendance() {
+  initManualAtt();
+  const empId = Number(($("#manatt-emp") || {}).value || 0);
+  const date = ($("#manatt-date") || {}).value || "";
+  const kind = ($("#manatt-kind") || {}).value || "";
+  const just = (($("#manatt-note") || {}).value || "").trim();
+  if (!empId || !date) { toast("اختار الموظف والتاريخ"); return; }
+  if (!just) { toast("التبرير إلزامي في التسجيل اليدوي"); return; }
+  try {
+    const existing = await apiGet("attendance?select=id,status,late_minutes&employee_id=eq." + empId + "&work_date=eq." + date);
+    const row = existing && existing.length ? existing[0] : null;
+    const noteTxt = "تسجيل يدوي: " + just;
+    if (kind === "justified_absence") {
+      if (row) await apiPatch("attendance?id=eq." + row.id, { status: "absent_justified", late_minutes: 0, note: noteTxt });
+      else await apiPost("attendance", { employee_id: empId, work_date: date, late_minutes: 0, status: "absent_justified", note: noteTxt, recorded_by_id: me.id });
+    } else if (kind === "cancel_late") {
+      if (!row) { toast("ما كاش سجل حضور في هذاك النهار باش يتلغى التأخر"); return; }
+      await apiPatch("attendance?id=eq." + row.id, { late_minutes: 0, status: row.status === "late" ? "present" : row.status, note: ((row.note || "") + " — " + noteTxt + " (ألغي التأخر)").trim() });
+    } else if (kind === "manual_presence") {
+      const tin = (($("#manatt-in") || {}).value || "08:00");
+      const [hh, mm] = tin.split(":").map(Number);
+      const late = Math.max(0, (hh * 60 + mm) - 8 * 60 - 10);
+      const body = { check_in: date + "T" + tin + ":00", late_minutes: late, status: late > 0 ? "late" : "present", note: noteTxt };
+      if (row) await apiPatch("attendance?id=eq." + row.id, body);
+      else await apiPost("attendance", { employee_id: empId, work_date: date, ...body, recorded_by_id: me.id });
+    } else if (kind === "extra_hours") {
+      const mins = Number((($("#manatt-min") || {}).value || 0));
+      if (!mins) { toast("دخل عدد دقائق الساعات الإضافية"); return; }
+      let cur = 0;
+      if (row) { try { const r2 = await apiGet("attendance?select=extra_minutes&id=eq." + row.id); cur = Number((r2 && r2[0] && r2[0].extra_minutes) || 0); } catch (e) {} }
+      try {
+        if (row) await apiPatch("attendance?id=eq." + row.id, { extra_minutes: cur + mins, note: ((row.note || "") + " — " + noteTxt).trim() });
+        else await apiPost("attendance", { employee_id: empId, work_date: date, check_in: date + "T08:00:00", late_minutes: 0, status: "present", extra_minutes: mins, note: noteTxt, recorded_by_id: me.id });
+      } catch (e) { toast("الساعات الإضافية ما تتحفظش حتى يتفعل تحديث قاعدة البيانات — الغياب المبرر والحضور اليدوي وإلغاء التأخر يخدمو عادي"); return; }
+    }
+    toast("تسجل التصحيح اليدوي — كشف الراتب تاع الشهر يتحسب بيه");
+    if (typeof fillBulletinAttendance === "function") fillBulletinAttendance();
+    renderPayroll();
+  } catch (err) { toast(err.message); }
+}
+$("#btn-manatt-save") && $("#btn-manatt-save").addEventListener("click", saveManualAttendance);
+
 $("#pay-file") && $("#pay-file").addEventListener("change", async ev => {
   const file = ev.target.files[0];
   if (!file) return;
@@ -3273,6 +3341,7 @@ function payslipHtml(e, c, f, commSum, ym) {
 }
 let payrollCache = { emps: [], ctxBy: {}, commBy: {}, ym: "" };
 async function renderPayroll() {
+  initManualAtt();
   const bodyEl = $("#payroll-body");
   if (!bodyEl) return;
   const inp = $("#pay-month");
