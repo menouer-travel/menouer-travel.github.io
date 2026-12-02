@@ -1115,6 +1115,7 @@
       <textarea id="rp-special" class="finput"></textarea>
       <label class="flabel">ملاحظات</label>
       <textarea id="rp-notes" class="finput"></textarea>
+      <p class="muted" id="rp-autofill-hint">الأرقام والملاحظات تتعبى آليا من المنصة حسب الفترة — بما فيها زبائن ورسائل الواتساب — راجعها وعدّل إذا لزم، ومن بعد ابعث.</p>
       <div class="form-btns">
         <button class="btn" type="submit">إرسال التقرير</button>
         <button class="btn gray" type="button" data-close>إلغاء</button>
@@ -1351,7 +1352,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1500";
+const BUILD_ID = "20261202-1530";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3765,11 +3766,28 @@ async function computeSellerReport(type, custom) {
   const byCh = {};
   received.forEach(c => { const k = CHANNEL_LABEL[c.channel] || "أخرى"; byCh[k] = (byCh[k] || 0) + 1; });
   const chLine = Object.keys(byCh).length ? "زبائن حسب القناة: " + Object.keys(byCh).map(k => k + " " + byCh[k]).join(" — ") : "";
+  let waLine = "";
+  try {
+    const waClients = clients.filter(c => c.channel === "whatsapp");
+    const waNew = waClients.filter(c => inRange(c.created_at));
+    const waTop = waNew.filter(c => c.priority === "top").length;
+    const waPool = waClients.filter(c => !c.assigned_employee_id).length;
+    let chatsPart = "";
+    try {
+      const chats = await apiGet("whatsapp_chats?select=msgs_in,last_in_at,updated_at&limit=500") || [];
+      const activeChats = chats.filter(x => inRange(x.last_in_at || x.updated_at));
+      const msgsIn = activeChats.reduce((s, x) => s + Number(x.msgs_in || 0), 0);
+      if (activeChats.length) chatsPart = " — محادثات الروبوت النشطة: " + activeChats.length + " (" + msgsIn + " رسالة واردة)";
+    } catch (e) {}
+    if (isManager() || canAccount()) waLine = "واتساب الوكالة في الفترة: زبائن جدد " + waNew.length + " (الأكثر أهمية " + waTop + ") — بلا مسند الآن: " + waPool + chatsPart;
+    else waLine = "واتساب في الفترة: زبائن جدد " + waNew.length + " (الأكثر أهمية " + waTop + ") — مسندين لي: " + waNew.filter(c => c.assigned_employee_id === me.id).length + " — بلا مسند الآن: " + waPool + chatsPart;
+  } catch (e) {}
   const notes = [
     "تقرير آلي — " + r.label,
     "حجوزات فتحتها: " + bookingsOpened,
     "زبائن استقبلتهم: " + received.length + " (مهتم " + byPr.interested + " — مهتم جدا " + byPr.very_interested + " — الأكثر أهمية " + byPr.top + ")",
     chLine,
+    waLine,
     "عمولات الفترة: " + fmt(commTotal) + (type === "monthly" ? " — للإدراج في الراتب" : ""),
     "زبائن في انتظار المتابعة الآن: " + waiting,
     monthLine, attLine, kpiLine
@@ -4842,7 +4860,22 @@ async function renderCommissions() {
 /* ============================================================
    التقارير
    ============================================================ */
-$("#btn-add-report").addEventListener("click", () => {
+async function autofillManualReport() {
+  if (!me || me.role === "tenders" || me.role === "hr") return;
+  try {
+    const rep = await computeSellerReport($("#rp-period").value || "daily");
+    const b = rep.body;
+    $("#rp-conv").value = b.conversations || 0;
+    $("#rp-qual").value = b.qualified_requests || 0;
+    $("#rp-salescount").value = b.sales_count || 0;
+    $("#rp-salesamount").value = b.sales_amount || 0;
+    $("#rp-profit").value = b.profit || 0;
+    if (!($("#rp-notes").value || "").trim()) $("#rp-notes").value = b.notes || "";
+    else $("#rp-notes").value = b.notes || "";
+  } catch (e) {}
+}
+$("#rp-period") && $("#rp-period").addEventListener("change", autofillManualReport);
+$("#btn-add-report").addEventListener("click", async () => {
   $("#rp-source").innerHTML = `<option value="me">أنا — ${esc(me.name)}</option>` +
     AGENTS.map(a => `<option value="agent:${esc(a)}">${esc(a)}</option>`).join("");
   if (me && me.role === "tenders") {
@@ -4855,6 +4888,7 @@ $("#btn-add-report").addEventListener("click", () => {
     setLbl("rp-transfers", "عروض خسرتها");
   }
   openModal("#modal-report");
+  autofillManualReport();
 });
 $("#form-report").addEventListener("submit", async ev => {
   ev.preventDefault();
