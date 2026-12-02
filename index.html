@@ -1374,7 +1374,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-1730";
+const BUILD_ID = "20261202-1745";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2173,7 +2173,7 @@ $("#form-client").addEventListener("submit", async ev => {
     notes: $("#cl-notes").value.trim(), updated_at: new Date().toISOString()
   };
   let savedOk = false;
-  for (let attempt = 0; attempt < 2 && !savedOk; attempt++) {
+  for (let attempt = 0; attempt < 8 && !savedOk; attempt++) {
     try {
       if (id) { await apiPatch("clients?id=eq." + id, body); toast("تعدل الزبون"); }
       else {
@@ -2184,7 +2184,8 @@ $("#form-client").addEventListener("submit", async ev => {
       }
       savedOk = true;
     } catch (err) {
-      if (attempt === 0 && body.passport_id && String(err.message).includes("passport_id")) { delete body.passport_id; continue; }
+      const mCol = String(err.message).match(/Could not find the '([a-z_0-9]+)' column/);
+      if (mCol && (mCol[1] in body)) { delete body[mCol[1]]; continue; }
       toast(err.message);
     }
   }
