@@ -309,6 +309,18 @@
         </div>
         <div id="acct-dash-body" style="margin-top:10px"></div>
       </div>
+      <div class="card hidden" id="myq-card" style="border:1.5px solid var(--amber)">
+        <h3 style="margin-top:0">الاستجوابات والتبريرات</h3>
+        <div id="myq-list"></div>
+        <details style="margin-top:8px"><summary class="muted">تقديم تبرير (غياب / خروج مبكر / تأخر)</summary>
+          <div style="margin-top:8px">
+            <label class="flabel">النوع</label><select id="myq-j-kind" class="finput"><option value="absence">غياب</option><option value="exit">خروج مبكر</option><option value="late">تأخر</option></select>
+            <label class="flabel">تاريخ اليوم المعني</label><input id="myq-j-date" class="finput" type="date">
+            <label class="flabel">التبرير</label><textarea id="myq-j-text" class="finput" rows="3" placeholder="اكتب سبب الغياب ولا الخروج بالتفصيل"></textarea>
+            <button class="btn small" type="button" id="myq-j-send" style="margin-top:8px">إرسال التبرير للموارد البشرية</button>
+          </div>
+        </details>
+      </div>
       <div class="toolbar">
         <input id="client-search" class="finput" type="search" placeholder="ابحث بالاسم، الرقم، الاهتمام ولا الخدمة (عمرة، BILLET CAN، Guangzhou...)">
         <select id="client-filter" class="finput">
@@ -576,6 +588,18 @@
         <h3 style="margin-top:0">مصادقات الرواتب والبريما والغيابات</h3>
         <p class="muted">المحاسبة تبعث ملخص الشهر من بطاقة الرواتب، ومدير الموارد البشرية يصادق عليه ولا يرجعو بملاحظة.</p>
         <div id="hr-approvals"></div>
+      </div>
+      <div class="card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">الاستجوابات والتبريرات — متابعة الموظفين</h3>
+        <p class="muted">ابعث استجواب لموظف على غياب ولا خروج مبكر ولا سلوك: يجاوب كتابيا في المنصة، وانت تصادق على التبرير ولا ترفضو — الرفض يتسجل خطأ جودة وينحي منحة الجودة تاع الشهر أوتوماتيكيا. التبريرات اللي يقدمها الموظفون من عندهم تظهر هنا ثاني للمصادقة.</p>
+        <div class="rowline" style="flex-wrap:wrap;gap:6px;align-items:flex-end">
+          <span><label class="flabel">الموظف</label><select id="hrq-emp" class="finput"></select></span>
+          <span><label class="flabel">النوع</label><select id="hrq-kind" class="finput"><option value="absence">غياب</option><option value="exit">خروج مبكر</option><option value="late">تأخر</option><option value="behavior">سلوك / خطأ</option><option value="other">أخرى</option></select></span>
+          <span><label class="flabel">تاريخ اليوم المعني</label><input id="hrq-date" class="finput" type="date"></span>
+          <button class="btn small" type="button" id="hrq-send">إرسال الاستجواب</button>
+        </div>
+        <label class="flabel">نص الاستجواب</label><textarea id="hrq-question" class="finput" rows="2"></textarea>
+        <div id="hrq-list" style="margin-top:10px"></div>
       </div>
       <div class="card">
         <h3>مراجعة الرواتب والبريما والغيابات</h3>
@@ -1226,7 +1250,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261202-0815";
+const BUILD_ID = "20261202-0930";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3906,6 +3930,114 @@ function exportIncomeCsv() {
   toast("تصدر ملف Excel (CSV)");
 }
 
+
+/* ---------- الاستجوابات والتبريرات (الموارد البشرية) ---------- */
+const HRQ_KIND = { absence: "غياب", exit: "خروج مبكر", late: "تأخر", behavior: "سلوك / خطأ", other: "أخرى" };
+const HRQ_TPL = {
+  absence: "برر غيابك نهار {d}: واش هو السبب بالتفصيل؟",
+  exit: "برر خروجك المبكر نهار {d}: علاش خرجت قبل وقت نهاية العمل؟",
+  late: "برر تأخرك نهار {d}: واش هو السبب؟",
+  behavior: "اشرح السلوك / الخطأ المسجل نهار {d}: واش صرا بالضبط من جانبك؟",
+  other: "برر الوضعية تاع نهار {d}: اكتب شرحك بالتفصيل."
+};
+const HRQ_INC_TYPE = { absence: "غياب بلا عذر", exit: "خروج مبكر بلا تبرير مقبول", late: "تأخر بلا تبرير مقبول", behavior: "خطأ في العمل", other: "أخرى" };
+function hrqHrId() { const hr = staff.find(e => e.role === "hr"); return hr ? hr.id : 5; }
+async function hrqNotify(ids, message) {
+  const rows = [...new Set(ids)].filter(id => id && id !== me.id).map(id => ({ employee_id: id, type: "hr_questionnaire", message }));
+  if (rows.length) { try { await apiPost("notifications", rows); } catch (e) {} }
+}
+async function renderMyQuestionnaires() {
+  const card = $("#myq-card"), list = $("#myq-list");
+  if (!card || !list || !me) return;
+  let rows = [];
+  try { rows = await apiGet("hr_questionnaires?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=50") || []; }
+  catch (e) { card.classList.add("hidden"); return; }
+  card.classList.remove("hidden");
+  const pend = rows.filter(r => r.flow === "questionnaire" && r.status === "pending");
+  const mine = rows.slice(0, 8);
+  const stLbl = { pending: "بانتظار الجواب", answered: "بانتظار مصادقة الموارد البشرية", justified: "تبرير مقبول", unjustified: "تبرير مرفوض — خطأ مسجل" };
+  list.innerHTML =
+    (pend.length ? pend.map(r => `<div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px">
+      <div><strong>استجواب — ${esc(HRQ_KIND[r.kind] || r.kind)}</strong> <span class="muted">(${esc(r.ref_date || "")})</span></div>
+      <p style="margin:6px 0">${esc(r.question || "")}</p>
+      <textarea class="finput" rows="3" id="myq-a-${r.id}" placeholder="اكتب جوابك / تبريرك هنا بالتفصيل"></textarea>
+      <button class="btn small" type="button" data-myq-answer="${r.id}" style="margin-top:6px">إرسال الجواب</button>
+    </div>`).join("") : "<p class='muted'>لا توجد استجوابات بانتظار جوابك.</p>") +
+    (mine.length ? "<h4 style='margin:10px 0 6px'>متابعتي</h4>" + mine.map(r => `<div class="muted" style="padding:4px 0;border-bottom:1px solid var(--border)">• ${esc(r.flow === "justification" ? "تبرير من عندي" : "استجواب")} — ${esc(HRQ_KIND[r.kind] || r.kind)} (${esc(r.ref_date || "")}) — <strong>${esc(stLbl[r.status] || r.status)}</strong></div>`).join("") : "");
+  $$("#myq-list [data-myq-answer]").forEach(btn => btn.addEventListener("click", async () => {
+    const id = Number(btn.dataset.myqAnswer);
+    const ta = $("#myq-a-" + id);
+    const txt = ta ? ta.value.trim() : "";
+    if (!txt) { toast("اكتب الجواب أولا"); return; }
+    try {
+      await apiPatch("hr_questionnaires?id=eq." + id, { answer: txt, status: "answered", answered_at: new Date().toISOString() });
+      await hrqNotify([hrqHrId(), 1], "جواب استجواب: " + staffName(me.id) + " جاوب على استجواب " + (HRQ_KIND[(rows.find(r => r.id === id) || {}).kind] || "") + " — بانتظار المصادقة.");
+      toast("تبعث الجواب"); renderMyQuestionnaires();
+    } catch (e) { toast(e.message); }
+  }));
+  const send = $("#myq-j-send");
+  if (send && !send.dataset.bound) { send.dataset.bound = "1"; send.addEventListener("click", async () => {
+    const kind = $("#myq-j-kind").value, date = $("#myq-j-date").value, txt = $("#myq-j-text").value.trim();
+    if (!date || !txt) { toast("عمر التاريخ والتبرير"); return; }
+    try {
+      await apiPost("hr_questionnaires", { employee_id: me.id, sent_by_id: me.id, flow: "justification", kind, ref_date: date, answer: txt, status: "pending" });
+      await hrqNotify([hrqHrId(), 1], "تبرير جديد: " + staffName(me.id) + " قدم تبرير " + (HRQ_KIND[kind] || kind) + " نهار " + date + " — بانتظار المصادقة.");
+      $("#myq-j-text").value = ""; toast("تبعث التبرير"); renderMyQuestionnaires();
+    } catch (e) { toast(e.message); }
+  }); }
+}
+async function renderHRQuestionnaires() {
+  const list = $("#hrq-list"); if (!list) return;
+  const empSel = $("#hrq-emp"), kindSel = $("#hrq-kind"), dateInp = $("#hrq-date"), qInp = $("#hrq-question");
+  if (empSel && !empSel.options.length) empSel.innerHTML = staff.filter(e => e.id !== me.id).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("");
+  const fillTpl = () => { if (qInp) qInp.value = (HRQ_TPL[kindSel.value] || "").replace("{d}", dateInp.value || ""); };
+  if (kindSel && !kindSel.dataset.bound) { kindSel.dataset.bound = "1"; kindSel.addEventListener("change", fillTpl); dateInp.addEventListener("change", fillTpl); fillTpl(); }
+  const send = $("#hrq-send");
+  if (send && !send.dataset.bound) { send.dataset.bound = "1"; send.addEventListener("click", async () => {
+    const emp = Number(empSel.value), kind = kindSel.value, date = dateInp.value, q = qInp.value.trim();
+    if (!emp || !q) { toast("اختر الموظف واكتب الاستجواب"); return; }
+    try {
+      await apiPost("hr_questionnaires", { employee_id: emp, sent_by_id: me.id, flow: "questionnaire", kind, ref_date: date || null, question: q, status: "pending" });
+      await hrqNotify([emp], "استجواب جديد من الموارد البشرية: " + (HRQ_KIND[kind] || kind) + (date ? " — نهار " + date : "") + ". جاوب عليه من بطاقة «الاستجوابات والتبريرات» في الرئيسية.");
+      toast("تبعث الاستجواب"); renderHRQuestionnaires();
+    } catch (e) { toast(e.message); }
+  }); }
+  let rows = [];
+  try { rows = await apiGet("hr_questionnaires?select=*&order=created_at.desc&limit=100") || []; }
+  catch (e) { list.innerHTML = "<p class='muted'>جدول الاستجوابات مازال ما تفعلش في قاعدة البيانات (بانتظار تنفيذ الترحيل).</p>"; return; }
+  const waiting = rows.filter(r => r.flow === "questionnaire" && r.status === "pending");
+  const toReview = rows.filter(r => (r.flow === "questionnaire" && r.status === "answered") || (r.flow === "justification" && r.status === "pending"));
+  const done = rows.filter(r => r.status === "justified" || r.status === "unjustified").slice(0, 10);
+  const rowHtml = (r, actions) => `<div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:8px">
+    <div><strong>${esc(staffName(r.employee_id))}</strong> — ${esc(r.flow === "justification" ? "تبرير من الموظف" : "استجواب")} — ${esc(HRQ_KIND[r.kind] || r.kind)} <span class="muted">(${esc(r.ref_date || "")})</span></div>
+    ${r.question ? `<p style="margin:6px 0"><span class="muted">السؤال:</span> ${esc(r.question)}</p>` : ""}
+    ${r.answer ? `<p style="margin:6px 0"><span class="muted">الجواب / التبرير:</span> ${esc(r.answer)}</p>` : "<p class='muted' style='margin:6px 0'>مازال ما جاوبش.</p>"}
+    ${actions}</div>`;
+  list.innerHTML =
+    "<h4 style='margin:4px 0 6px'>بانتظار المصادقة (" + toReview.length + ")</h4>" +
+    (toReview.length ? toReview.map(r => rowHtml(r, `<button class="btn small green" type="button" data-hrq-ok="${r.id}">تبرير مقبول</button> <button class="btn small" type="button" data-hrq-ko="${r.id}" style="background:#dc2626">مرفوض — خطأ مثبت</button>`)).join("") : "<p class='muted'>لا شيء بانتظار المصادقة.</p>") +
+    "<h4 style='margin:12px 0 6px'>بانتظار جواب الموظف (" + waiting.length + ")</h4>" +
+    (waiting.length ? waiting.map(r => rowHtml(r, "")).join("") : "<p class='muted'>لا استجوابات معلقة.</p>") +
+    (done.length ? "<h4 style='margin:12px 0 6px'>المحسومة أخيرا</h4>" + done.map(r => rowHtml(r, `<span class="muted">${r.status === "justified" ? "تبرير مقبول" : "مرفوض — تسجل خطأ جودة"}</span>`)).join("") : "");
+  $$("#hrq-list [data-hrq-ok]").forEach(btn => btn.addEventListener("click", async () => {
+    const id = Number(btn.dataset.hrqOk); const r = rows.find(x => x.id === id);
+    try {
+      await apiPatch("hr_questionnaires?id=eq." + id, { status: "justified" });
+      if (r) await hrqNotify([r.employee_id], "تصادق على تبريرك (" + (HRQ_KIND[r.kind] || r.kind) + " — " + (r.ref_date || "") + ").");
+      toast("تصادق على التبرير"); renderHRQuestionnaires();
+    } catch (e) { toast(e.message); }
+  }));
+  $$("#hrq-list [data-hrq-ko]").forEach(btn => btn.addEventListener("click", async () => {
+    const id = Number(btn.dataset.hrqKo); const r = rows.find(x => x.id === id); if (!r) return;
+    try {
+      await apiPatch("hr_questionnaires?id=eq." + id, { status: "unjustified" });
+      await apiPost("incidents", { employee_id: r.employee_id, incident_date: r.ref_date || finDateStr(new Date()), type: HRQ_INC_TYPE[r.kind] || "أخرى", severity: "medium", description: ("استجواب/تبرير مرفوض — " + (r.question || "") + " — جواب الموظف: " + (r.answer || "بلا جواب")).slice(0, 500), recorded_by_id: me.id });
+      await hrqNotify([r.employee_id], "تبريرك (" + (HRQ_KIND[r.kind] || r.kind) + " — " + (r.ref_date || "") + ") ما تقبلش: تسجل خطأ جودة وينحي منحة الجودة تاع هذا الشهر.");
+      toast("ترفض وتسجل خطأ جودة"); renderHRQuestionnaires();
+    } catch (e) { toast(e.message); }
+  }));
+}
+
 /* ---------- مركز المحاسبة: سجل مبيعات مرتبط + الموردون ---------- */
 async function renderAccountingHub() {
   const salesEl = $("#acct-sales"), supEl = $("#acct-suppliers");
@@ -4619,6 +4751,7 @@ function bindHomePeriod() {
 }
 async function renderHome() {
   bindHomePeriod();
+  renderMyQuestionnaires();
   const kpis = $("#home-kpis");
   try {
     await loadBookingsJoined();
@@ -4801,6 +4934,7 @@ async function renderDashboard() {
    ============================================================ */
 const HR_STATUS = { pending: "بانتظار المصادقة", approved: "تمت المصادقة", returned: "مرجع بملاحظة" };
 async function renderHR() {
+  renderHRQuestionnaires();
   const box = $("#hr-approvals");
   try {
     const rows = await apiGet("hr_approvals?select=*&order=created_at.desc&limit=50") || [];
