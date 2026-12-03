@@ -1434,7 +1434,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261203-1430";
+const BUILD_ID = "20261203-1500";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2899,20 +2899,22 @@ async function fillBulletinAttendance() {
   try {
     const b = monthBounds(perEl.value);
     let rows = null, fullCols = true;
-    try { rows = await apiGet("attendance?select=late_minutes,early_minutes,extra_minutes,status,work_date&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500"); }
-    catch (e) { fullCols = false; rows = await apiGet("attendance?select=late_minutes,status,work_date&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500"); }
+    try { rows = await apiGet("attendance?select=late_minutes,early_minutes,extra_minutes,status,work_date,note&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500"); }
+    catch (e) { fullCols = false; rows = await apiGet("attendance?select=late_minutes,status,work_date,note&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500"); }
     rows = rows || [];
     const late = rows.reduce((s, x) => s + Number(x.late_minutes || 0), 0);
     const early = rows.reduce((s, x) => s + Number(x.early_minutes || 0), 0);
     const extra = rows.reduce((s, x) => s + Number(x.extra_minutes || 0), 0);
+    let extraEff = extra;
+    if (!extraEff) { let m = 0; rows.forEach(x => { const mm = /\[extraMin:(\d+)\]/.exec(x.note || ""); if (mm) m += Number(mm[1]); }); extraEff = m; }
     const absDays = rows.filter(x => x.status === "absent_unjustified" || x.status === "absent_justified").length;
     const present = rows.filter(x => x.status === "present" || x.status === "late").length;
     bulletinCtx = { schedDays: (SCHED_DAYS_BY_EMP[emp.id] || schedDaysForName(nameEl.value)), presentDays: present, absDays: absDays };
     const lm = $("#bul-late-min"); if (lm) lm.value = late + early;
-    const em = $("#bul-extra-min"); if (em) em.value = extra;
+    const em = $("#bul-extra-min"); if (em) em.value = extraEff;
     if (absDays) $("#bul-abs").value = absDays;
     const ntEl = $("#bul-att-note");
-    if (ntEl) ntEl.textContent = rows.length ? ("أيام العمل في بطاقة الوظيفة: " + schedDaysForName(nameEl.value) + " يوم — من البوانتاج تاع الشهر: " + present + " يوم حضور — التأخر " + late + " دقيقة، الخروج المبكر " + early + " دقيقة، الساعات الإضافية " + extra + " دقيقة (تتدفع في الصافي)، الغياب " + absDays + " يوم. الخصم يتحسب غير على الناقصين." + (fullCols ? "" : " تنبيه: الخروج المبكر والساعات الإضافية ما همش محفوظين في القاعدة حتى يتفعل تحديث قاعدة البيانات.")) : "ما كاش بيانات بوانتاج لهذا الموظف في هذا الشهر — تأكد من شهر الفترة، ولا حمّل ملف آلة البصمة في كارت الرواتب والبوانتاج الفوق أولا.";
+    if (ntEl) ntEl.textContent = rows.length ? ("أيام العمل في بطاقة الوظيفة: " + schedDaysForName(nameEl.value) + " يوم — من البوانتاج تاع الشهر: " + present + " يوم حضور — التأخر " + late + " دقيقة، الخروج المبكر " + early + " دقيقة، الساعات الإضافية " + extraEff + " دقيقة (تتدفع في الصافي)، الغياب " + absDays + " يوم. الخصم يتحسب غير على الناقصين." + (fullCols ? "" : " تنبيه: الخروج المبكر ما يتحسبش حتى يتفعل تحديث قاعدة البيانات؛ الساعات الإضافية تتحسب من وسم ملف البصمة المستورد.")) : "ما كاش بيانات بوانتاج لهذا الموظف في هذا الشهر — تأكد من شهر الفترة، ولا حمّل ملف آلة البصمة في كارت الرواتب والبوانتاج الفوق أولا.";
     bulletinRefresh();
   } catch (e) {}
 }
@@ -3037,6 +3039,8 @@ function initBulletin() {
 }
 function bulletinHtml() {
   const f = bulletinFigures();
+  const empM = empForSalaryName(($("#bul-name") || {}).value || "");
+  const matricule = empM ? String(empM.id).padStart(2, "0") : "";
   const company = $("#bul-company").value;
   const pv = ($("#bul-period").value || "").split("-");
   const period = pv.length === 2 ? (BUL_MONTHS_FR[Number(pv[1]) - 1] + " " + pv[0]) : "";
@@ -3054,7 +3058,7 @@ function bulletinHtml() {
     <table style="width:100%;font-size:13.5px;margin-bottom:12px"><tr>
       <td style="width:55%"><strong>Nom &amp; Prénom — الاسم واللقب :</strong> ${esc($("#bul-name").value)}</td>
       <td><strong>Période — الفترة :</strong> ${period}</td></tr>
-      <tr><td><strong>Poste / Fonction — المنصب / الوظيفة :</strong> ${esc($("#bul-poste").value || "")}</td><td><strong>Matricule — الرقم :</strong></td></tr>
+      <tr><td><strong>Poste / Fonction — المنصب / الوظيفة :</strong> ${esc($("#bul-poste").value || "")}</td><td><strong>Matricule — الرقم :</strong> ${esc(matricule)}</td></tr>
     </table>
     <table style="width:100%;border-collapse:collapse;font-size:13.5px">
       <tr style="background:#1e40af;color:#fff"><th style="padding:7px 8px;border:1px solid #1e40af;text-align:left">Désignation / Rubrique</th><th style="padding:7px 8px;border:1px solid #1e40af">Base</th><th style="padding:7px 8px;border:1px solid #1e40af">Taux / Quantité</th><th style="padding:7px 8px;border:1px solid #1e40af">Gain (+)</th><th style="padding:7px 8px;border:1px solid #1e40af">Retenue (−)</th></tr>
@@ -3397,12 +3401,12 @@ async function importPointage() {
       const late = Math.max(0, toMin(sp.first) - 8 * 60 - 10);
       const hasOut = sp.last > sp.first;
       const early = hasOut ? Math.max(0, 16 * 60 - toMin(sp.last)) : 0;
-      const extra = hasOut ? Math.max(0, toMin(sp.last) - 16 * 60) : 0;
+      const extra = hasOut ? Math.max(0, (toMin(sp.last) - toMin(sp.first)) - 480) : 0;
       sumLate += late; sumEarly += early; sumExtra += extra;
       const full = {
         check_in: date + "T" + sp.first + ":00", check_out: hasOut ? date + "T" + sp.last + ":00" : null,
         late_minutes: late, early_minutes: early, extra_minutes: extra,
-        status: late > 0 ? "late" : "present", note: "استيراد آلة البصمة"
+        status: late > 0 ? "late" : "present", note: "استيراد آلة البصمة" + (extra > 0 ? " [extraMin:" + extra + "]" : "")
       };
       const existing = await apiGet("attendance?select=id,status,late_minutes&employee_id=eq." + empId + "&work_date=eq." + date);
       if (existing && existing.length) {
