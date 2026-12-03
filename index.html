@@ -1503,7 +1503,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261203-1730";
+const BUILD_ID = "20261203-1800";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3461,16 +3461,16 @@ async function importPointage() {
       if (p.time > span[key].last) span[key].last = p.time;
     });
     const toMin = t => { const [a, b] = t.split(":").map(Number); return a * 60 + b; };
-    /* الساعات الإضافية من مدة الحضور الفعلية في الملف الخام: كل نهار، (الخروج − الدخول) ناقص 480 دقيقة (8 ساعات) */
+    /* الساعات الإضافية (قاعدة صابر 03/12/2026): الدخول قبل 08:00 + الخروج بعد 16:00، كل نهار على حدة */
     const spanExtraByEmp = {};
-    Object.entries(span).forEach(([k2, sp2]) => { const eid2 = Number(k2.split("|")[0]); const ex2 = Math.max(0, (toMin(sp2.last) - toMin(sp2.first)) - 480); spanExtraByEmp[eid2] = (spanExtraByEmp[eid2] || 0) + ex2; });
+    Object.entries(span).forEach(([k2, sp2]) => { const eid2 = Number(k2.split("|")[0]); const ex2 = sp2.last > sp2.first ? Math.max(0, 480 - toMin(sp2.first)) + Math.max(0, toMin(sp2.last) - 960) : 0; spanExtraByEmp[eid2] = (spanExtraByEmp[eid2] || 0) + ex2; });
     let inserted = 0, updated = 0, skipped = 0, sumLate = 0, sumEarly = 0, sumExtra = 0;
     for (const [key, sp] of Object.entries(span)) {
       const [empId, date] = key.split("|");
       const late = Math.max(0, toMin(sp.first) - 8 * 60 - 10);
       const hasOut = sp.last > sp.first;
       const early = hasOut ? Math.max(0, 16 * 60 - toMin(sp.last)) : 0;
-      const extra = hasOut ? Math.max(0, (toMin(sp.last) - toMin(sp.first)) - 480) : 0;
+      const extra = hasOut ? Math.max(0, 480 - toMin(sp.first)) + Math.max(0, toMin(sp.last) - 960) : 0;
       sumLate += late; sumEarly += early; sumExtra += extra;
       const full = {
         check_in: date + "T" + sp.first + ":00", check_out: hasOut ? date + "T" + sp.last + ":00" : null,
