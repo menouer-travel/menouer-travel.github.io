@@ -1434,7 +1434,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261203-1300";
+const BUILD_ID = "20261203-1330";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2807,6 +2807,13 @@ const BUL_MONTHS_FR = ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "J
 const SCHED_DAYS_BY_NAME = { "INSAF": 26, "MAROUA": 24, "MARWA": 24, "NOUR": 24, "SIDALI": 26, "ABDELMOUMEN": 26, "HADJER": 24, "CHAHRA": 24, "KARIM": 20 };
 const SCHED_DAYS_BY_EMP = { 2: 26, 3: 24, 4: 24 };
 /* تركيبة الراتب الرسمية (من وصل الراتب): الأساسي + منحة المردودية — تطبق غير إذا مجموع الجدول يساوي الأساسي + المنحة */
+const POSTE_FR = { manager: "Direction Générale", reception: "Réception, Marketing et Ventes", accounting: "Comptabilité", hr: "Ressources Humaines", tenders: "Bureau des Marchés et Appels d'Offres" };
+function posteFr(emp) {
+  if (!emp) return "";
+  const jt = emp.job_title || "";
+  if (/أرشيف/.test(jt)) return "Archives et Gestion des Documents";
+  return POSTE_FR[emp.role] || jt || "";
+}
 const SALARY_SPLIT_BY_NAME = { "MAROUA": { base: 30000, prime: 15000 }, "MARWA": { base: 30000, prime: 15000 } };
 function salarySplitForName(name, amount) {
   const total = Number(amount || 0);
@@ -2870,7 +2877,7 @@ function loadBulletin(r) {
   const now = new Date();
   const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   $("#bul-period").value = prev.getFullYear() + "-" + String(prev.getMonth() + 1).padStart(2, "0");
-  { const empB = empForSalaryName(r.full_name); $("#bul-poste").value = empB ? (empB.job_title || (FICHE_POSTE[empB.role] || {}).title || "") : ""; }
+  { const empB = empForSalaryName(r.full_name); $("#bul-poste").value = empB ? (posteFr(empB) || empB.job_title || (FICHE_POSTE[empB.role] || {}).title || "") : ""; }
   $("#bul-base").value = salarySplitForName(r.full_name, r.amount).base;
   $("#bul-abs").value = 0;
   { const lm = $("#bul-late-min"); if (lm) lm.value = 0; const em = $("#bul-extra-min"); if (em) em.value = 0; const nt = $("#bul-att-note"); if (nt) nt.textContent = ""; }
