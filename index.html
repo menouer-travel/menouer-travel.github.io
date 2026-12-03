@@ -1435,7 +1435,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261203-1545";
+const BUILD_ID = "20261203-1600";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2805,8 +2805,8 @@ let bulletinPrime = null;   // نتيجة حساب بريم المردودية �
 let bulletinCtx = null;     // عدّادات الأيام (ميرمجة/حضور/غياب) للبلوك المطبوع
 function fmtFR(n) { return Number(n || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/[\u0020\u00a0\u202f]/g, "\u00a0"); }
 const BUL_MONTHS_FR = ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOÛT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DÉCEMBRE"];
-const SCHED_DAYS_BY_NAME = { "INSAF": 26, "MAROUA": 24, "MARWA": 24, "NOUR": 24, "SIDALI": 26, "ABDELMOUMEN": 26, "HADJER": 24, "CHAHRA": 24, "KARIM": 20 };
-const SCHED_DAYS_BY_EMP = { 2: 26, 3: 24, 4: 24 };
+const SCHED_DAYS_BY_NAME = { "INSAF": 26, "MAROUA": 22, "MARWA": 22, "NOUR": 24, "SIDALI": 26, "ABDELMOUMEN": 26, "HADJER": 24, "CHAHRA": 24, "KARIM": 20 };
+const SCHED_DAYS_BY_EMP = { 2: 26, 3: 24, 4: 22 };
 /* تركيبة الراتب الرسمية (من وصل الراتب): الأساسي + منحة المردودية — تطبق غير إذا مجموع الجدول يساوي الأساسي + المنحة */
 const POSTE_FR = { manager: "Direction Générale", reception: "Réception, Marketing et Ventes", accounting: "Comptabilité", hr: "Ressources Humaines", tenders: "Bureau des Marchés et Appels d'Offres" };
 function posteFr(emp) {
