@@ -1434,7 +1434,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261203-1330";
+const BUILD_ID = "20261203-1400";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2920,16 +2920,24 @@ async function fillBulletinAttendance() {
 async function dealProfitMap(first, next) {
   const out = {};
   try {
-    const cls = (await apiGet("clients?select=id,deal_buy,deal_sell,assigned_employee_id,created_by_id,updated_at&deal_sell=gt.0&limit=1000") || [])
+    const cls = (await apiGet("clients?select=id,deal_buy,deal_sell,deal_confirmed,assigned_employee_id,created_by_id,updated_at&deal_sell=gt.0&limit=1000") || [])
       .filter(c => c.deal_buy != null && Number(c.deal_sell || 0) > Number(c.deal_buy || 0));
     if (!cls.length) return out;
     const pays = await apiGet("payments?select=created_at,bookings(clients(id))&limit=1000") || [];
     const paidClients = new Set();
     pays.forEach(p => { const d = String(p.created_at).slice(0, 10); if (d >= first && d < next) { const cid = p.bookings && p.bookings.clients && p.bookings.clients.id; if (cid) paidClients.add(cid); } });
+    // Confirmation gate (2026-12-03, Saber): a client-file deal counts toward sales/profit/commissions
+    // ONLY when the sale is confirmed — deal_confirmed ticked, or a booking at stage paid/confirmed.
+    // Unconfirmed typed amounts in the client file are NOT sales (Insaf Nov inflation fix).
+    const bks = await apiGet("bookings?select=client_id,stage&limit=1000") || [];
+    const confirmedClients = new Set();
+    cls.forEach(c => { if (c.deal_confirmed === true) confirmedClients.add(c.id); });
+    bks.forEach(b => { if (b.stage === "paid" || b.stage === "confirmed") confirmedClients.add(b.client_id); });
     cls.forEach(c => {
       const d = String(c.updated_at || "").slice(0, 10);
       if (d < first || d >= next) return;
       if (paidClients.has(c.id)) return;
+      if (!confirmedClients.has(c.id)) return;
       const owner = (c.assigned_employee_id && c.assigned_employee_id !== 1) ? c.assigned_employee_id : c.created_by_id;
       if (!owner) return;
       const e = out[owner] || (out[owner] = { profit: 0, sales: 0, count: 0 });
