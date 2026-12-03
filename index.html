@@ -2855,7 +2855,8 @@ function loadBulletin(r) {
   $("#bul-company").value = /ziama/i.test(r.full_name || "") ? "ziama" : "menouer";
   $("#bul-name").value = r.full_name || "";
   const now = new Date();
-  $("#bul-period").value = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  $("#bul-period").value = prev.getFullYear() + "-" + String(prev.getMonth() + 1).padStart(2, "0");
   { const empB = empForSalaryName(r.full_name); $("#bul-poste").value = empB ? (empB.job_title || (FICHE_POSTE[empB.role] || {}).title || "") : ""; }
   $("#bul-base").value = salarySplitForName(r.full_name, r.amount).base;
   $("#bul-abs").value = 0;
@@ -2983,6 +2984,7 @@ function bulletinHtml() {
       ${row("Autre Prime / Indemnité", "", "", fmtFR(f.autre), "")}
       <tr style="background:#dbeafe;font-weight:900"><td colspan="3" style="padding:8px;border:1px solid #999">NET À PAYER</td><td colspan="2" style="padding:8px;border:1px solid #999;text-align:right">${fmtFR(f.net)}</td></tr>
     </table>
+    ${(() => { try { const sd = schedDaysForName($("#bul-name").value); const reqH = sd * 7; const actH = reqH - (f.lateMin / 60) - f.days * 7 + (f.extraMin / 60); const diffH = actH - reqH; const fh2 = h => (Math.round(h * 10) / 10).toString().replace(".", ",") + " h"; return `<p style="font-size:12px;margin-top:10px;border:1px dashed #999;padding:6px 8px">Pointage du mois — Heures de présence : <b>${fh2(actH)}</b> • Heures requises : <b>${fh2(reqH)}</b> • Différence : <b>${diffH > 0 ? "+" : ""}${fh2(diffH)}</b> • Jours d'absence : <b>${String(f.days).replace(".", ",")}</b> • Heures supplémentaires (informatif, non payées) : <b>${fh2(f.extraMin / 60)}</b></p>`; } catch (e) { return ""; } })()}
     <p style="text-align:right;font-style:italic;font-weight:700;margin-top:42px">Signature de l'employeur</p>
   </div>`;
 }
@@ -3351,6 +3353,15 @@ async function importPointage() {
     Object.values(span).forEach(sp => { totWorkedMin += toMin(sp.last) - toMin(sp.first); totDays++; });
     const reqMin = (totDays + autoAbs) * 8 * 60;
     const fh = m => (Math.round(m / 6) / 10).toLocaleString("fr-FR") + " سا";
+    try {
+      const perEl2 = $("#bul-period");
+      const months = [...new Set(pointageParsed.map(p => String(p.date).slice(0, 7)))].sort();
+      if (perEl2 && months.length) perEl2.value = months[months.length - 1];
+      const firstEmpId = Number(Object.values(mapping)[0]);
+      const empSel = $("#bul-emp");
+      if (empSel && firstEmpId) { const rowB = cacheSalary.find(r => { const eb = empForSalaryName(r.full_name); return eb && eb.id === firstEmpId; }); if (rowB) { empSel.value = String(rowB.id); $("#bul-name").value = rowB.full_name; } }
+      fillBulletinAttendance(); fillBulletinCommissions();
+    } catch (e) {}
     toast("الاستيراد كمل: " + inserted + " يوم جديد، " + updated + " تحديث، " + skipped + " متجاوز (غياب مسجل يدويا) — مجموع التأخر " + sumLate + " د، الخروج المبكر " + sumEarly + " د، الساعات الزايدة " + sumExtra + " د — غياب تلقائي: " + autoAbs + " يوم، عطلة: " + leaveDays + " يوم — ساعات العمل الكلية " + fh(totWorkedMin) + " من " + fh(reqMin) + " لازمة");
     renderPayroll(); renderKpi();
   } catch (err) { toast(err.message); }
