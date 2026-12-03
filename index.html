@@ -120,6 +120,44 @@
   #print-area{display:none}
   @media print{ body>*:not(#print-area){display:none!important} #print-area{display:block!important} }
 </style>
+<style>
+/* ===== تجميل الواجهة (ملاحظة مروة 03/12/2026): أوضح، أخف، أجمل — معلومات أقل ازدحاما وتركيز أكبر ===== */
+:root{ --bg:#f3f5fa; --border:#e2e7f3; --radius:18px; }
+body{ font-size:15.5px; line-height:1.55; }
+main{ padding:18px 14px; }
+h2.viewtitle{ font-size:21px; font-weight:800; margin:6px 0 14px; color:var(--purple-dark); }
+.card{ border:1px solid var(--border); border-radius:18px; padding:18px; margin-bottom:16px; box-shadow:0 4px 18px rgba(76,29,149,.06); }
+.card h3{ font-size:16.5px; font-weight:800; margin:0 0 10px; padding-inline-start:10px; border-inline-start:4px solid var(--purple); line-height:1.4; }
+.muted{ font-size:13.5px; color:#7c8698; }
+.rowline{ gap:10px; line-height:1.6; }
+header{ padding:14px 18px; box-shadow:0 4px 18px rgba(76,29,149,.25); }
+header .brand{ font-size:21px; }
+.chip{ padding:3px 12px; }
+.kpis{ gap:12px; margin-bottom:16px; }
+.kpi{ border:1px solid var(--border); border-radius:18px; padding:18px 12px; box-shadow:0 4px 14px rgba(76,29,149,.05); }
+.kpi .num{ font-size:26px; }
+.kpi .lbl{ font-size:13px; margin-top:4px; }
+.kpi .ic{ width:46px; height:46px; border-radius:14px; background:#f0eafd; }
+.btn{ border-radius:12px; padding:10px 18px; box-shadow:0 2px 8px rgba(76,29,149,.18); }
+.btn.secondary{ box-shadow:none; }
+.btn.small{ padding:6px 14px; font-size:13.5px; border-radius:9px; }
+.finput{ border-radius:12px; padding:11px 13px; border:1.5px solid var(--border); background:#fbfcfe; }
+.finput:focus{ outline:none; border-color:var(--purple); background:#fff; box-shadow:0 0 0 3px rgba(124,58,237,.15); }
+label.flabel{ font-size:14px; margin:14px 0 6px; }
+.badge{ padding:2px 11px; font-size:12.5px; }
+.btable th{ background:#f4f1fd; color:var(--purple-dark); font-weight:800; border-bottom:2px solid #d9d2f5; }
+.btable td{ padding:11px 8px; }
+.btable tr:hover td{ background:rgba(124,58,237,.045); }
+nav.tabs{ box-shadow:0 -4px 18px rgba(15,23,42,.07); padding-top:8px; }
+nav.tabs button{ font-size:13px; padding:8px 12px; }
+nav.tabs button.active{ background:#efe9fd; }
+.modal .box{ border-radius:22px 22px 0 0; padding:22px 18px calc(20px + env(safe-area-inset-bottom)); }
+.emp-pick{ border-radius:16px; padding:16px 8px; }
+.pin-input{ border-radius:14px; }
+.empty{ padding:32px 10px; font-size:15px; }
+.toolbar{ gap:10px; margin-bottom:14px; }
+.progress{ height:10px; }
+</style>
 </head>
 <body>
 
@@ -1435,7 +1473,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261203-1600";
+const BUILD_ID = "20261203-1630";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
