@@ -607,6 +607,10 @@
         <p class="muted" style="margin:8px 0 0">لتثبيت المنصة كتطبيق بأيقونة على شاشة الهاتف: من قائمة المتصفح اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</p>
       </div>
       <button class="btn secondary block" id="btn-read-all" type="button" style="margin-bottom:12px">تعليم الكل كمقروء</button>
+      <div class="card" id="msgs-card">
+        <h3 style="margin-top:0">📨 رسائل الفريق — الواردة والمرسلة</h3>
+        <div id="msgs-list"><p class="muted">جارٍ التحميل…</p></div>
+      </div>
       <div id="notifications-list"></div>
     </section>
 
@@ -5402,7 +5406,26 @@ $("#btn-archive-rules-print") && $("#btn-archive-rules-print").addEventListener(
 });
 
 async function renderNotifications() {
-  const rows = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=100");
+  try {
+    const mrows = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&type=in.(message,message_sent)&order=created_at.desc&limit=50") || [];
+    const ml = $("#msgs-list");
+    if (ml) {
+      ml.innerHTML = mrows.length ? mrows.map(n => {
+        const sent = n.type === "message_sent";
+        const full = String(n.message || "");
+        const short = full.length > 80 ? full.slice(0, 80) + "…" : full;
+        return `<div data-msgtoggle="${n.id}" style="padding:7px 0;border-bottom:1px solid var(--border);cursor:pointer">
+          <div class="rowline"><span class="grow" style="${n.is_read ? "" : "font-weight:700"}">${sent ? "📤" : "📥"} ${esc(short)}</span><span class="muted">${fmtDate(n.created_at)}</span></div>
+          <div id="msgfull-${n.id}" class="hidden" style="margin-top:5px;white-space:pre-wrap">${esc(full)}</div>
+        </div>`;
+      }).join("") : "<p class='muted'>لا توجد رسائل بعد — الرسائل اللي تبعثها وتوصلك تتحفظ هنا.</p>";
+      ml.querySelectorAll("[data-msgtoggle]").forEach(el => el.addEventListener("click", () => {
+        const f = document.getElementById("msgfull-" + el.dataset.msgtoggle);
+        if (f) f.classList.toggle("hidden");
+      }));
+    }
+  } catch (e) {}
+  const rows = (await apiGet("notifications?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=100") || []).filter(n => n.type !== "message" && n.type !== "message_sent");
   $("#notifications-list").innerHTML = rows.length ? rows.map(n => `
     <div class="card ${n.is_read ? "" : "notif-unread"}">
       <div>${esc(n.message)}</div>
