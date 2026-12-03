@@ -15,10 +15,12 @@ self.addEventListener("push", e => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch (err) {}
   const title = d.title || "منور ترافل — إشعار جديد";
+  const silentMode = d.style === "silent";
   e.waitUntil(self.registration.showNotification(title, {
     body: d.body || "", icon: "icon-192.png", badge: "icon-192.png",
-    dir: "rtl", lang: "ar", tag: "mt-" + (d.id || "x"), renotify: true,
-    vibrate: [200, 100, 200], data: { url: "./" }
+    dir: "rtl", lang: "ar", tag: "mt-" + (d.id || "x"), renotify: !silentMode,
+    silent: silentMode,
+    vibrate: silentMode ? undefined : [200, 100, 200], data: { url: "./" }
   }).then(() => {
     // شارة حمراء برقم على أيقونة التطبيق في الشاشة الرئيسية (كما في التطبيقات الأخرى)
     if ("setAppBadge" in self.navigator) {

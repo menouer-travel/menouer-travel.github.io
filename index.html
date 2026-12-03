@@ -674,6 +674,11 @@ nav.tabs button.active{ background:#efe9fd; }
           <span class="grow">تنبيهات الهاتف: صوت واهتزاز عند وصول إشعار جديد، وعدد غير المقروءة على أيقونة التطبيق.</span>
           <button class="btn small" id="btn-notif-enable" type="button">تفعيل تنبيهات الهاتف</button>
         </div>
+        <div class="rowline" style="margin-top:10px">
+          <span class="grow">طريقة التنبيه:</span>
+          <button class="btn small secondary" id="btn-style-sound" type="button">🔊 صوت + اهتزاز</button>
+          <button class="btn small secondary" id="btn-style-silent" type="button">🔕 صامت — يظهر فقط</button>
+        </div>
         <p class="muted" style="margin:8px 0 0">لتثبيت المنصة كتطبيق بأيقونة على شاشة الهاتف: من قائمة المتصفح اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</p>
       </div>
       <button class="btn secondary block" id="btn-read-all" type="button" style="margin-bottom:12px">تعليم الكل كمقروء</button>
@@ -5458,14 +5463,13 @@ async function checkNewNotifs() {
     if (rows && rows.length) {
       lastNotifId = rows[rows.length - 1].id;
       const latest = rows[rows.length - 1];
-      beepAlert();
-      if (navigator.vibrate) navigator.vibrate(200);
+      if (notifStyle() !== "silent") { beepAlert(); if (navigator.vibrate) navigator.vibrate(200); }
       toast("إشعار جديد: " + latest.message);
       if (document.hidden && "Notification" in window && Notification.permission === "granted") {
         try {
           if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
             const reg = await navigator.serviceWorker.ready;
-            reg.showNotification("منور ترافل — إشعار جديد", { body: latest.message, icon: "icon-192.png", dir: "rtl", lang: "ar" });
+            reg.showNotification("منور ترافل — إشعار جديد", { body: latest.message, icon: "icon-192.png", dir: "rtl", lang: "ar", silent: notifStyle() === "silent" });
           } else {
             new Notification("منور ترافل — إشعار جديد", { body: latest.message, icon: "icon-192.png" });
           }
@@ -5484,6 +5488,7 @@ function beepAlert() {
   } catch (e) {}
 }
 const VAPID_PUBLIC_KEY = "BPKVsVpw3xPUXIF_2EABJtorPkDNnVezC8ZlgafQ0qHpzULq67dJ9JIhPDmeMeCAnzytYlGHg3bfBwPmvZb8sH0";
+function notifStyle() { try { return localStorage.getItem("mt_notif_style") === "silent" ? "silent" : "sound"; } catch (e) { return "sound"; } }
 function urlB64ToUint8Array(b64) { const pad = "=".repeat((4 - b64.length % 4) % 4); const s = (b64 + pad).replace(/-/g, "+").replace(/_/g, "/"); const raw = atob(s); const arr = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i); return arr; }
 async function registerPushSub() {
   try {
@@ -5492,7 +5497,8 @@ async function registerPushSub() {
     const reg = await navigator.serviceWorker.ready;
     let sub = await reg.pushManager.getSubscription();
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(VAPID_PUBLIC_KEY) });
-    const payload = { employee_id: me.id, endpoint: sub.endpoint, subscription: sub.toJSON(), user_agent: (navigator.userAgent || "").slice(0, 200) };
+    const subJson = sub.toJSON(); subJson.mt_style = notifStyle();
+    const payload = { employee_id: me.id, endpoint: sub.endpoint, subscription: subJson, user_agent: (navigator.userAgent || "").slice(0, 200) };
     const r = await fetch(SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/push_subscriptions?on_conflict=endpoint", { method: "POST", headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify(payload) });
     if (!r.ok) { try { localStorage.setItem("pendingPushSub", JSON.stringify(payload)); } catch (e) {} return false; }
     try { localStorage.removeItem("pendingPushSub"); } catch (e) {}
@@ -5506,6 +5512,11 @@ $("#btn-notif-enable") && $("#btn-notif-enable").addEventListener("click", async
   const ok = await registerPushSub();
   toast(ok ? "تفعلت تنبيهات الهاتف — توصل حتى والمنصة مغلقة" : "تفعلت التنبيهات والمنصة مفتوحة");
 });
+function paintStyleBtns() { const st = notifStyle(); const b1 = $("#btn-style-sound"), b2 = $("#btn-style-silent"); if (b1) { b1.classList.toggle("secondary", st !== "sound"); } if (b2) { b2.classList.toggle("secondary", st !== "silent"); } }
+async function setNotifStyle(st) { try { localStorage.setItem("mt_notif_style", st); } catch (e) {} paintStyleBtns(); if (("Notification" in window) && Notification.permission === "granted") { await registerPushSub(); } toast(st === "silent" ? "التنبيه ولى صامت — يظهر فقط" : "التنبيه بصوت واهتزاز"); }
+$("#btn-style-sound") && $("#btn-style-sound").addEventListener("click", () => setNotifStyle("sound"));
+$("#btn-style-silent") && $("#btn-style-silent").addEventListener("click", () => setNotifStyle("silent"));
+paintStyleBtns();
 if ("serviceWorker" in navigator) { try { navigator.serviceWorker.register("sw.js"); } catch (e) {} }
 
 
