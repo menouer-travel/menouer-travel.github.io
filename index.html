@@ -1435,7 +1435,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261203-1530";
+const BUILD_ID = "20261203-1545";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2803,7 +2803,7 @@ async function renderSalaryRequests() {
 let bulletinRow = null;
 let bulletinPrime = null;   // نتيجة حساب بريم المردودية الآلي (patch_bulletin3)
 let bulletinCtx = null;     // عدّادات الأيام (ميرمجة/حضور/غياب) للبلوك المطبوع
-function fmtFR(n) { return Number(n || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function fmtFR(n) { return Number(n || 0).toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/[\u0020\u00a0\u202f]/g, "\u00a0"); }
 const BUL_MONTHS_FR = ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOÛT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DÉCEMBRE"];
 const SCHED_DAYS_BY_NAME = { "INSAF": 26, "MAROUA": 24, "MARWA": 24, "NOUR": 24, "SIDALI": 26, "ABDELMOUMEN": 26, "HADJER": 24, "CHAHRA": 24, "KARIM": 20 };
 const SCHED_DAYS_BY_EMP = { 2: 26, 3: 24, 4: 24 };
@@ -3052,7 +3052,7 @@ function bulletinHtml() {
     : `<td style="width:26%;vertical-align:top"><img src="logo.png" alt="Menouer Travel" style="width:105px;height:auto"><div style="font-size:12px;font-weight:700">MENOUER TRAVEL — منور ترافل</div></td>
        <td style="width:40%;vertical-align:top;font-size:11.5px">ADRESSE : BEN GHAZI, BARAKI, ALGER<br>RC : 16/01 5127228 A 18<br>NIF : 185161303987138<br>NIS : 1 985 1613 03987 11 001<br>AI : 18516130398713841601<br>N° d'agrément : 3520</td>
        <td style="width:34%;vertical-align:top;font-size:11.5px">TÉL : (028) 48 04 04<br>0551 46 51 51 — 0799 99 02 07<br>EMAIL : menouertravel@gmail.com</td>`;
-  const row = (label, base, taux, gain, retenue) => `<tr><td style="padding:6px 8px;border:1px solid #bbb">${label}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right">${base}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:center">${taux}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right">${gain}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right">${retenue}</td></tr>`;
+  const row = (label, base, taux, gain, retenue) => `<tr><td style="padding:6px 8px;border:1px solid #bbb">${label}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right;white-space:nowrap">${base}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:center;white-space:nowrap">${taux}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right;white-space:nowrap">${gain}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right;white-space:nowrap">${retenue}</td></tr>`;
   return `<div dir="ltr" style="font-family:sans-serif;max-width:760px;margin:0 auto;color:#111;background:#fff;padding:8px">
     <table style="width:100%;border:1px solid #999;border-collapse:collapse"><tr>${head}</tr></table>
     <h2 style="text-align:center;color:#1e40af;margin:18px 0 12px;font-size:21px;letter-spacing:1px">BULLETIN DE PAIE — كشف الراتب</h2>
