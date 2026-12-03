@@ -157,6 +157,15 @@ nav.tabs button.active{ background:#efe9fd; }
 .empty{ padding:32px 10px; font-size:15px; }
 .toolbar{ gap:10px; margin-bottom:14px; }
 .progress{ height:10px; }
+/* ===== واجهة الأقسام القابلة للفتح + دفء الموقع (طلب صابر 03/12/2026 — نموذج «أفضل الوجهات المختارة») ===== */
+:root{ --bg:#f7f4ee; }
+.secbox{ background:#fff; border:1px solid var(--border); border-radius:16px; margin-top:10px; overflow:hidden; box-shadow:0 2px 10px rgba(76,29,149,.05); }
+.sechead{ display:flex; align-items:center; gap:10px; width:100%; background:none; border:none; padding:14px 16px; font-size:15.5px; font-weight:800; color:var(--purple-dark); text-align:right; }
+.sechead .badge{ background:#f3e8c8; color:#8a6d1a; border-color:#e7d391; }
+.secarr{ transition:transform .25s; color:var(--muted); font-size:14px; }
+.sechead.open .secarr{ transform:rotate(180deg); }
+.secbody{ padding:2px 16px 12px; border-top:1px dashed var(--border); }
+.secbody .rowline:first-child{ padding-top:8px; }
 /* ===== نسخة الهاتف (طلب صابر 03/12/2026): قراءة سهلة ومريحة في الهاتف ===== */
 @media (max-width:640px){
   body{ font-size:15px; }
@@ -1494,7 +1503,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261203-1700";
+const BUILD_ID = "20261203-1730";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3726,7 +3735,7 @@ async function renderMissionsAccounting(body) {
   const exps = await apiGet("expenses?select=amount,method&limit=1000") || [];
   const cashAll = (settings && settings.cash_opening != null ? Number(settings.cash_opening) : 0) + pays.filter(p => p.method !== "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method !== "bank").reduce((s, x) => s + Number(x.amount), 0) + (await fundReceivedSum());
   const bankAll = (settings && settings.bank_opening != null ? Number(settings.bank_opening) : 0) + pays.filter(p => p.method === "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method === "bank").reduce((s, x) => s + Number(x.amount), 0);
-  const sec = (title, items) => items.length ? `<div style="margin-top:8px"><strong>${title} (${items.length})</strong>${items.join("")}</div>` : "";
+  const sec = (title, items) => items.length ? `<div class="secbox"><button type="button" class="sechead" data-sectoggle><span class="grow">${title}</span><span class="badge b-int">${items.length}</span><span class="secarr">\u25BE</span></button><div class="secbody hidden">${items.join("")}</div></div>` : "";
   let h = "";
   h += sec("حجوزات بانتظار الدفع — سجلي دفعاتهم", queue.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><button class="btn small green" type="button" data-mq-pay="${b.id}">تسجيل الدفع</button></div>`));
   h += sec("ديون للتحصيل قريبة/متأخرة الاستحقاق — تاريخ التسديد وصل", dueDebts.slice(0, 5).map(d => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(d.party_name)} — الباقي ${fmt(Number(d.amount_total) - Number(d.amount_paid))} — تاريخ التسديد <span class="ltr">${esc(d.due_date)}</span></span><span>${waDebtLink(d) ? `<a class="btn small green" target="_blank" rel="noopener" href="${waDebtLink(d)}">واتساب الزبون</a> ` : ""}<button class="btn small" type="button" data-mq-debt="${d.id}">تذكير التسويق بالتحصيل</button> <button class="btn small secondary" type="button" data-mq-debtpay="${d.id}">تسديد</button></span></div>`));
@@ -3831,7 +3840,7 @@ async function renderMissions(targetBody) {
     const topClients = clients.filter(c => c.priority === "top" && !bookedClientIds.has(c.id)).slice(0, 5);
     const trips = mine.filter(b => b.stage === "confirmed" && b.trip_date && (b.trip_date === today || b.trip_date === tomorrow));
     const waBtn = phone => phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(phone)}">واتساب</a>` : "";
-    const sec = (title, items) => items.length ? `<div style="margin-top:8px"><strong>${title} (${items.length})</strong>${items.join("")}</div>` : "";
+    const sec = (title, items) => items.length ? `<div class="secbox"><button type="button" class="sechead" data-sectoggle><span class="grow">${title}</span><span class="badge b-int">${items.length}</span><span class="secarr">\u25BE</span></button><div class="secbody hidden">${items.join("")}</div></div>` : "";
     body.innerHTML =
       sec("حجوزات أولية عالقة أكثر من 48 ساعة — تابعيها اليوم", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
       sec("دفعات مسجلة تستنى تأكيدك للبيع النهائي", paidWait.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span><span class="muted">من تبويب الحجوزات: تأكيد البيع النهائي</span></div>`)) +
@@ -3863,7 +3872,7 @@ async function renderManagerRadar(body) {
   try { unreadCount = ((await apiGet("notifications?select=id&employee_id=eq." + me.id + "&is_read=eq.false")) || []).length; } catch (e) {}
   const waBtn = phone => phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(phone)}">واتساب</a>` : "";
   const own = id => ` <span class="muted">— عند: ${esc(staffName(id))}</span>`;
-  const sec = (title, items) => items.length ? `<div style="margin-top:8px"><strong>${title} (${items.length})</strong>${items.join("")}</div>` : "";
+  const sec = (title, items) => items.length ? `<div class="secbox"><button type="button" class="sechead" data-sectoggle><span class="grow">${title}</span><span class="badge b-int">${items.length}</span><span class="secarr">\u25BE</span></button><div class="secbody hidden">${items.join("")}</div></div>` : "";
   const chip = (n, lbl, tab) => n ? `<button class="btn small secondary" type="button" data-mgr-go="${tab}" style="margin:2px">${lbl}: <strong>${n}</strong></button>` : "";
   const chips = `<div style="margin-bottom:4px">${chip(poolCount, "زبائن واتساب بلا مسند", "mydash")}${chip(stale.length, "حجوزات أولية عالقة +48 سا", "bookings")}${chip(paidWait.length, "دفعات تستنى تأكيد البيع", "bookings")}${chip(trips.length, "رحلات اليوم/غدا", "bookings")}${chip(unreadCount, "إشعارات غير مقروءة", "notifications")}</div>`;
   const sections =
@@ -6682,6 +6691,10 @@ $("#form-changepin-modal") && $("#form-changepin-modal").addEventListener("submi
   }
   showLogin();
 })();
+</script>
+
+<script>
+document.addEventListener("click", function(e){ var b = e.target.closest("[data-sectoggle]"); if(!b) return; var body = b.parentElement.querySelector(".secbody"); if(body){ body.classList.toggle("hidden"); b.classList.toggle("open"); } });
 </script>
 </body>
 </html>
