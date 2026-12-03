@@ -111,7 +111,8 @@
   .kpi.wide{grid-column:1/-1;text-align:right}
   .kpi.wide .ic{margin:0 0 7px}
   .btable{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}
-  .btable th,.btable td{padding:6px 4px;border-bottom:1px solid var(--border);text-align:right}
+  .btable th,.btable td{padding:9px 6px;border-bottom:2px solid var(--border);text-align:right}
+  .btable tr:nth-child(even) td{background:rgba(100,116,139,.06)}
   .btable td.money,.btable th.money{white-space:nowrap;font-variant-numeric:tabular-nums}
   .fin-filter{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
   .fin-filter .finput{width:auto;padding:8px 10px}
@@ -1434,7 +1435,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261203-1500";
+const BUILD_ID = "20261203-1530";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2019,7 +2020,7 @@ async function openClientDetail(c) {
     <h4 style="margin:12px 0 6px">ديون الزبون</h4>
     <div id="cd-debts"><p class="muted">جاري التحميل...</p></div>
     <h4 style="margin:12px 0 6px">حجوزات الزبون (${mine.length}) — مجموع المدفوع: ${fmt(paid)}</h4>
-    ${mine.length ? mine.map(b => `<div style="padding:5px 0;border-bottom:1px solid var(--border)"><div class="rowline"><span class="grow">${esc(b.service || "")}${b.trip_date ? " — رحلة " + esc(b.trip_date) : ""}</span><span class="badge ${STAGE_CLASS[b.stage]}">${STAGE_LABEL[b.stage]}</span>${canAccount() && b.stage !== "cancelled" && b.stage !== "paid" ? `<button class="btn small green" type="button" data-cd-pay="${b.id}">تم الدفع</button>` : ""}${(canAccount() || isManager() || b.created_by_id === me.id) ? `<button class="btn small secondary" type="button" data-cd-edit="${b.id}">تعديل</button>` : ""}</div>${(b.payments || []).map(p => `<div class="rowline muted" style="padding:3px 0"><span class="grow">دفعة: ${fmt(Number(p.amount))} — وصل <span class="ltr">${esc(p.receipt_number || "")}</span> — ${esc(String(p.created_at).slice(0, 10))}</span>${canAccount() ? `<button class="btn small secondary" type="button" data-cd-rcpt="${p.id}" data-bk="${b.id}">طباعة وصل الدفع</button>` : ""}</div>`).join("")}</div>`).join("") : "<p class='muted'>لا توجد حجوزات بعد.</p>"}`;
+    ${mine.length ? mine.map(b => `<div style="padding:10px 0;border-bottom:2px solid var(--border)"><div class="rowline"><span class="grow">${esc(b.service || "")}${b.trip_date ? " — رحلة " + esc(b.trip_date) : ""}</span><span class="badge ${STAGE_CLASS[b.stage]}">${STAGE_LABEL[b.stage]}</span>${canAccount() && b.stage !== "cancelled" && b.stage !== "paid" ? `<button class="btn small green" type="button" data-cd-pay="${b.id}">تم الدفع</button>` : ""}${(canAccount() || isManager() || b.created_by_id === me.id) ? `<button class="btn small secondary" type="button" data-cd-edit="${b.id}">تعديل</button>` : ""}</div>${(b.payments || []).map(p => `<div class="rowline muted" style="padding:3px 0"><span class="grow">دفعة: ${fmt(Number(p.amount))} — وصل <span class="ltr">${esc(p.receipt_number || "")}</span> — ${esc(String(p.created_at).slice(0, 10))}</span>${canAccount() ? `<button class="btn small secondary" type="button" data-cd-rcpt="${p.id}" data-bk="${b.id}">طباعة وصل الدفع</button>` : ""}</div>`).join("")}</div>`).join("") : "<p class='muted'>لا توجد حجوزات بعد.</p>"}`;
   try {
     const cds = await apiGet("debts?select=*&client_id=eq." + c.id + "&order=created_at.desc") || [];
     try {
@@ -2028,7 +2029,7 @@ async function openClientDetail(c) {
     if (wEl && wrows.length) { const w = wrows[0]; wEl.innerHTML = `<div class="card" style="margin:8px 0"><h4 style="margin:0 0 6px">محادثة الواتساب مع الروبوت</h4><div class="muted">رسائل واردة: ${w.msgs_in} — صادرة: ${w.msgs_out}</div><div style="white-space:pre-wrap;margin-top:6px">${esc(w.history || "")}</div></div>`; }
   } catch (e) {}
   const cdBox = $("#cd-debts");
-    if (cdBox) cdBox.innerHTML = cds.length ? cds.map(d => `<div class="rowline" style="padding:4px 0;border-bottom:1px solid var(--border)"><span class="grow">${d.direction === "receivable" ? "دين لنا عند الزبون" : "دين علينا للزبون"}${d.label ? " — " + esc(d.label) : ""} — الباقي <strong>${fmt(Number(d.amount_total) - Number(d.amount_paid))}</strong>${d.due_date ? ` — تاريخ التسديد <span class="ltr">${esc(d.due_date)}</span>` : ""}</span>${Number(d.amount_total) - Number(d.amount_paid) <= 0 ? '<span class="badge b-conf">مسدد</span>' : ""}</div>`).join("") : "<p class='muted'>لا توجد ديون مرتبطة بهذا الزبون — اربطي الدين بالزبون عند تسجيلو في سجل الديون.</p>";
+    if (cdBox) cdBox.innerHTML = cds.length ? cds.map(d => `<div class="rowline" style="padding:9px 0;border-bottom:2px solid var(--border)"><span class="grow">${d.direction === "receivable" ? "دين لنا عند الزبون" : "دين علينا للزبون"}${d.label ? " — " + esc(d.label) : ""} — الباقي <strong>${fmt(Number(d.amount_total) - Number(d.amount_paid))}</strong>${d.due_date ? ` — تاريخ التسديد <span class="ltr">${esc(d.due_date)}</span>` : ""}</span>${Number(d.amount_total) - Number(d.amount_paid) <= 0 ? '<span class="badge b-conf">مسدد</span>' : ""}</div>`).join("") : "<p class='muted'>لا توجد ديون مرتبطة بهذا الزبون — اربطي الدين بالزبون عند تسجيلو في سجل الديون.</p>";
   } catch (e) {}
   $$("#cd-body [data-cd-pay]").forEach(btn => btn.addEventListener("click", () => {
     const b = (cacheBookings || []).find(x => x.id === Number(btn.dataset.cdPay));
@@ -2099,7 +2100,7 @@ function openDelegateModal(c) {
   $("#dg-client-name").textContent = fullName(c);
   const mine = sharesFor(c.id).filter(s => s.from_employee_id === me.id).map(s => s.to_employee_id);
   $("#dg-list").innerHTML = (staff || []).filter(e => e.active !== false && e.id !== me.id).map(e =>
-    `<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)"><input type="checkbox" data-dg-emp="${e.id}" ${mine.includes(e.id) ? "checked" : ""}> ${esc(e.name)} <span class="muted">${esc(e.job_title || ROLE_LABEL[e.role] || "")}</span></label>`).join("") || "<p class='muted'>لا توجد حسابات أخرى.</p>";
+    `<label style="display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:2px solid var(--border)"><input type="checkbox" data-dg-emp="${e.id}" ${mine.includes(e.id) ? "checked" : ""}> ${esc(e.name)} <span class="muted">${esc(e.job_title || ROLE_LABEL[e.role] || "")}</span></label>`).join("") || "<p class='muted'>لا توجد حسابات أخرى.</p>";
   $("#modal-client-detail").classList.add("hidden");
   openModal("#modal-delegate");
 }
@@ -2524,7 +2525,7 @@ async function renderInvoices() {
   try {
     cacheInvoices = await apiGet("invoices?select=*&order=created_at.desc&limit=50") || [];
     $("#invoices-list").innerHTML = cacheInvoices.length ? cacheInvoices.map(inv => `
-      <div class="rowline" style="padding:7px 0;border-bottom:1px solid var(--border)">
+      <div class="rowline" style="padding:11px 0;border-bottom:2px solid var(--border)">
         <span class="ltr"><strong>${esc(inv.number)}</strong></span>
         <span class="grow">${esc(inv.client_name)} — ${esc(inv.description || "")}</span>
         <span class="muted">${fmtDate(inv.created_at)}</span>
@@ -2590,7 +2591,7 @@ async function renderDebts() {
     $("#debts-list").innerHTML = cacheDebts.length ? cacheDebts.map(d => {
       const r = rem(d);
       const dueBadge = r > 0 && d.due_date ? (d.due_date < today ? '<span class="badge b-canc">متأخر</span>' : (d.due_date <= in2 ? '<span class="badge b-pre">قريب الاستحقاق</span>' : "")) : "";
-      return `<div class="rowline" style="padding:7px 0;border-bottom:1px solid var(--border)">
+      return `<div class="rowline" style="padding:11px 0;border-bottom:2px solid var(--border)">
         <span class="badge ${d.direction === "receivable" ? "b-paid" : "b-conf"}">${d.direction === "receivable" ? "لنا" : "علينا"}</span>
         <span class="grow"><strong>${esc(d.party_name)}</strong> ${esc(d.label || "")} ${dueBadge}<br>
         <span class="muted">الكلي ${fmt(Number(d.amount_total))} — مسدد ${fmt(Number(d.amount_paid))} — <strong>الباقي ${fmt(r)}</strong>${d.due_date ? ' — الاستحقاق <span class="ltr">' + esc(d.due_date) + "</span>" : ""}</span></span>
@@ -2763,7 +2764,7 @@ async function renderSalaryRequests() {
           : daysLeft === 0 ? '<span class="badge b-canc">يستحق اليوم</span>'
           : daysLeft <= 5 ? `<span class="badge b-pre">باقي ${daysLeft} يوم</span>`
           : `<span class="muted">باقي ${daysLeft} يوم</span>`;
-        return `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)${dueNow && !received ? ";background:rgba(220,38,38,.10);border:1px solid #dc2626;border-radius:8px;padding:6px 8px" : ""}"><span class="grow"><strong>${esc(r.full_name)}</strong> — اليوم ${Number(r.pay_day)} من الشهر — <strong>${fmt(Number(r.amount))}</strong> — الاستحقاق الجاي <span class="ltr">${finDateStr(cyc.due)}</span> ${badge}</span><span>${cyc.paidThisCycle ? "" : (received ? `<button class="btn small green" type="button" data-saldeliver="${r.id}">تم التسليم</button> ` : `<button class="btn small" type="button" data-salreceive="${r.id}">تم الاستلام</button> <button class="btn small green" type="button" data-saldeliver="${r.id}">تم التسليم</button> `)}<button class="btn small secondary" type="button" data-salbulletin="${r.id}">وصل الراتب</button> <button class="btn small red" type="button" data-saldel="${r.id}">حذف</button></span></div>`;
+        return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)${dueNow && !received ? ";background:rgba(220,38,38,.10);border:1px solid #dc2626;border-radius:8px;padding:6px 8px" : ""}"><span class="grow"><strong>${esc(r.full_name)}</strong> — اليوم ${Number(r.pay_day)} من الشهر — <strong>${fmt(Number(r.amount))}</strong> — الاستحقاق الجاي <span class="ltr">${finDateStr(cyc.due)}</span> ${badge}</span><span>${cyc.paidThisCycle ? "" : (received ? `<button class="btn small green" type="button" data-saldeliver="${r.id}">تم التسليم</button> ` : `<button class="btn small" type="button" data-salreceive="${r.id}">تم الاستلام</button> <button class="btn small green" type="button" data-saldeliver="${r.id}">تم التسليم</button> `)}<button class="btn small secondary" type="button" data-salbulletin="${r.id}">وصل الراتب</button> <button class="btn small red" type="button" data-saldel="${r.id}">حذف</button></span></div>`;
       }).join("") : "<p class='muted'>لا توجد رواتب مسجلة بعد — زيديهم من الاستمارة تحت.</p>");
     $$("#salary-req-body [data-salreceive]").forEach(btn => btn.addEventListener("click", async () => {
       const r = cacheSalary.find(x => x.id === Number(btn.dataset.salreceive));
@@ -3370,7 +3371,7 @@ function renderPointagePreview() {
   const empOpts = staff.filter(e => e.role !== "manager").map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("");
   box.innerHTML = `<p class="muted">تلقاو ${pointageParsed.length} سطر حضور. ربط كل اسم من الآلة بموظفة في المنصة، ومن بعد اضغط استيراد:</p>` +
     Object.entries(byName).map(([n, days]) => `
-      <div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)">
+      <div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)">
         <span class="grow"><strong>${esc(n)}</strong> <span class="muted">${days.size} يوم حضور</span></span>
         <select class="finput" style="max-width:220px" data-map-name="${esc(n)}"><option value="">— تجاهل —</option>${empOpts}</select>
       </div>`).join("") +
@@ -3668,10 +3669,10 @@ async function renderMissionsAccounting(body) {
   const bankAll = (settings && settings.bank_opening != null ? Number(settings.bank_opening) : 0) + pays.filter(p => p.method === "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method === "bank").reduce((s, x) => s + Number(x.amount), 0);
   const sec = (title, items) => items.length ? `<div style="margin-top:8px"><strong>${title} (${items.length})</strong>${items.join("")}</div>` : "";
   let h = "";
-  h += sec("حجوزات بانتظار الدفع — سجلي دفعاتهم", queue.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><button class="btn small green" type="button" data-mq-pay="${b.id}">تسجيل الدفع</button></div>`));
-  h += sec("ديون للتحصيل قريبة/متأخرة الاستحقاق — تاريخ التسديد وصل", dueDebts.slice(0, 5).map(d => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(d.party_name)} — الباقي ${fmt(Number(d.amount_total) - Number(d.amount_paid))} — تاريخ التسديد <span class="ltr">${esc(d.due_date)}</span></span><span>${waDebtLink(d) ? `<a class="btn small green" target="_blank" rel="noopener" href="${waDebtLink(d)}">واتساب الزبون</a> ` : ""}<button class="btn small" type="button" data-mq-debt="${d.id}">تذكير التسويق بالتحصيل</button> <button class="btn small secondary" type="button" data-mq-debtpay="${d.id}">تسديد</button></span></div>`));
-  h += sec("ديون علينا قريبة/متأخرة — للدفع", duePayables.slice(0, 5).map(d => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(d.party_name)} — الباقي ${fmt(Number(d.amount_total) - Number(d.amount_paid))} — تاريخ التسديد <span class="ltr">${esc(d.due_date)}</span></span><button class="btn small green" type="button" data-mq-debtpay="${d.id}">تسديد الدين</button></div>`));
-  h += sec("رحلات اليوم/غدا — تذكير خدمة الزبون", trips.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} — ${esc(b.trip_date)} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><span><button class="btn small" type="button" data-mq-svc="${b.id}">تذكير البائعة</button> <button class="btn small green" type="button" data-mq-trip="${b.id}">واتساب للزبون</button></span></div>`));
+  h += sec("حجوزات بانتظار الدفع — سجلي دفعاتهم", queue.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><button class="btn small green" type="button" data-mq-pay="${b.id}">تسجيل الدفع</button></div>`));
+  h += sec("ديون للتحصيل قريبة/متأخرة الاستحقاق — تاريخ التسديد وصل", dueDebts.slice(0, 5).map(d => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(d.party_name)} — الباقي ${fmt(Number(d.amount_total) - Number(d.amount_paid))} — تاريخ التسديد <span class="ltr">${esc(d.due_date)}</span></span><span>${waDebtLink(d) ? `<a class="btn small green" target="_blank" rel="noopener" href="${waDebtLink(d)}">واتساب الزبون</a> ` : ""}<button class="btn small" type="button" data-mq-debt="${d.id}">تذكير التسويق بالتحصيل</button> <button class="btn small secondary" type="button" data-mq-debtpay="${d.id}">تسديد</button></span></div>`));
+  h += sec("ديون علينا قريبة/متأخرة — للدفع", duePayables.slice(0, 5).map(d => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(d.party_name)} — الباقي ${fmt(Number(d.amount_total) - Number(d.amount_paid))} — تاريخ التسديد <span class="ltr">${esc(d.due_date)}</span></span><button class="btn small green" type="button" data-mq-debtpay="${d.id}">تسديد الدين</button></div>`));
+  h += sec("رحلات اليوم/غدا — تذكير خدمة الزبون", trips.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} — ${esc(b.trip_date)} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><span><button class="btn small" type="button" data-mq-svc="${b.id}">تذكير البائعة</button> <button class="btn small green" type="button" data-mq-trip="${b.id}">واتساب للزبون</button></span></div>`));
   if (cashAll < 10000) {
     h += `<div style="margin-top:10px;background:rgba(220,38,38,.08);border:1px solid #dc2626;border-radius:10px;padding:9px"><div class="rowline"><span class="grow"><strong style="color:#dc2626">الصندوق النقدي منخفض: ${fmt(cashAll)}</strong> <span class="muted">(أقل من ${fmt(10000)})</span></span><button class="btn small red" type="button" data-mq-cash="1">طلب تمويل الصندوق + تنبيه تحضير الرواتب</button></div></div>`;
   } else {
@@ -3687,7 +3688,7 @@ async function renderMissionsAccounting(body) {
       h += `<div style="margin-top:10px;background:rgba(220,38,38,.08);border:1px solid #dc2626;border-radius:10px;padding:9px"><strong style="color:#dc2626">رواتب مستحقة قريبة/متأخرة (${dueSals.length}) — تابعيها من الرادار</strong>${dueSals.map(x => {
         const r = x.r, daysLeft = Math.round((x.cyc.due - t0) / 864e5);
         const received = r.received_month === x.cyc.cycleKey;
-        return `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(r.full_name)}</strong> — ${fmt(Number(r.amount))} — ${daysLeft < 0 ? "متأخر " + (-daysLeft) + " يوم" : daysLeft === 0 ? "يستحق اليوم" : "باقي " + daysLeft + " يوم"}${received ? " — تم الاستلام، باقي التسليم" : ""}</span><span>${received ? `<button class="btn small green" type="button" data-mq-saldeliver="${r.id}">تم التسليم</button>` : `<button class="btn small" type="button" data-mq-salreceive="${r.id}">تم الاستلام</button> <button class="btn small green" type="button" data-mq-saldeliver="${r.id}">تم التسليم</button>`}</span></div>`;
+        return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(r.full_name)}</strong> — ${fmt(Number(r.amount))} — ${daysLeft < 0 ? "متأخر " + (-daysLeft) + " يوم" : daysLeft === 0 ? "يستحق اليوم" : "باقي " + daysLeft + " يوم"}${received ? " — تم الاستلام، باقي التسليم" : ""}</span><span>${received ? `<button class="btn small green" type="button" data-mq-saldeliver="${r.id}">تم التسليم</button>` : `<button class="btn small" type="button" data-mq-salreceive="${r.id}">تم الاستلام</button> <button class="btn small green" type="button" data-mq-saldeliver="${r.id}">تم التسليم</button>`}</span></div>`;
       }).join("")}</div>`;
     }
   } catch (e) {}
@@ -3773,10 +3774,10 @@ async function renderMissions(targetBody) {
     const waBtn = phone => phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(phone)}">واتساب</a>` : "";
     const sec = (title, items) => items.length ? `<div style="margin-top:8px"><strong>${title} (${items.length})</strong>${items.join("")}</div>` : "";
     body.innerHTML =
-      sec("حجوزات أولية عالقة أكثر من 48 ساعة — تابعيها اليوم", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
-      sec("دفعات مسجلة تستنى تأكيدك للبيع النهائي", paidWait.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span><span class="muted">من تبويب الحجوزات: تأكيد البيع النهائي</span></div>`)) +
-      sec("زبائن «الأكثر أهمية» بلا حجز — اتصلي بيهم", topClients.map(c => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}</span>${waBtn(c.phone)}</div>`)) +
-      sec("رحلات زبائنك اليوم/غدا", trips.map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} — ${esc(b.trip_date)}</span><button class="btn small green" type="button" data-mtrip="${b.id}">تذكير واتساب</button></div>`)) ||
+      sec("حجوزات أولية عالقة أكثر من 48 ساعة — تابعيها اليوم", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
+      sec("دفعات مسجلة تستنى تأكيدك للبيع النهائي", paidWait.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span><span class="muted">من تبويب الحجوزات: تأكيد البيع النهائي</span></div>`)) +
+      sec("زبائن «الأكثر أهمية» بلا حجز — اتصلي بيهم", topClients.map(c => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}</span>${waBtn(c.phone)}</div>`)) +
+      sec("رحلات زبائنك اليوم/غدا", trips.map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} — ${esc(b.trip_date)}</span><button class="btn small green" type="button" data-mtrip="${b.id}">تذكير واتساب</button></div>`)) ||
       "<p class='muted'>ما عندك حتى مهمة عاجلة — نهارك مرتب. كملي متابعة زبائنك من السجل.</p>";
     body.querySelectorAll("[data-mtrip]").forEach(btn => btn.addEventListener("click", () => {
       const b = cacheBookings.find(x => x.id === Number(btn.dataset.mtrip));
@@ -3807,10 +3808,10 @@ async function renderManagerRadar(body) {
   const chip = (n, lbl, tab) => n ? `<button class="btn small secondary" type="button" data-mgr-go="${tab}" style="margin:2px">${lbl}: <strong>${n}</strong></button>` : "";
   const chips = `<div style="margin-bottom:4px">${chip(poolCount, "زبائن واتساب بلا مسند", "mydash")}${chip(stale.length, "حجوزات أولية عالقة +48 سا", "bookings")}${chip(paidWait.length, "دفعات تستنى تأكيد البيع", "bookings")}${chip(trips.length, "رحلات اليوم/غدا", "bookings")}${chip(unreadCount, "إشعارات غير مقروءة", "notifications")}</div>`;
   const sections =
-    sec("حجوزات أولية عالقة أكثر من 48 ساعة — في الوكالة كاملة", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}${own(b.created_by_id)}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
-    sec("دفعات مسجلة تستنى تأكيد البيع النهائي", paidWait.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}${own(b.created_by_id)}</span></div>`)) +
-    sec("زبائن «الأكثر أهمية» بلا حجز", topClients.map(c => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}${own(c.assigned_employee_id)}</span>${waBtn(c.phone)}</div>`)) +
-    sec("رحلات مؤكدة اليوم/غدا — في الوكالة كاملة", trips.slice(0, 5).map(b => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} — ${esc(b.trip_date)}${own(b.created_by_id)}</span></div>`));
+    sec("حجوزات أولية عالقة أكثر من 48 ساعة — في الوكالة كاملة", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}${own(b.created_by_id)}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
+    sec("دفعات مسجلة تستنى تأكيد البيع النهائي", paidWait.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}${own(b.created_by_id)}</span></div>`)) +
+    sec("زبائن «الأكثر أهمية» بلا حجز", topClients.map(c => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}${own(c.assigned_employee_id)}</span>${waBtn(c.phone)}</div>`)) +
+    sec("رحلات مؤكدة اليوم/غدا — في الوكالة كاملة", trips.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} — ${esc(b.trip_date)}${own(b.created_by_id)}</span></div>`));
   body.innerHTML = chips + (sections || "<p class='muted'>ما كاين حتى أولوية عاجلة في الوكالة اليوم — كلش مرتب.</p>");
   body.querySelectorAll("[data-mgr-go]").forEach(btn => btn.addEventListener("click", () => switchTab(btn.dataset.mgrGo)));
 }
@@ -3833,7 +3834,7 @@ async function appendStudyTourism(body) {
     sec.style.marginTop = "10px";
     const rows = mine.slice(0, 8).map(c => {
       const wa = c.phone ? "https://wa.me/" + waPhone(c.phone) : "";
-      return `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow"><b>${esc(fullName(c))}</b> <span class="muted ltr">${esc(c.phone || "")}</span> — <span class="badge">${esc(PRIORITY_LABEL[c.priority] || c.priority || "")}</span> <span class="muted">${esc(FOLLOW_LABEL[c.follow_status] || "")} — عند: ${esc(staffName(c.assigned_employee_id))}</span></span>${wa ? `<a class="btn small green" href="${wa}" target="_blank" rel="noopener">واتساب</a>` : ""}</div>`;
+      return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><b>${esc(fullName(c))}</b> <span class="muted ltr">${esc(c.phone || "")}</span> — <span class="badge">${esc(PRIORITY_LABEL[c.priority] || c.priority || "")}</span> <span class="muted">${esc(FOLLOW_LABEL[c.follow_status] || "")} — عند: ${esc(staffName(c.assigned_employee_id))}</span></span>${wa ? `<a class="btn small green" href="${wa}" target="_blank" rel="noopener">واتساب</a>` : ""}</div>`;
     }).join("");
     sec.innerHTML = `<div style="border-top:2px dashed var(--border);padding-top:8px"><strong>🎓 السياحة الدراسية — متابعة العرض (Global UGRAD)</strong>
       <div class="rowline" style="margin-top:6px"><span class="grow">زبائن مهتمون بالعرض</span><strong>${mine.length}</strong></div>
@@ -3868,7 +3869,7 @@ async function appendPlannedTasks(body) {
         }
       } catch (e) {}
     }
-    const rowHtml = t => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)${!t.done && t.task_date < today ? ";background:rgba(220,38,38,.08)" : ""}"><span class="grow">${t.done ? "✓ " : ""}<strong>${esc(t.title)}</strong> <span class="muted">${esc(t.task_date)}${t.task_time ? " — " + esc(String(t.task_time).slice(0, 5)) : ""}${t.note ? " — " + esc(t.note) : ""}</span>${!t.done && t.task_date < today ? ' <span class="badge b-canc">متأخر</span>' : ""}</span><span>${t.done ? '<span class="muted">منجز</span>' : `<button class="btn small green" type="button" data-pt-done="${t.id}">تم</button>`} <button class="btn small red" type="button" data-pt-del="${t.id}">حذف</button></span></div>`;
+    const rowHtml = t => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)${!t.done && t.task_date < today ? ";background:rgba(220,38,38,.08)" : ""}"><span class="grow">${t.done ? "✓ " : ""}<strong>${esc(t.title)}</strong> <span class="muted">${esc(t.task_date)}${t.task_time ? " — " + esc(String(t.task_time).slice(0, 5)) : ""}${t.note ? " — " + esc(t.note) : ""}</span>${!t.done && t.task_date < today ? ' <span class="badge b-canc">متأخر</span>' : ""}</span><span>${t.done ? '<span class="muted">منجز</span>' : `<button class="btn small green" type="button" data-pt-done="${t.id}">تم</button>`} <button class="btn small red" type="button" data-pt-del="${t.id}">حذف</button></span></div>`;
     const sec = document.createElement("div");
     sec.style.marginTop = "10px";
     sec.innerHTML = `<div style="border-top:2px dashed var(--border);padding-top:8px"><strong>أشغالي المبرمجة — أنشطة اليوم</strong>
@@ -4014,7 +4015,7 @@ async function renderMyDash() {
       </div>
       <div class="card"><h3>زبائن في انتظار المتابعة: ${g.waiting}</h3>
         <p class="muted">قيد المتابعة حاليا: ${g.following} — بدلي الجدد لمتابعة ولا بيع من سجل الزبائن.</p>
-        ${g.waitingList.map(c => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}</span><span class="badge">${PRIORITY_LABEL[c.priority] || ""}</span>${c.phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(c.phone)}">واتساب</a>` : ""}</div>`).join("")}
+        ${g.waitingList.map(c => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}</span><span class="badge">${PRIORITY_LABEL[c.priority] || ""}</span>${c.phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(c.phone)}">واتساب</a>` : ""}</div>`).join("")}
       </div>`;
     body.innerHTML += `<div class="card"><h3>طلباتي — إذن خروج / عطلة</h3>
       <label class="flabel">نوع الطلب</label><select id="mdrq-kind" class="finput"><option value="exit">إذن خروج (نخرج قبل الوقت)</option><option value="leave">طلب عطلة</option></select>
@@ -4029,7 +4030,7 @@ async function renderMyDash() {
       const myc = await apiGet("clients?select=*&assigned_employee_id=eq." + me.id + "&order=created_at.desc&limit=500") || [];
       body.innerHTML += `<div class="card"><h3>زبائني (${myc.length})</h3>
         <button class="btn small" type="button" id="md-add-client">+ زبون جديد</button>
-        <div style="margin-top:8px">${myc.length ? myc.map((c, i) => `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — ${esc(c.interest || "")} <span class="muted">${esc(c.phone || "")}</span></span><span class="badge">${PRIORITY_LABEL[c.priority] || ""}</span><button class="btn small secondary" type="button" data-md-client="${i}">الملف</button></div>`).join("") : "<p class='muted'>ما عندك حتى زبون مسند ليك بعد.</p>"}</div></div>`;
+        <div style="margin-top:8px">${myc.length ? myc.map((c, i) => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — ${esc(c.interest || "")} <span class="muted">${esc(c.phone || "")}</span></span><span class="badge">${PRIORITY_LABEL[c.priority] || ""}</span><button class="btn small secondary" type="button" data-md-client="${i}">الملف</button></div>`).join("") : "<p class='muted'>ما عندك حتى زبون مسند ليك بعد.</p>"}</div></div>`;
       const addB = $("#md-add-client"); if (addB) addB.addEventListener("click", () => openClientModal(null));
       $$("#mydash-body [data-md-client]").forEach(btn => btn.addEventListener("click", () => openClientDetail(myc[Number(btn.dataset.mdClient)])));
     } catch (e) {}
@@ -4037,7 +4038,7 @@ async function renderMyDash() {
       if (me.role === "reception" || me.can_sell === true) {
         const pool = await apiGet("clients?select=*&assigned_employee_id=is.null&channel=eq.whatsapp&order=created_at.desc&limit=100") || [];
         if (pool.length) {
-          const phEl = $("#mydash-pool"); if (phEl) phEl.innerHTML = `<div class="card" style="border:1.5px solid var(--violet)"><h3>زبائن واتساب جدد — بلا مسند (${pool.length})</h3><p class="muted">هاذو زبائن تكلموا مع الروبوت. أول وحدة تضغط «واتساب» وتتواصل مع الزبون يولي الزبون تاعها آليا ويختفي من عند الباقي.</p>${pool.map((c, i) => `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — ${esc(c.interest || "")} <span class="muted">${esc(c.phone || "")}</span></span><span class="badge">${PRIORITY_LABEL[c.priority] || ""}</span><button class="btn small green" type="button" data-pool-wa="${i}">واتساب</button><button class="btn small secondary" type="button" data-pool-file="${i}">الملف</button></div>`).join("")}</div>`;
+          const phEl = $("#mydash-pool"); if (phEl) phEl.innerHTML = `<div class="card" style="border:1.5px solid var(--violet)"><h3>زبائن واتساب جدد — بلا مسند (${pool.length})</h3><p class="muted">هاذو زبائن تكلموا مع الروبوت. أول وحدة تضغط «واتساب» وتتواصل مع الزبون يولي الزبون تاعها آليا ويختفي من عند الباقي.</p>${pool.map((c, i) => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — ${esc(c.interest || "")} <span class="muted">${esc(c.phone || "")}</span></span><span class="badge">${PRIORITY_LABEL[c.priority] || ""}</span><button class="btn small green" type="button" data-pool-wa="${i}">واتساب</button><button class="btn small secondary" type="button" data-pool-file="${i}">الملف</button></div>`).join("")}</div>`;
           $$("#mydash-body [data-pool-wa]").forEach(btn => btn.addEventListener("click", async () => {
             const c = pool[Number(btn.dataset.poolWa)];
             const ok = await claimClient(c);
@@ -4057,7 +4058,7 @@ async function renderMyDash() {
         if (ids.length) { const cls = await apiGet("clients?select=id,first_name,last_name,phone,interest,priority,assigned_employee_id&id=in.(" + ids.join(",") + ")&limit=200") || []; cls.forEach(x => cmap[x.id] = x); }
         const visible = (me.role === "reception" || isManager()) ? chats : chats.filter(x => { const cl = cmap[x.client_id]; return cl && cl.assigned_employee_id === me.id; });
         if (visible.length) {
-          body.innerHTML += `<div class="card"><h3>محادثات الواتساب — الروبوت</h3><p class="muted">آخر الرسائل اللي استلمها الروبوت واللي بعثها. اضغط «واتساب» باش تكمل مع الزبون بنفسك — أول تواصل يحجز الزبون ليك.</p>${visible.map((x, i) => { const cl = cmap[x.client_id]; const owner = cl ? cl.assigned_employee_id : null; const lastTxt = (x.last_in_at && (!x.last_out_at || x.last_in_at >= x.last_out_at)) ? ("وارد: " + (x.last_in_text || "")) : ("صادر: " + (x.last_out_text || "")); return `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(x.client_name || (cl ? fullName(cl) : ""))}</strong> <span class="muted">${esc(x.phone || "")}</span><div class="muted">${esc(String(lastTxt).slice(0, 90))}</div></span><span class="badge">${cl ? (PRIORITY_LABEL[cl.priority] || "") : ""}</span>${owner && owner !== me.id ? `<span class="muted">عند ${esc(staffName(owner))}</span>` : `<button class="btn small green" type="button" data-chat-wa="${i}">واتساب</button>`}</div>`; }).join("")}</div>`;
+          body.innerHTML += `<div class="card"><h3>محادثات الواتساب — الروبوت</h3><p class="muted">آخر الرسائل اللي استلمها الروبوت واللي بعثها. اضغط «واتساب» باش تكمل مع الزبون بنفسك — أول تواصل يحجز الزبون ليك.</p>${visible.map((x, i) => { const cl = cmap[x.client_id]; const owner = cl ? cl.assigned_employee_id : null; const lastTxt = (x.last_in_at && (!x.last_out_at || x.last_in_at >= x.last_out_at)) ? ("وارد: " + (x.last_in_text || "")) : ("صادر: " + (x.last_out_text || "")); return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(x.client_name || (cl ? fullName(cl) : ""))}</strong> <span class="muted">${esc(x.phone || "")}</span><div class="muted">${esc(String(lastTxt).slice(0, 90))}</div></span><span class="badge">${cl ? (PRIORITY_LABEL[cl.priority] || "") : ""}</span>${owner && owner !== me.id ? `<span class="muted">عند ${esc(staffName(owner))}</span>` : `<button class="btn small green" type="button" data-chat-wa="${i}">واتساب</button>`}</div>`; }).join("")}</div>`;
           $$("#mydash-body [data-chat-wa]").forEach(btn => btn.addEventListener("click", async () => {
             const x = visible[Number(btn.dataset.chatWa)]; const cl = cmap[x.client_id];
             if (cl && !cl.assigned_employee_id) { const ok = await claimClient(cl); if (!ok) { toast("هذا الزبون تحجز من زميلة قبل"); renderMyDash(); return; } }
@@ -4492,7 +4493,7 @@ async function appendFundingRequests(body) {
   try { rows = await apiGet("funding_requests?select=*&status=neq.received&order=created_at.desc&limit=20") || []; } catch (e) { return; }
   rows = rows.filter(r => r.status !== "rejected" && (isManager() || r.requested_by_id === me.id));
   let h = `<div style="margin-top:12px"><div class="rowline"><strong class="grow">طلبات تمويل الصندوق (${rows.length})</strong>${me.role === "accounting" ? `<button class="btn small" type="button" data-fund-new="1">طلب تمويل جديد</button>` : ""}</div>`;
-  h += rows.length ? rows.map(r => `<div class="rowline" style="padding:4px 0;border-bottom:1px solid var(--border)"><span class="grow">${fmt(Number(r.amount))} — من ${esc(staffName(r.requested_by_id))}${r.note ? " — " + esc(r.note) : ""} <span class="muted">(<span class="ltr">${esc(String(r.created_at).slice(0, 10))}</span>)</span></span>${r.status === "pending" ? (isManager() ? `<span><button class="btn small green" type="button" data-fund-approve="${r.id}">اعتماد</button> <button class="btn small red" type="button" data-fund-reject="${r.id}">رفض</button></span>` : `<span class="badge b-pre">بانتظار اعتماد المدير</span>`) : (r.requested_by_id === me.id ? `<button class="btn small green" type="button" data-fund-received="${r.id}">تم الاستلام</button>` : `<span class="badge b-paid">معتمد — بانتظار الاستلام</span>`)}</div>`).join("") : "<p class='muted'>لا توجد طلبات تمويل مفتوحة.</p>";
+  h += rows.length ? rows.map(r => `<div class="rowline" style="padding:9px 0;border-bottom:2px solid var(--border)"><span class="grow">${fmt(Number(r.amount))} — من ${esc(staffName(r.requested_by_id))}${r.note ? " — " + esc(r.note) : ""} <span class="muted">(<span class="ltr">${esc(String(r.created_at).slice(0, 10))}</span>)</span></span>${r.status === "pending" ? (isManager() ? `<span><button class="btn small green" type="button" data-fund-approve="${r.id}">اعتماد</button> <button class="btn small red" type="button" data-fund-reject="${r.id}">رفض</button></span>` : `<span class="badge b-pre">بانتظار اعتماد المدير</span>`) : (r.requested_by_id === me.id ? `<button class="btn small green" type="button" data-fund-received="${r.id}">تم الاستلام</button>` : `<span class="badge b-paid">معتمد — بانتظار الاستلام</span>`)}</div>`).join("") : "<p class='muted'>لا توجد طلبات تمويل مفتوحة.</p>";
   h += "</div>";
   body.insertAdjacentHTML("beforeend", h);
   const nb = body.querySelector("[data-fund-new]"); if (nb) nb.addEventListener("click", () => openFundingModal(""));
@@ -4527,7 +4528,7 @@ async function renderPayments() {
     if (b) openPaymentModal(b);
   }));
   $("#payments-recent").innerHTML = cachePayments.length ? cachePayments.map(p => `
-    <div class="rowline" style="padding:7px 0; border-bottom:1px solid var(--border)">
+    <div class="rowline" style="padding:7px 0; border-bottom:2px solid var(--border)">
       <span class="grow">${esc(p.bookings ? fullName(p.bookings.clients || {}) : "")} — ${esc(p.bookings ? p.bookings.service || "" : "")}</span>
       <span class="money">${fmt(p.amount)}</span>
       <span class="muted">${esc(METHOD_LABEL[p.method] || "نقدا")} — وصل <span class="ltr">${esc(p.receipt_number)}</span> — ${esc(staffName(p.recorded_by_id))}</span>
@@ -4723,7 +4724,7 @@ async function renderMyQuestionnaires() {
       <textarea class="finput" rows="3" id="myq-a-${r.id}" placeholder="اكتب جوابك / تبريرك هنا بالتفصيل"></textarea>
       <button class="btn small" type="button" data-myq-answer="${r.id}" style="margin-top:6px">إرسال الجواب</button>
     </div>`).join("") : "<p class='muted'>لا توجد استجوابات بانتظار جوابك.</p>") +
-    (mine.length ? "<h4 style='margin:10px 0 6px'>متابعتي</h4>" + mine.map(r => `<div class="muted" style="padding:4px 0;border-bottom:1px solid var(--border)">• ${esc(r.flow === "justification" ? "تبرير من عندي" : "استجواب")} — ${esc(HRQ_KIND[r.kind] || r.kind)} (${esc(r.ref_date || "")}) — <strong>${esc(stLbl[r.status] || r.status)}</strong></div>`).join("") : "");
+    (mine.length ? "<h4 style='margin:10px 0 6px'>متابعتي</h4>" + mine.map(r => `<div class="muted" style="padding:9px 0;border-bottom:2px solid var(--border)">• ${esc(r.flow === "justification" ? "تبرير من عندي" : "استجواب")} — ${esc(HRQ_KIND[r.kind] || r.kind)} (${esc(r.ref_date || "")}) — <strong>${esc(stLbl[r.status] || r.status)}</strong></div>`).join("") : "");
   $$("#myq-list [data-myq-answer]").forEach(btn => btn.addEventListener("click", async () => {
     const id = Number(btn.dataset.myqAnswer);
     const ta = $("#myq-a-" + id);
@@ -4813,7 +4814,7 @@ async function renderMyRequests() {
   let rows = [];
   try { rows = await apiGet("hr_requests?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=20") || []; }
   catch (e) { targets.forEach(t => t.innerHTML = "<p class='muted'>الطلبات تتفعل بعد تنفيذ الترحيل في قاعدة البيانات.</p>"); return; }
-  const html = rows.length ? "<h4 style='margin:6px 0 4px'>طلباتي الأخيرة</h4>" + rows.map(r => `<div class="muted" style="padding:4px 0;border-bottom:1px solid var(--border)">${hrReqLine(r)}</div>`).join("") : "<p class='muted'>ما عندك حتى طلب مرسل.</p>";
+  const html = rows.length ? "<h4 style='margin:6px 0 4px'>طلباتي الأخيرة</h4>" + rows.map(r => `<div class="muted" style="padding:9px 0;border-bottom:2px solid var(--border)">${hrReqLine(r)}</div>`).join("") : "<p class='muted'>ما عندك حتى طلب مرسل.</p>";
   targets.forEach(t => t.innerHTML = html);
 }
 function bindHrReqForm(p) {
@@ -4894,7 +4895,7 @@ async function renderHRReplacements() {
   }); }
   try {
     const repls = (await apiGet("hr_replacements?select=*&order=date_from.asc&limit=200") || []).filter(x => x.date_to >= todayR);
-    listEl.innerHTML = repls.length ? repls.map(x => `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(staffName(x.substitute_id))}</strong> يعوّض <strong>${esc(staffName(x.employee_id))}</strong> — ${REPL_REASON[x.reason] || esc(x.reason || "")} — ${esc(x.date_from)} ← ${esc(x.date_to)}${x.notes ? " — " + esc(x.notes) : ""}</span><span class="badge ${x.status === "approved" ? "b-conf" : "b-pre"}">${x.status === "approved" ? "مصادق" : "مقترح"}</span>${x.status !== "approved" && isManager() ? `<button class="btn small green" type="button" data-repl-ok="${x.id}">مصادقة</button>` : ""}<button class="btn small red" type="button" data-repl-del="${x.id}">حذف</button></div>`).join("") : "<p class='muted'>ما كاش مخططات استخلاف قادمة.</p>";
+    listEl.innerHTML = repls.length ? repls.map(x => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(staffName(x.substitute_id))}</strong> يعوّض <strong>${esc(staffName(x.employee_id))}</strong> — ${REPL_REASON[x.reason] || esc(x.reason || "")} — ${esc(x.date_from)} ← ${esc(x.date_to)}${x.notes ? " — " + esc(x.notes) : ""}</span><span class="badge ${x.status === "approved" ? "b-conf" : "b-pre"}">${x.status === "approved" ? "مصادق" : "مقترح"}</span>${x.status !== "approved" && isManager() ? `<button class="btn small green" type="button" data-repl-ok="${x.id}">مصادقة</button>` : ""}<button class="btn small red" type="button" data-repl-del="${x.id}">حذف</button></div>`).join("") : "<p class='muted'>ما كاش مخططات استخلاف قادمة.</p>";
     $$("#repl-list [data-repl-ok]").forEach(b => b.addEventListener("click", async () => {
       try {
         await apiPatch("hr_replacements?id=eq." + b.dataset.replOk, { status: "approved" });
@@ -5030,7 +5031,7 @@ function renderFinance() {
     finWide("layers", "رقم الأعمال حسب كل تخصص", specTable(v => v.t)) +
     finWide("users", "رقم الأعمال ومجموع الأرباح حسب كل موظف", empTable);
   $("#expenses-list").innerHTML = exps.length ? exps.map(e => `
-    <div class="rowline" style="padding:7px 0; border-bottom:1px solid var(--border)">
+    <div class="rowline" style="padding:7px 0; border-bottom:2px solid var(--border)">
       <span class="grow">${esc(e.label)}${e.category ? " — " + esc(e.category) : ""} <span class="muted">(${esc(e.spent_on)} — ${esc(METHOD_LABEL[e.method] || "نقدا")} — ${esc(staffName(e.recorded_by_id))})</span></span>
       <span class="badge ${e.charge_type === "indirect" ? "" : "b-conf"}">${e.charge_type === "indirect" ? "غير مباشر" : "مباشر"}</span>
       <span class="money">${fmt(e.amount)}</span>
@@ -5109,9 +5110,9 @@ async function renderCashbox() {
     const recDue = debts.filter(d => d.direction === "receivable" && rem(d) > 0 && d.due_date && d.due_date <= in2);
     if (dueSals.length || payDue.length || recDue.length) {
       oblig = `<div style="margin-top:12px"><strong>التزامات ومستحقات قريبة على الصندوق</strong>` +
-        (dueSals.length ? `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">رواتب مستحقة قريبة/متأخرة (${dueSals.length}) — لازم تحضيرها من الصندوق</span><strong>${fmt(salTotal)}</strong></div>` : "") +
-        payDue.map(d => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">دين علينا للدفع: ${esc(d.party_name)} — الاستحقاق <span class="ltr">${esc(d.due_date)}</span></span><strong>${fmt(rem(d))}</strong></div>`).join("") +
-        recDue.map(d => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="grow">دين لنا للتحصيل: ${esc(d.party_name)} — الاستحقاق <span class="ltr">${esc(d.due_date)}</span></span><strong>${fmt(rem(d))}</strong></div>`).join("") +
+        (dueSals.length ? `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">رواتب مستحقة قريبة/متأخرة (${dueSals.length}) — لازم تحضيرها من الصندوق</span><strong>${fmt(salTotal)}</strong></div>` : "") +
+        payDue.map(d => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">دين علينا للدفع: ${esc(d.party_name)} — الاستحقاق <span class="ltr">${esc(d.due_date)}</span></span><strong>${fmt(rem(d))}</strong></div>`).join("") +
+        recDue.map(d => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">دين لنا للتحصيل: ${esc(d.party_name)} — الاستحقاق <span class="ltr">${esc(d.due_date)}</span></span><strong>${fmt(rem(d))}</strong></div>`).join("") +
         `</div>`;
     }
   } catch (e) {}
@@ -5124,7 +5125,7 @@ async function renderCashbox() {
   moves.sort((a, b) => a.ts < b.ts ? -1 : 1);
   let bal = 0; moves.forEach(m => { bal += m.amt; m.bal = bal; });
   const shown = moves.filter(m => inRange(m.date)).slice().reverse().slice(0, 80);
-  $("#cashbox-ledger").innerHTML = shown.length ? shown.map(m => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="muted ltr">${esc(m.date)}</span><span class="grow">${esc(m.label)}</span><strong style="color:${m.amt >= 0 ? "#16a34a" : "#dc2626"}">${fmt(m.amt)}</strong><span class="muted">الرصيد: ${fmt(m.bal)}</span></div>`).join("") : "<p class='muted'>لا توجد حركة نقدية في هذه الفترة.</p>";
+  $("#cashbox-ledger").innerHTML = shown.length ? shown.map(m => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="muted ltr">${esc(m.date)}</span><span class="grow">${esc(m.label)}</span><strong style="color:${m.amt >= 0 ? "#16a34a" : "#dc2626"}">${fmt(m.amt)}</strong><span class="muted">الرصيد: ${fmt(m.bal)}</span></div>`).join("") : "<p class='muted'>لا توجد حركة نقدية في هذه الفترة.</p>";
   const bmoves = [];
   bankPaysAll.forEach(p => bmoves.push({ date: String(p.created_at).slice(0, 10), ts: String(p.created_at), label: "دفعة بنكية — " + ((p.bookings || {}).service || "خدمة") + (p.receipt_number ? " — وصل " + p.receipt_number : ""), amt: Number(p.amount) }));
   (cacheExpenses || []).filter(e => e.method === "bank").forEach(e => bmoves.push({ date: String(e.spent_on), ts: String(e.spent_on) + "T12:00:00", label: "مصروف بنكي — " + (e.label || "") + (e.category ? " (" + e.category + ")" : ""), amt: -Number(e.amount) }));
@@ -5133,7 +5134,7 @@ async function renderCashbox() {
   let bbal = 0; bmoves.forEach(m => { bbal += m.amt; m.bal = bbal; });
   const bshown = bmoves.filter(m => inRange(m.date)).slice().reverse().slice(0, 80);
   const bankEl = $("#cashbox-ledger-bank");
-  if (bankEl) bankEl.innerHTML = bshown.length ? bshown.map(m => `<div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)"><span class="muted ltr">${esc(m.date)}</span><span class="grow">${esc(m.label)}</span><strong style="color:${m.amt >= 0 ? "#16a34a" : "#dc2626"}">${fmt(m.amt)}</strong><span class="muted">الرصيد: ${fmt(m.bal)}</span></div>`).join("") : "<p class='muted'>لا توجد حركة بنكية في هذه الفترة.</p>";
+  if (bankEl) bankEl.innerHTML = bshown.length ? bshown.map(m => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="muted ltr">${esc(m.date)}</span><span class="grow">${esc(m.label)}</span><strong style="color:${m.amt >= 0 ? "#16a34a" : "#dc2626"}">${fmt(m.amt)}</strong><span class="muted">الرصيد: ${fmt(m.bal)}</span></div>`).join("") : "<p class='muted'>لا توجد حركة بنكية في هذه الفترة.</p>";
 }
 $$("[data-cb-preset]").forEach(btn => btn.addEventListener("click", () => {
   const p = btn.dataset.cbPreset, now = new Date();
@@ -5219,7 +5220,7 @@ async function renderCommissions() {
     hv.innerHTML = empIds.length ? `<div class="card"><h3 style="margin-top:0">تسليم العمولات — من المحاسبة</h3>
       <p class="muted">العمولة تتسلم بعد ما الزبون يتمم الرحلة ويرجع بسلامة. «تسليم الجاهزة» يسلم كل عمولات الموظفة اللي رحلات زبائنهم تكمّلت، ويوصلها إشعار بالاستلام وينقص المبلغ من «غير مستلمة».</p>
       ${empIds.map(id => { const list = byEmp[id]; const r = list.filter(ready); const w = list.filter(c => !ready(c));
-        return `<div class="rowline" style="padding:7px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(staffName(Number(id)))}</strong> — جاهزة للتسليم: <span class="money">${fmt(sum(r))}</span> (${r.length})${w.length ? ` — بانتظار إتمام الرحلة: <span class="money">${fmt(sum(w))}</span> (${w.length})` : ""}</span>${r.length ? `<button class="btn small green" data-handover="${id}">تسليم الجاهزة</button>` : ""}</div>`; }).join("")}
+        return `<div class="rowline" style="padding:11px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(staffName(Number(id)))}</strong> — جاهزة للتسليم: <span class="money">${fmt(sum(r))}</span> (${r.length})${w.length ? ` — بانتظار إتمام الرحلة: <span class="money">${fmt(sum(w))}</span> (${w.length})` : ""}</span>${r.length ? `<button class="btn small green" data-handover="${id}">تسليم الجاهزة</button>` : ""}</div>`; }).join("")}
     </div>` : "";
     $$("#comm-handover [data-handover]").forEach(btn => btn.addEventListener("click", async () => {
       try {
@@ -5486,7 +5487,7 @@ function drawArchiveList() {
   const rows = archDocsCache.filter(d =>
     (!fc || d.category === fc) && (!fco || d.company === fco) &&
     (!q || (d.title || "").toLowerCase().includes(q) || archRefCode(d).toLowerCase().includes(q) || (d.notes || "").toLowerCase().includes(q)));
-  $("#archive-list").innerHTML = rows.length ? rows.map(d => `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(d.title)}</strong> <span class="muted ltr">${esc(archRefCode(d))}</span><br><span class="muted">${esc(ARCH_CAT_LABEL[d.category] || d.category || "")} — ${esc(COMPANY_LABEL[d.company] || d.company || "")}${d.doc_date ? " — " + esc(d.doc_date) : ""}${d.location ? " — الحفظ: " + esc(d.location) : ""}${d.retention_years ? " — حفظ " + Number(d.retention_years) + " سنوات" : ""}${d.notes ? " — " + esc(d.notes) : ""}</span></span>${d.expiry_date ? docExpiryBadge(d) : ""}${d.file_url ? `<a class="btn small" href="${esc(d.file_url)}" target="_blank" rel="noopener">PDF</a>` : '<span class="badge b-over">بلا PDF</span>'}${(isManager() || me.role === "accounting" || me.role === "archive") ? `<button class="btn small red" type="button" data-arch-del="${d.id}">حذف</button>` : ""}</div>`).join("")
+  $("#archive-list").innerHTML = rows.length ? rows.map(d => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(d.title)}</strong> <span class="muted ltr">${esc(archRefCode(d))}</span><br><span class="muted">${esc(ARCH_CAT_LABEL[d.category] || d.category || "")} — ${esc(COMPANY_LABEL[d.company] || d.company || "")}${d.doc_date ? " — " + esc(d.doc_date) : ""}${d.location ? " — الحفظ: " + esc(d.location) : ""}${d.retention_years ? " — حفظ " + Number(d.retention_years) + " سنوات" : ""}${d.notes ? " — " + esc(d.notes) : ""}</span></span>${d.expiry_date ? docExpiryBadge(d) : ""}${d.file_url ? `<a class="btn small" href="${esc(d.file_url)}" target="_blank" rel="noopener">PDF</a>` : '<span class="badge b-over">بلا PDF</span>'}${(isManager() || me.role === "accounting" || me.role === "archive") ? `<button class="btn small red" type="button" data-arch-del="${d.id}">حذف</button>` : ""}</div>`).join("")
     : "<p class='muted'>لا وثائق مطابقة — زيدوا أول وثيقة من النموذج فوق.</p>";
   $$("#archive-list [data-arch-del]").forEach(b => b.addEventListener("click", async () => { if (!confirm("حذف هذه الوثيقة من سجل الأرشيف؟")) return; try { await apiDelete("archive_docs?id=eq." + b.dataset.archDel); renderArchive(); } catch (e) { toast(e.message); } }));
 }
@@ -5521,7 +5522,7 @@ async function renderNotifications() {
         const sent = n.type === "message_sent";
         const full = String(n.message || "");
         const short = full.length > 80 ? full.slice(0, 80) + "…" : full;
-        return `<div data-msgtoggle="${n.id}" style="padding:7px 0;border-bottom:1px solid var(--border);cursor:pointer">
+        return `<div data-msgtoggle="${n.id}" style="padding:11px 0;border-bottom:2px solid var(--border);cursor:pointer">
           <div class="rowline"><span class="grow" style="${n.is_read ? "" : "font-weight:700"}">${sent ? "📤" : "📥"} ${esc(short)}</span><span class="muted">${fmtDate(n.created_at)}</span></div>
           <div id="msgfull-${n.id}" class="hidden" style="margin-top:5px;white-space:pre-wrap">${esc(full)}</div>
         </div>`;
@@ -5811,7 +5812,7 @@ async function loadHomeSent() {
   if (!box || !me) return;
   try {
     const rows = await apiGet("notifications?employee_id=eq." + me.id + "&type=eq.message_sent&order=created_at.desc&limit=5") || [];
-    box.innerHTML = rows.length ? "<div class='muted' style='margin-bottom:4px'>📨 آخر رسائلي المرسلة (محفوظة عندي):</div>" + rows.map(n => `<div class="rowline" style="padding:4px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(n.message)}</span><span class="muted">${esc(String(n.created_at || "").slice(0, 16).replace("T", " "))}</span></div>`).join("") : "";
+    box.innerHTML = rows.length ? "<div class='muted' style='margin-bottom:4px'>📨 آخر رسائلي المرسلة (محفوظة عندي):</div>" + rows.map(n => `<div class="rowline" style="padding:9px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(n.message)}</span><span class="muted">${esc(String(n.created_at || "").slice(0, 16).replace("T", " "))}</span></div>`).join("") : "";
   } catch (e) { box.innerHTML = ""; }
 }
 function initHomeMsg() {
@@ -5986,7 +5987,7 @@ async function renderDashboard() {
   const stages = ["preliminary", "paid", "confirmed", "cancelled"];
   $("#dash-pipeline").innerHTML = stages.map(s => {
     const n = cacheBookings.filter(b => b.stage === s).length;
-    return `<div class="rowline" style="padding:6px 0; border-bottom:1px solid var(--border)">
+    return `<div class="rowline" style="padding:6px 0; border-bottom:2px solid var(--border)">
       <span class="badge ${STAGE_CLASS[s]}">${STAGE_LABEL[s]}</span><strong class="grow" style="text-align:left">${n}</strong></div>`;
   }).join("");
   const sellers = staff.filter(e => e.role === "reception" || e.can_sell);
@@ -5996,7 +5997,7 @@ async function renderDashboard() {
     const amt = mine.reduce((s, b) => s + (b.payments && b.payments[0] ? Number(b.payments[0].amount) : 0), 0);
     const comm = commissions.filter(c => c.employee_id === e.id && c.status === "due").reduce((s, c) => s + (c.amount == null ? 0 : Number(c.amount)), 0);
     const pct = target ? Math.min(100, Math.round(amt / target * 100)) : null;
-    return `<div style="padding:8px 0; border-bottom:1px solid var(--border)">
+    return `<div style="padding:8px 0; border-bottom:2px solid var(--border)">
       <div class="rowline"><strong class="grow">${esc(e.name)}</strong><span>${mine.length} بيع مؤكد — ${fmt(amt)}</span></div>
       <div class="muted">عمولات مستحقة: ${fmt(comm)}${target ? " — التقدم نحو هدف الشهر: " + pct + "%" : " — هدف الشهر غير مضبوط"}</div>
       ${target ? `<div class="progress"><div style="width:${pct}%"></div></div>` : ""}
@@ -6004,7 +6005,7 @@ async function renderDashboard() {
   }).join("") : "<p class='muted'>لا يوجد بائعات.</p>";
   const tops = clients.filter(c => c.priority === "top" && c.follow_status !== "converted");
   $("#dash-top").innerHTML = tops.length ? tops.map(c => `
-    <div class="rowline" style="padding:6px 0; border-bottom:1px solid var(--border)">
+    <div class="rowline" style="padding:6px 0; border-bottom:2px solid var(--border)">
       <strong class="grow">${esc(fullName(c))}</strong><span class="muted">${esc(c.interest)}</span>
       <span class="muted">عند: ${esc(staffName(c.assigned_employee_id))}</span></div>`).join("")
     : "<p class='muted'>لا يوجد زبائن «الأكثر أهمية» بانتظار المتابعة.</p>";
@@ -6143,7 +6144,7 @@ function openPerms(emp) {
   permEmpId = emp.id;
   $("#perm-emp-name").textContent = emp.name;
   $("#perm-tabs").innerHTML = PERM_TABS.map(([id, label]) =>
-    `<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)"><input type="checkbox" data-perm-tab="${id}" ${permTab(emp, id) ? "checked" : ""}> ${label}</label>`).join("");
+    `<label style="display:flex;gap:8px;align-items:center;padding:10px 0;border-bottom:2px solid var(--border)"><input type="checkbox" data-perm-tab="${id}" ${permTab(emp, id) ? "checked" : ""}> ${label}</label>`).join("");
   $("#perm-scope").value = (emp.permissions && emp.permissions.clients_scope === "own") ? "own" : "all";
   openModal("#modal-perms");
 }
@@ -6203,7 +6204,7 @@ async function renderTenders() {
   const alerts = docs.filter(d => d.expiry_date && Math.round((new Date(d.expiry_date) - new Date(today)) / 864e5) <= 30);
   $("#tenders-alerts").innerHTML = alerts.length ? `<div class="card" style="border:2px solid #dc2626"><h3 style="color:#dc2626">⚠ تنبيه صلاحية الوثائق</h3>${alerts.map(d => `<div class="rowline"><span class="grow">${esc(d.name)} (${COMPANY_LABEL[d.company] || d.company})</span>${docExpiryBadge(d)}</div>`).join("")}</div>` : "";
   const docRow = d => `
-    <div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)">
+    <div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)">
       <span class="grow"><strong>${esc(d.name)}</strong>${d.notes ? ` <span class="muted">— ${esc(d.notes)}</span>` : ""}</span>
       ${docExpiryBadge(d)}
       ${d.file_url ? `<a class="badge b-paid" href="${esc(d.file_url)}" target="_blank" rel="noopener" style="text-decoration:none">📄 فتح الوثيقة</a>` : `<span class="badge b-over">غير محمّلة بعد</span>`}
@@ -6229,7 +6230,7 @@ async function renderTenders() {
   $("#tenders-list").innerHTML = tenders.length ? tenders.map(t => {
     const dl = t.deposit_deadline ? Math.round((new Date(t.deposit_deadline) - new Date(today)) / 864e5) : null;
     const dlBadge = dl === null ? "" : dl < 0 ? `<span class="badge" style="background:#6b7280;color:#fff">فات الأجل منذ ${-dl} يوم</span>` : dl <= 3 ? `<span class="badge" style="background:#dc2626;color:#fff">الأجل خلال ${dl} يوم — ${t.deposit_deadline}</span>` : `<span class="badge">الأجل: ${t.deposit_deadline}</span>`;
-    return `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)">
+    return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)">
       <span class="grow"><strong>${esc(t.title)}</strong> <span class="muted">${t.client_org ? "— " + esc(t.client_org) : ""}${t.reference ? " — مرجع " + esc(t.reference) : ""}</span></span>
       ${dlBadge}<span class="badge" style="${TENDER_PRIO_STYLE[t.priority] || ""}">${TENDER_PRIORITY[t.priority] || "متاحة"}</span><span class="badge">${t.kind === "consultation" ? "استشارة" : "صفقة"}</span><span class="badge b-conf">${TENDER_STATUS[t.status] || t.status}</span>${t.amount ? `<span class="muted">${fmt(t.amount)}</span>` : ""}
       <button class="btn small" type="button" data-td-open="${t.id}">الوثائق المطلوبة</button>
@@ -6441,7 +6442,7 @@ async function renderTenderDocs(tenders) {
     const pr = rows.filter(r => r.file_part === part);
     if (!pr.length) return "";
     return `<h4 style="margin:10px 0 4px">${PART_LABEL[part]}</h4>` + pr.map(r => `
-      <div class="rowline" style="padding:5px 0;border-bottom:1px solid var(--border)">
+      <div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)">
         <span class="grow">${esc(r.name)}${r.notes ? ` <span class="muted">— ${esc(r.notes)}</span>` : ""}</span>
         <button class="btn small ${r.status === "present" ? "" : "danger"}" type="button" data-tdd-toggle="${r.id}" data-cur="${r.status}">${r.status === "present" ? "موجودة ✓" : "ناقصة"}</button>
         <button class="btn small danger" type="button" data-tdd-del="${r.id}">حذف</button>
@@ -6460,7 +6461,7 @@ async function renderAdmin() {
   const all = await apiGet("employees?select=id,name,role,job_title,can_sell,active,monthly_salary,permissions,whatsapp,email,flyntrips_user&order=id.asc");
   adminEmps = all;
   $("#accounts-list").innerHTML = all.map(e => `
-    <div class="rowline" style="padding:9px 0; border-bottom:1px solid var(--border)">
+    <div class="rowline" style="padding:9px 0; border-bottom:2px solid var(--border)">
       <span class="grow"><strong>${esc(e.name)}</strong> <span class="muted">${esc(e.job_title || ROLE_LABEL[e.role] || "")}</span>
       ${e.can_sell ? '<span class="badge b-paid">تبيع عند التعويض</span>' : ""}${e.active ? "" : '<span class="badge b-canc">موقوف</span>'}</span>
       ${e.role !== "manager" ? `<button class="btn small secondary" data-sell="${e.id}" data-val="${e.can_sell ? "0" : "1"}">${e.can_sell ? "إيقاف البيع" : "تفعيل البيع عند التعويض"}</button>` : ""}
