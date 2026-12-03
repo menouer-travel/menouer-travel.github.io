@@ -1434,7 +1434,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261203-1400";
+const BUILD_ID = "20261203-1430";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2841,13 +2841,13 @@ function bulletinFigures() {
   if (bulletinPrime && bulletinPrime.active) { primeActive = true; prime = Math.round(primeInput * bulletinPrime.total / 100); }
   const autre = Number($("#bul-autre").value || 0);
   const comm = Number(($("#bul-comm") || {}).value || 0);
-  /* تقييم الساعة الإضافية (قرار صابر 03/12/2026): (الأساسي + ظرف البريم) ÷ الأيام المبرمجة ÷ 8 — للعلم فقط، ما تتدفعش.
-     خصم التأخر/الغياب يبقى على الأساسي وحده كيما كان. */
+  /* الساعات الإضافية (قرار صابر 03/12/2026 — تحديث): تتستخرج من البوانتاج وتتدفع في الصافي.
+     السعر = (الأساسي + ظرف البريم) ÷ الأيام المبرمجة ÷ 8. خصم التأخر/الغياب يبقى على الأساسي وحده كيما كان. */
   let sdB = 26;
   try { const eB = empForSalaryName($("#bul-name").value); sdB = (eB && SCHED_DAYS_BY_EMP[eB.id]) || schedDaysForName($("#bul-name").value); } catch (err) {}
   const extraRate = (base + primeInput) / sdB / 8;
-  const extraValue = Math.round(extraRate * (extraMin / 60) * 100) / 100;
-  return { base, days, daily, hourly, lateMin, extraMin, lateRetenue, retenue, prime, primeInput, primeActive, sdB, extraRate, extraValue, autre, comm, net: base - retenue + prime + autre + comm };
+  const extraPay = Math.round(extraRate * (extraMin / 60) * 100) / 100;
+  return { base, days, daily, hourly, lateMin, extraMin, lateRetenue, retenue, prime, primeInput, primeActive, sdB, extraRate, extraPay, extraValue: extraPay, autre, comm, net: base - retenue + prime + autre + comm + extraPay };
 }
 function bulletinRefresh() {
   const f = bulletinFigures();
@@ -2912,7 +2912,7 @@ async function fillBulletinAttendance() {
     const em = $("#bul-extra-min"); if (em) em.value = extra;
     if (absDays) $("#bul-abs").value = absDays;
     const ntEl = $("#bul-att-note");
-    if (ntEl) ntEl.textContent = rows.length ? ("أيام العمل في بطاقة الوظيفة: " + schedDaysForName(nameEl.value) + " يوم — من البوانتاج تاع الشهر: " + present + " يوم حضور — التأخر " + late + " دقيقة، الخروج المبكر " + early + " دقيقة، الساعات الإضافية " + extra + " دقيقة (للعلم فقط)، الغياب " + absDays + " يوم. الخصم يتحسب غير على الناقصين." + (fullCols ? "" : " تنبيه: الخروج المبكر والساعات الإضافية ما همش محفوظين في القاعدة حتى يتفعل تحديث قاعدة البيانات.")) : "ما كاش بيانات بوانتاج لهذا الموظف في هذا الشهر — تأكد من شهر الفترة، ولا حمّل ملف آلة البصمة في كارت الرواتب والبوانتاج الفوق أولا.";
+    if (ntEl) ntEl.textContent = rows.length ? ("أيام العمل في بطاقة الوظيفة: " + schedDaysForName(nameEl.value) + " يوم — من البوانتاج تاع الشهر: " + present + " يوم حضور — التأخر " + late + " دقيقة، الخروج المبكر " + early + " دقيقة، الساعات الإضافية " + extra + " دقيقة (تتدفع في الصافي)، الغياب " + absDays + " يوم. الخصم يتحسب غير على الناقصين." + (fullCols ? "" : " تنبيه: الخروج المبكر والساعات الإضافية ما همش محفوظين في القاعدة حتى يتفعل تحديث قاعدة البيانات.")) : "ما كاش بيانات بوانتاج لهذا الموظف في هذا الشهر — تأكد من شهر الفترة، ولا حمّل ملف آلة البصمة في كارت الرواتب والبوانتاج الفوق أولا.";
     bulletinRefresh();
   } catch (e) {}
 }
@@ -3050,25 +3050,25 @@ function bulletinHtml() {
   const row = (label, base, taux, gain, retenue) => `<tr><td style="padding:6px 8px;border:1px solid #bbb">${label}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right">${base}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:center">${taux}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right">${gain}</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right">${retenue}</td></tr>`;
   return `<div dir="ltr" style="font-family:sans-serif;max-width:760px;margin:0 auto;color:#111;background:#fff;padding:8px">
     <table style="width:100%;border:1px solid #999;border-collapse:collapse"><tr>${head}</tr></table>
-    <h2 style="text-align:center;color:#1e40af;margin:18px 0 12px;font-size:21px;letter-spacing:1px">BULLETIN DE PAIE</h2>
+    <h2 style="text-align:center;color:#1e40af;margin:18px 0 12px;font-size:21px;letter-spacing:1px">BULLETIN DE PAIE — كشف الراتب</h2>
     <table style="width:100%;font-size:13.5px;margin-bottom:12px"><tr>
-      <td style="width:55%"><strong>Nom &amp; Prénom :</strong> ${esc($("#bul-name").value)}</td>
-      <td><strong>Période :</strong> ${period}</td></tr>
-      <tr><td><strong>Poste / Fonction :</strong> ${esc($("#bul-poste").value || "")}</td><td><strong>Matricule :</strong></td></tr>
+      <td style="width:55%"><strong>Nom &amp; Prénom — الاسم واللقب :</strong> ${esc($("#bul-name").value)}</td>
+      <td><strong>Période — الفترة :</strong> ${period}</td></tr>
+      <tr><td><strong>Poste / Fonction — المنصب / الوظيفة :</strong> ${esc($("#bul-poste").value || "")}</td><td><strong>Matricule — الرقم :</strong></td></tr>
     </table>
     <table style="width:100%;border-collapse:collapse;font-size:13.5px">
       <tr style="background:#1e40af;color:#fff"><th style="padding:7px 8px;border:1px solid #1e40af;text-align:left">Désignation / Rubrique</th><th style="padding:7px 8px;border:1px solid #1e40af">Base</th><th style="padding:7px 8px;border:1px solid #1e40af">Taux / Quantité</th><th style="padding:7px 8px;border:1px solid #1e40af">Gain (+)</th><th style="padding:7px 8px;border:1px solid #1e40af">Retenue (−)</th></tr>
-      ${row("Salaire de base", fmtFR(f.base), "1,00", fmtFR(f.base), "")}
-      ${row("Retenue pour absence", fmtFR(f.daily), String(f.days).replace(".", ","), "", (f.retenue - f.lateRetenue) ? fmtFR(f.retenue - f.lateRetenue) : "")}
-      ${f.lateMin ? row("Retenue retard / départ anticipé", fmtFR(f.hourly), fmtFR(f.lateMin / 60) + " h", "", fmtFR(f.lateRetenue)) : ""}
-      ${f.extraMin ? row("Heures supplémentaires (informatif — non rémunérées) — valeur " + fmtFR(f.extraValue) + " DA", fmtFR(f.extraRate) + " /h", fmtFR(f.extraMin / 60) + " h", "", "") : ""}
-      ${row("Prime de rendement", "", "", fmtFR(f.prime), "")}
-      ${row("Commissions", "", "", fmtFR(f.comm), "")}
-      ${row("Autre Prime / Indemnité", "", "", fmtFR(f.autre), "")}
-      <tr style="background:#dbeafe;font-weight:900"><td colspan="3" style="padding:8px;border:1px solid #999">NET À PAYER</td><td colspan="2" style="padding:8px;border:1px solid #999;text-align:right">${fmtFR(f.net)}</td></tr>
+      ${row("Salaire de base — الراتب القاعدي", fmtFR(f.base), "1,00", fmtFR(f.base), "")}
+      ${row("Retenue pour absence — خصم الغياب", fmtFR(f.daily), String(f.days).replace(".", ","), "", (f.retenue - f.lateRetenue) ? fmtFR(f.retenue - f.lateRetenue) : "")}
+      ${f.lateMin ? row("Retenue retard / départ anticipé — خصم التأخر / المغادرة المبكرة", fmtFR(f.hourly), fmtFR(f.lateMin / 60) + " h", "", fmtFR(f.lateRetenue)) : ""}
+      ${f.extraMin ? row("Heures supplémentaires — الساعات الإضافية", fmtFR(f.extraRate) + " /h", fmtFR(f.extraMin / 60) + " h", fmtFR(f.extraPay), "") : ""}
+      ${row("Prime de rendement — علاوة المردودية", "", "", fmtFR(f.prime), "")}
+      ${row("Commissions — العمولات", "", "", fmtFR(f.comm), "")}
+      ${row("Autre Prime / Indemnité — علاوة أخرى", "", "", fmtFR(f.autre), "")}
+      <tr style="background:#dbeafe;font-weight:900"><td colspan="3" style="padding:8px;border:1px solid #999">NET À PAYER — الصافي للدفع</td><td colspan="2" style="padding:8px;border:1px solid #999;text-align:right">${fmtFR(f.net)}</td></tr>
     </table>
-    ${(() => { try { const sd = schedDaysForName($("#bul-name").value); const reqH = sd * 7; const actH = reqH - (f.lateMin / 60) - f.days * 7 + (f.extraMin / 60); const diffH = actH - reqH; const fh2 = h => (Math.round(h * 10) / 10).toString().replace(".", ",") + " h"; return `<p style="font-size:12px;margin-top:10px;border:1px dashed #999;padding:6px 8px">Pointage du mois — Heures de présence : <b>${fh2(actH)}</b> • Heures requises : <b>${fh2(reqH)}</b> • Différence : <b>${diffH > 0 ? "+" : ""}${fh2(diffH)}</b> • Jours d'absence : <b>${String(f.days).replace(".", ",")}</b> • Heures supplémentaires (informatif, non payées) : <b>${fh2(f.extraMin / 60)}</b> • Jours programmés : <b>${bulletinCtx ? bulletinCtx.schedDays : sd}</b> · Jours de présence : <b>${bulletinCtx ? bulletinCtx.presentDays : "—"}</b> · Jours d'absence : <b>${bulletinCtx ? bulletinCtx.absDays : f.days}</b></p>`; } catch (e) { return ""; } })()}
-    ${(f.primeActive && bulletinPrime) ? `<p style="font-size:12px;margin-top:8px;border:1px solid #999;padding:6px 8px">Prime de rendement — Enveloppe : <b>${fmtFR(bulletinPrime.envelope)} DA</b> • Score : <b>${fmtFR(bulletinPrime.total)} / 100</b> (Présence ${fmtFR(bulletinPrime.scores.att)} / 40 · Production ${fmtFR(bulletinPrime.scores.prod)} / 30 · Qualité ${fmtFR(bulletinPrime.scores.qual)} / 20 · Rapports ${fmtFR(bulletinPrime.scores.rep)} / 10) • Prime acquise : <b>${fmtFR(f.prime)} DA</b> • Jours programmés : <b>${bulletinPrime.counters.schedDays}</b> · Jours de présence : <b>${bulletinPrime.counters.presentDays}</b> · Jours d'absence : <b>${bulletinPrime.counters.absDays}</b> · Erreurs (incidents) : <b>${bulletinPrime.counters.errors}</b> · Nombre de ventes : <b>${bulletinPrime.counters.salesCount}</b></p>` : ""}
+    ${(() => { try { const sd = schedDaysForName($("#bul-name").value); const reqH = sd * 7; const actH = reqH - (f.lateMin / 60) - f.days * 7 + (f.extraMin / 60); const diffH = actH - reqH; const fh2 = h => (Math.round(h * 10) / 10).toString().replace(".", ",") + " h"; return `<p style="font-size:12px;margin-top:10px;border:1px dashed #999;padding:6px 8px">Pointage du mois — بوانتاج الشهر — Heures de présence — ساعات الحضور : <b>${fh2(actH)}</b> • Heures requises — الساعات اللازمة : <b>${fh2(reqH)}</b> • Différence — الفرق : <b>${diffH > 0 ? "+" : ""}${fh2(diffH)}</b> • Jours d'absence — أيام الغياب : <b>${String(f.days).replace(".", ",")}</b> • Heures supplémentaires — الساعات الإضافية : <b>${fh2(f.extraMin / 60)}</b> • Jours programmés — الأيام المبرمجة : <b>${bulletinCtx ? bulletinCtx.schedDays : sd}</b> · Jours de présence — أيام الحضور : <b>${bulletinCtx ? bulletinCtx.presentDays : "—"}</b> · Jours d'absence — أيام الغياب : <b>${bulletinCtx ? bulletinCtx.absDays : f.days}</b></p>`; } catch (e) { return ""; } })()}
+    ${(f.primeActive && bulletinPrime) ? `<p style="font-size:12px;margin-top:8px;border:1px solid #999;padding:6px 8px">Prime de rendement — علاوة المردودية — Enveloppe — السقف : <b>${fmtFR(bulletinPrime.envelope)} DA</b> • Score — المجموع : <b>${fmtFR(bulletinPrime.total)} / 100</b> (Présence — الحضور ${fmtFR(bulletinPrime.scores.att)} / 40 · Production — الإنتاج ${fmtFR(bulletinPrime.scores.prod)} / 30 · Qualité — الجودة ${fmtFR(bulletinPrime.scores.qual)} / 20 · Rapports — التقارير ${fmtFR(bulletinPrime.scores.rep)} / 10) • Prime acquise — البريم المستحقة : <b>${fmtFR(f.prime)} DA</b> • Jours programmés — الأيام المبرمجة : <b>${bulletinPrime.counters.schedDays}</b> · Jours de présence — أيام الحضور : <b>${bulletinPrime.counters.presentDays}</b> · Jours d'absence — أيام الغياب : <b>${bulletinPrime.counters.absDays}</b> · Erreurs — الأخطاء : <b>${bulletinPrime.counters.errors}</b> · Nombre de ventes — عدد المبيعات : <b>${bulletinPrime.counters.salesCount}</b></p>` : ""}
     <p style="text-align:right;font-style:italic;font-weight:700;margin-top:42px">Signature de l'employeur</p>
   </div>`;
 }
@@ -3388,6 +3388,9 @@ async function importPointage() {
       if (p.time > span[key].last) span[key].last = p.time;
     });
     const toMin = t => { const [a, b] = t.split(":").map(Number); return a * 60 + b; };
+    /* الساعات الإضافية من مدة الحضور الفعلية في الملف الخام: كل نهار، (الخروج − الدخول) ناقص 480 دقيقة (8 ساعات) */
+    const spanExtraByEmp = {};
+    Object.entries(span).forEach(([k2, sp2]) => { const eid2 = Number(k2.split("|")[0]); const ex2 = Math.max(0, (toMin(sp2.last) - toMin(sp2.first)) - 480); spanExtraByEmp[eid2] = (spanExtraByEmp[eid2] || 0) + ex2; });
     let inserted = 0, updated = 0, skipped = 0, sumLate = 0, sumEarly = 0, sumExtra = 0;
     for (const [key, sp] of Object.entries(span)) {
       const [empId, date] = key.split("|");
@@ -3444,7 +3447,12 @@ async function importPointage() {
       const firstEmpId = Number(Object.values(mapping)[0]);
       const empSel = $("#bul-emp");
       if (empSel && firstEmpId) { const rowB = cacheSalary.find(r => { const eb = empForSalaryName(r.full_name); return eb && eb.id === firstEmpId; }); if (rowB) { empSel.value = String(rowB.id); $("#bul-name").value = rowB.full_name; } }
-      fillBulletinAttendance(); fillBulletinCommissions(); fillBulletinPrime();
+      await fillBulletinAttendance(); fillBulletinCommissions(); fillBulletinPrime();
+      /* إذا القاعدة ما حفظتش extra_minutes (قبل تحديث القاعدة)، البيلتان ياخذ الساعات الإضافية المحسوبة من مدة الحضور في الملف.
+         إذا القاعدة فيها قيم محفوظة، مجموع القاعدة هو اللي يبقى (fillBulletinAttendance). */
+      const emEl2 = $("#bul-extra-min");
+      const spanExtra2 = spanExtraByEmp[firstEmpId] || 0;
+      if (emEl2 && spanExtra2 > 0 && !Number(emEl2.value || 0)) { emEl2.value = spanExtra2; bulletinRefresh(); }
     } catch (e) {}
     toast("الاستيراد كمل: " + inserted + " يوم جديد، " + updated + " تحديث، " + skipped + " متجاوز (غياب مسجل يدويا) — مجموع التأخر " + sumLate + " د، الخروج المبكر " + sumEarly + " د، الساعات الزايدة " + sumExtra + " د — غياب تلقائي: " + autoAbs + " يوم، عطلة: " + leaveDays + " يوم — ساعات العمل الكلية " + fh(totWorkedMin) + " من " + fh(reqMin) + " لازمة");
     renderPayroll(); renderKpi();
