@@ -292,6 +292,9 @@
         </div>
         <div id="offers-body" style="overflow-x:auto;margin-top:8px"></div>
       </div>
+      <div class="card" id="offers-study-card">
+        <div id="offers-study-body"><p class="muted">جارٍ التحميل…</p></div>
+      </div>
     </section>
 
     <section id="tab-clients" class="tabview hidden">
@@ -3642,8 +3645,8 @@ async function renderMissionsAccounting(body) {
 async function renderMissions(targetBody) {
   const body = targetBody || $("#home-radar-body");
   if (!body) return;
-  if (me.role === "manager") { try { await renderManagerRadar(body); await appendPlannedTasks(body); await appendStudyTourism(body); await appendFundingRequests(body); } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; } return; }
-  if (me.role === "accounting") { try { await renderMissionsAccounting(body); await appendPlannedTasks(body); await appendStudyTourism(body); await appendFundingRequests(body); } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; } return; }
+  if (me.role === "manager") { try { await renderManagerRadar(body); await appendPlannedTasks(body); await appendFundingRequests(body); } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; } return; }
+  if (me.role === "accounting") { try { await renderMissionsAccounting(body); await appendPlannedTasks(body); await appendFundingRequests(body); } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; } return; }
   try {
     await loadBookingsJoined();
     const clients = await apiGet("clients?select=*&assigned_employee_id=eq." + me.id + "&limit=500") || [];
@@ -3668,7 +3671,6 @@ async function renderMissions(targetBody) {
       if (b) openWaModal("تذكير بالرحلة — رسالة جاهزة للزبون", waRemindMsg(b), (b.clients || {}).phone);
     }));
     await appendPlannedTasks(body);
-    await appendStudyTourism(body);
     await appendFundingRequests(body);
   } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; }
 }
@@ -5422,6 +5424,7 @@ let offersKindFilter = "all";
 async function renderOffers() {
   const body = $("#offers-body");
   if (!body) return;
+  const sbody = $("#offers-study-body"); if (sbody) { sbody.innerHTML = ""; appendStudyTourism(sbody).catch(() => {}); }
   try { cacheOffers = await apiGet("offers?select=*&order=created_at.desc&limit=500") || []; }
   catch (e) { body.innerHTML = "<p class='muted'>تعذر تحميل العروض.</p>"; return; }
   const todayStr = finDateStr(new Date());
