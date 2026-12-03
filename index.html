@@ -157,6 +157,27 @@ nav.tabs button.active{ background:#efe9fd; }
 .empty{ padding:32px 10px; font-size:15px; }
 .toolbar{ gap:10px; margin-bottom:14px; }
 .progress{ height:10px; }
+/* ===== نسخة الهاتف (طلب صابر 03/12/2026): قراءة سهلة ومريحة في الهاتف ===== */
+@media (max-width:640px){
+  body{ font-size:15px; }
+  main{ padding:12px 9px; }
+  header{ padding:10px 12px; }
+  header .brand{ font-size:19px; }
+  header .userrow{ font-size:12.5px; flex-wrap:wrap; }
+  h2.viewtitle{ font-size:19px; margin:4px 0 12px; }
+  .card{ padding:15px 13px; margin-bottom:13px; border-radius:16px; }
+  .card h3{ font-size:15.5px; }
+  .kpis{ grid-template-columns:repeat(auto-fit,minmax(128px,1fr)); gap:9px; }
+  .kpi{ padding:14px 8px; }
+  .kpi .num{ font-size:22px; }
+  .btn{ padding:10px 15px; }
+  .btn.small{ padding:8px 13px; min-height:36px; }
+  nav.tabs button{ min-height:46px; font-size:12.5px; }
+  .btable{ display:block; overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  .btable td, .btable th{ padding:10px 7px; }
+  .modal .box{ padding:18px 14px calc(16px + env(safe-area-inset-bottom)); }
+  .emp-grid{ gap:8px; }
+}
 </style>
 </head>
 <body>
@@ -1473,7 +1494,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261203-1630";
+const BUILD_ID = "20261203-1700";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
