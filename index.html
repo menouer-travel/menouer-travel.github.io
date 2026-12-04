@@ -4668,12 +4668,12 @@ async function computeSellerReport(type, custom) {
   }
   let attLine = "", kpiLine = "";
   try {
-    /* المدير (id 1): تقريره مبني على النشاط وتقييم ISO، ماشي على الحضور — سطر الحضور/التأخر/الغياب ما يتحسبش ليه أصلا (قاعدة صابر 2026-12-04) */
-    const att = me.id === 1 ? [] : (await apiGet("attendance?select=status,late_minutes,work_date&employee_id=eq." + me.id + "&limit=500") || []).filter(x => inRange(x.work_date));
+    const att = (await apiGet("attendance?select=status,late_minutes,work_date&employee_id=eq." + me.id + "&limit=500") || []).filter(x => inRange(x.work_date));
     const lateMinP = att.reduce((s, a) => s + Number(a.late_minutes || 0), 0);
     const absNP = att.filter(a => a.status === "absent_justified" || a.status === "absent_unjustified").length;
-    const incsP = (await apiGet("incidents?select=id,incident_date&employee_id=eq." + me.id + "&limit=200") || []).filter(x => inRange(x.incident_date));
-    attLine = me.id === 1 ? "" : "حضوري في الفترة: " + att.length + " سجل — تأخر " + lateMinP + " دقيقة — غياب " + absNP + " — حوادث جودة " + incsP.length;
+    const incsP = me.id === 1 ? [] : (await apiGet("incidents?select=id,incident_date&employee_id=eq." + me.id + "&limit=200") || []).filter(x => inRange(x.incident_date));
+    /* المدير (id 1): تقريره يخلي الحضور والغياب برك — بلا تأخر وبلا حوادث جودة (قاعدة صابر 2026-12-05) */
+    attLine = me.id === 1 ? "حضوري في الفترة: " + att.length + " سجل — غياب " + absNP : "حضوري في الفترة: " + att.length + " سجل — تأخر " + lateMinP + " دقيقة — غياب " + absNP + " — حوادث جودة " + incsP.length;
   } catch (e) {}
   try {
     const logs = (await apiGet("contact_log?select=kind,created_at&employee_id=eq." + me.id + "&limit=1000") || []).filter(x => inRange(x.created_at));
@@ -8038,6 +8038,47 @@ async function evalqShow(emp, b) {
       "📝 أيام تقارير مكتوبة هاد الشهر: <strong>" + r.repDays + "</strong></div></div>";
   } catch (e) { box.innerHTML = "<p class=\"muted\">تعذر حساب التقييم درك — عاود المحاولة.</p>"; }
 }
+async function dirEvalCompute(b) {
+  /* تقييم جودة المدير الآلي (قرار صابر 05/12/2026): يتحسب من الحضور المسجل في المنصة
+     ومن الأشغال الخارجية (التنقلات الإدارية والمهام اللي تتطلب حضوره الشخصي) والمهام المسجلة. */
+  const today = finDateStr(new Date());
+  const elapsed = Math.max(1, Number(today.slice(8, 10)));
+  let attended = 0;
+  try {
+    const att = await apiGet("attendance?select=work_date,check_in,status&employee_id=eq.1&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=200") || [];
+    attended = new Set(att.filter(a => a.check_in || a.status === "present" || a.status === "late").map(a => a.work_date)).size;
+  } catch (e) {}
+  const attScore = Math.min(50, Math.round(50 * attended / elapsed));
+  let extTotal = 0, extDone = 0, allTotal = 0, allDone = 0;
+  try {
+    const tasks = await apiGet("planned_tasks?select=task_date,note,done&employee_id=eq.1&task_date=gte." + b.first + "&task_date=lt." + b.next + "&limit=500") || [];
+    tasks.forEach(t => {
+      if (t.task_date > today) return;
+      allTotal++; if (t.done) allDone++;
+      const note = String(t.note || "");
+      if (note.indexOf("تنقل إداري") >= 0 || note.indexOf("تتطلب حضوري") >= 0) { extTotal++; if (t.done) extDone++; }
+    });
+  } catch (e) {}
+  const useExt = extTotal > 0;
+  const wTotal = useExt ? extTotal : allTotal, wDone = useExt ? extDone : allDone;
+  const workScore = wTotal > 0 ? Math.min(50, Math.round(50 * wDone / wTotal)) : 0;
+  return { attended, elapsed, attScore, extTotal, extDone, allTotal, allDone, useExt, workScore, total: attScore + workScore };
+}
+async function fillDirEvalCard(b) {
+  const box = document.querySelector("#evalq-dir-card");
+  if (!box) return;
+  try {
+    const r = await dirEvalCompute(b);
+    const r1 = x => Math.round(x * 10) / 10;
+    box.innerHTML = "<div style=\"display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap\"><strong>📋 تقييم المدير الآلي — " + b.first.slice(0, 7) + "</strong><span style=\"font-weight:800;font-size:17px\">" + r.total + " / 100 — أي " + r1(r.total / 10) + " / 10</span></div>" +
+      "<div style=\"margin-top:6px;line-height:1.9\">🕐 الحضور: <strong>" + r.attScore + " / 50</strong> — حضر " + r.attended + " من " + r.elapsed + " يوم فات من الشهر<br>" +
+      "🚗 الأشغال الخارجية والمهام: <strong>" + r.workScore + " / 50</strong> — " + (r.useExt ? ("أنجز " + r.extDone + " من " + r.extTotal + " شغل خارجي مسجل") : ("أنجز " + r.allDone + " من " + r.allTotal + " مهمة مسجلة حتى اليوم (حتى شغل خارجي موسوم حتى درك)")) + "</div>" +
+      "<div class=\"muted\" style=\"margin-top:4px;font-size:13px\">يتحسب آليا من حضورك المسجل في المنصة وأشغالك الخارجية ومهامك المسجلة (سجل كل نشاط ووسمو «منجزة» باش يتحسب). آخر تقييم ISO يدوي: 76/100 (4 ديسمبر 2026) — يبقى مرجع في تبويب «نشاط المدير».</div>" +
+      "<p style=\"margin:8px 0 0\"><button class=\"btn small secondary\" type=\"button\" id=\"evalq-goto-director\">فتح «نشاط المدير»</button></p>";
+    const gd = document.querySelector("#evalq-goto-director");
+    if (gd) gd.addEventListener("click", () => switchTab("director"));
+  } catch (e) { box.innerHTML = "<p class=\"muted\">تعذر حساب تقييم المدير درك.</p>"; }
+}
 async function renderEvalQuality() {
   const body = document.querySelector("#evalq-body");
   if (!body || !me) return;
@@ -8045,7 +8086,7 @@ async function renderEvalQuality() {
   const ym = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
   const b = monthBounds(ym);
   let head = "";
-  if (isManager()) head = "<div class=\"card\" style=\"border:2px solid #0b3d66;margin-bottom:10px\"><strong>📋 تقييم المدير — شبكة خاصة: 76/100 (7,6/10)</strong><div class=\"muted\" style=\"margin-top:4px\">آخر تقييم: 4 ديسمبر 2026 — التعليمات والقرارات 19/25 · الإبداعات والأنظمة 23/25 · المتابعة والمراقبة 11/20 · الحضور والانضباط 9/15 · الرؤية والتنظيم 14/15.</div><p style=\"margin:8px 0 0\"><button class=\"btn small secondary\" type=\"button\" id=\"evalq-goto-director\">فتح «نشاط المدير»</button></p></div>";
+  if (isManager()) head = "<div class=\"card\" id=\"evalq-dir-card\" style=\"border:2px solid #0b3d66;margin-bottom:10px\"><p class=\"muted\" style=\"margin:0\">جارٍ حساب تقييم المدير…</p></div>";
   let target = staff.find(e => e.id === me.id) || staff[0];
   let selHtml = "";
   if (isManager()) {
@@ -8053,10 +8094,9 @@ async function renderEvalQuality() {
     selHtml = "<div class=\"card\" style=\"margin-bottom:10px\"><label><strong>الموظف:</strong> <select id=\"evalq-emp\">" + staff.map(e => "<option value=\"" + e.id + "\">" + esc(e.name) + "</option>").join("") + "</select></label></div>";
   }
   body.innerHTML = head + selHtml + "<div id=\"evalq-result\"><p class=\"muted\">جارٍ التحميل…</p></div>";
-  const gd = document.querySelector("#evalq-goto-director");
-  if (gd) gd.addEventListener("click", () => switchTab("director"));
   const sel = document.querySelector("#evalq-emp");
   if (sel) { sel.value = String(target.id); sel.addEventListener("change", () => { const e2 = staff.find(x => x.id === Number(sel.value)); if (e2) evalqShow(e2, b); }); }
+  if (isManager()) fillDirEvalCard(b);
   if (target) await evalqShow(target, b);
 }
 
