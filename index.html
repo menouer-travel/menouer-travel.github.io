@@ -290,6 +290,19 @@ nav.tabs button.active{ background:#efe9fd; }
       <p class="muted">نظام الجودة (ISO): كل سؤال يخص متابعة زبون. الجواب يتسجل ويتحسب في محور «الجودة» في كشف الراتب، ويحدّث ملف الزبون آلياً: «حجز» = تحويل الزبون، «لم يرد» = تذكير غداً، وباقي الأجوبة = تذكير بعد 3 أيام.</p>
       <div id="quality-body"><p class="muted">جارٍ التحميل…</p></div>
     </section>
+    <section id="tab-marketing" class="tabview hidden">
+      <h2 class="viewtitle">📣 مديرية التسويق</h2>
+      <p class="muted">مديرية تسيير التسويق (ISO — التوجه نحو الزبون): كل قنوات وحسابات الوكالة من بلاصة وحدة، أرقام التسويق الحية من المنصة، روبوتات المديرية، وقائمة جودة أسبوعية لكل منشور.</p>
+      <h3 style="margin:14px 0 8px">الحسابات المرتبطة</h3>
+      <div id="mkt-accounts"><p class="muted">جارٍ التحميل…</p></div>
+      <h3 style="margin:16px 0 8px">أرقام التسويق — مباشرة من المنصة</h3>
+      <div class="kpis" id="mkt-kpis"><p class="muted" style="padding:6px">جارٍ التحميل…</p></div>
+      <div id="mkt-campaign"></div>
+      <h3 style="margin:16px 0 8px">روبوتات المديرية</h3>
+      <div id="mkt-robots"></div>
+      <h3 style="margin:16px 0 8px">قائمة الجودة (ISO) — لكل منشور</h3>
+      <div class="card" id="mkt-checklist"></div>
+    </section>
     <section id="tab-dashboard" class="tabview hidden">
       <h2 class="viewtitle">لوحة القيادة</h2>
       <div class="kpis" id="dash-kpis"></div>
@@ -1518,7 +1531,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-0930";
+const BUILD_ID = "20261204-1030";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1715,6 +1728,7 @@ function permTab(emp, id) {
     case "home": case "notifications": case "requests": return true;
     case "mydash": return true;
     case "quality": return true;
+    case "marketing": return emp.role === "reception";
     case "clients": return emp.role === "accounting";
     case "bookings": case "offers": case "reports": return true;
     case "payments": return emp.role === "accounting";
@@ -1738,6 +1752,7 @@ function clientsScope() {
 const TABS = [
   { id: "home",          label: "الرئيسية",     show: () => canTab("home") },
   { id: "quality",       label: "أسئلة الجودة", show: () => canTab("quality") },
+  { id: "marketing",     label: "مديرية التسويق", show: () => canTab("marketing") },
   { id: "dashboard",     label: "لوحة القيادة", show: () => canTab("dashboard") },
   { id: "mydash",        label: "لوحتي",       show: () => canTab("mydash") },
   { id: "clients",       label: "الزبائن",      show: () => canTab("clients") },
@@ -1770,7 +1785,7 @@ function switchTab(id) {
   $$(".tabview").forEach(v => v.classList.add("hidden"));
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
-  ({ home: renderHome, quality: renderQuality, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
+  ({ home: renderHome, quality: renderQuality, marketing: renderMarketing, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
      payments: renderPayments, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
      notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
@@ -6837,6 +6852,133 @@ async function renderQualityManager(body) {
 }
 const hqBtn = document.querySelector("#home-goto-quality");
 if (hqBtn) hqBtn.addEventListener("click", () => switchTab("quality"));
+</script>
+
+<script>
+/* ===== مديرية التسويق — الحسابات، الأرقام الحية، الروبوتات، قائمة الجودة ===== */
+const MKT_ACCOUNTS = [
+  { icon: "📘", name: "فيسبوك — صفحة Menouer travel", handle: "facebook.com/profile.php?id=100054466510925", url: "https://www.facebook.com/profile.php?id=100054466510925", figure: "101,639 متابع", st: "ok", stLabel: "نشطة", next: "الروبوتات: النشر اليومي 19:20 + روبوت التعليقات والردود" },
+  { icon: "💬", name: "واتساب بزنس — الرقم الرسمي", handle: "+213 799 99 02 07", url: "https://wa.me/213799990207", figure: "روبوت Kapso LIVE — الجودة GREEN — الحد 250 محادثة/يوم", st: "wip", stLabel: "قيد التطوير", next: "الكاتالوج والقناة في طور الإنشاء — توثيق Meta قيد المراجعة" },
+  { icon: "📸", name: "إنستغرام", handle: "@menouer.travel", url: "https://www.instagram.com/menouer.travel", figure: "4,298 متابع", st: "wait", stLabel: "بانتظار الربط", next: "ربط الحساب بصفحة فيسبوك (خطوة وحدة من هاتف المدير)" },
+  { icon: "🎵", name: "تيك توك", handle: "@menouer.travel", url: "https://www.tiktok.com/@menouer.travel", figure: "1,678 متابع", st: "ok", stLabel: "مرتبط", next: "نشر فيديوهات العروض — أول فيديو: إسطنبول رأس السنة" },
+  { icon: "▶️", name: "يوتيوب", handle: "@travelmenouer6089", url: "https://www.youtube.com/@travelmenouer6089", figure: "25 فيديو", st: "ok", stLabel: "نشطة", next: "فيديوهات عروض مطوّلة بالعربية والفرنسية" },
+  { icon: "📍", name: "ملف Google التجاري", handle: "Menouer Travel — براقي، الجزائر", url: "https://www.google.com/maps/search/?api=1&query=Menouer+Travel+Baraki+Alger", figure: "الملف مكتمل (الوصف، الخدمات، الهواتف)", st: "wip", stLabel: "برنامج التقييمات", next: "الهدف: 30 تقييم Google في 60 يوم" },
+  { icon: "🌐", name: "الموقع الإلكتروني", handle: "menouertravel.com", url: "https://menouertravel.com", figure: "41 عرض منشور", st: "wip", stLabel: "إصلاحات عند المطوّر", next: "أسعار الوجهات الفارغة + روابط التواصل — بانتظار وصول الاستضافة" }
+];
+const MKT_ROBOTS = [
+  { name: "🤖 روبوت واتساب (Kapso)", rhythm: "24/24", mission: "يجاوب زبائن الواتساب، يقترح العروض من المنصة ويحوّل المهتمين للفريق" },
+  { name: "📝 روبوت النشر — فيسبوك", rhythm: "يومياً 19:20 (ما عدا الجمعة)", mission: "ينشر عرضاً حقيقياً من المنصة على الصفحة مع سؤال مفتوح ورابط wa.me" },
+  { name: "💬 روبوت تعليقات فيسبوك", rhythm: "كل 20 دقيقة", mission: "يرد على التعليقات، يلتقط أرقام الهواتف ويخلق زبائن جدد في المنصة" },
+  { name: "📣 روبوت البث (Broadcast)", rhythm: "يومياً 10:00", mission: "يجهّز حملات واتساب مخصصة للزبائن المهتمين، يسجّلها في المنصة ويحلل الردود والمداخيل" },
+  { name: "🔁 روبوت استرجاع الزبائن (Win-back)", rhythm: "كل ساعة", mission: "يعاود التواصل مع الزبائن اللي ما كملوش الحجز (J+2 / J+5 / J+10 / J+21)" },
+  { name: "👀 مراقب العروض الجديدة", rhythm: "كل 30 دقيقة", mission: "أي عرض جديد في المنصة يتغذّى بيه روبوت الواتساب فوراً ويتعلن عليه للفريق" }
+];
+const MKT_CHECKLIST = [
+  "السعر واضح في المنشور (ابتداءً من … دج) ومطابق لأسعار المنصة",
+  "أرقام الوكالة فقط: واتساب 0799 99 02 07 — اتصال 0660 13 03 45 (ممنوع الأرقام الشخصية)",
+  "حتى اسم مورّد ما يبانش للزبون",
+  "رابط wa.me في آخر المنشور",
+  "سؤال مفتوح في آخر المنشور باش يجيب تعليقات",
+  "الرد على التعليقات والرسائل في أقل من ساعتين",
+  "العرض مازال صالح (التواريخ والمقاعد) قبل النشر",
+  "صورة / فيديو احترافي ونص بلا أخطاء إملائية"
+];
+const MKT_SEGMENTS = { istanbul: "إسطنبول", omra: "العمرة", omra_ramadan: "عمرة رمضان", ugrad: "المنح الدراسية (UGRAD)", djanet: "جانت والصحراء", chine: "الصين — تأشيرات وتذاكر" };
+function mktBadge(st, label) {
+  const colors = { ok: "background:#dcfce7;color:#166534", wip: "background:#fef3c7;color:#92400e", wait: "background:#fee2e2;color:#991b1b" };
+  return "<span style=\"display:inline-block;border-radius:999px;padding:1px 10px;font-size:12px;font-weight:700;" + (colors[st] || colors.wip) + "\">" + esc(label) + "</span>";
+}
+function renderMktAccounts() {
+  const box = document.querySelector("#mkt-accounts");
+  if (!box) return;
+  box.innerHTML = "<div style=\"display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px\">" + MKT_ACCOUNTS.map(a =>
+    "<div class=\"card\" style=\"margin-bottom:0\">" +
+    "<div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:8px\"><strong>" + a.icon + " " + esc(a.name) + "</strong>" + mktBadge(a.st, a.stLabel) + "</div>" +
+    "<div class=\"muted\" dir=\"ltr\" style=\"text-align:left;margin-top:4px;font-size:13px\">" + esc(a.handle) + "</div>" +
+    "<div style=\"margin-top:6px;font-weight:700\">" + esc(a.figure) + "</div>" +
+    "<div class=\"muted\" style=\"margin-top:4px;font-size:13px\">الخطوة الجاية: " + esc(a.next) + "</div>" +
+    "<p style=\"margin:10px 0 0\"><a class=\"btn small secondary\" href=\"" + a.url + "\" target=\"_blank\" rel=\"noopener\">فتح الحساب ↗</a></p>" +
+    "</div>").join("") + "</div>";
+}
+function renderMktRobots() {
+  const box = document.querySelector("#mkt-robots");
+  if (!box) return;
+  box.innerHTML = MKT_ROBOTS.map(r =>
+    "<div class=\"card\" style=\"margin-bottom:8px\"><div style=\"display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap\"><strong>" + esc(r.name) + "</strong><span class=\"muted\">⏰ " + esc(r.rhythm) + "</span></div>" +
+    "<div class=\"muted\" style=\"margin-top:4px\">" + esc(r.mission) + "</div></div>").join("");
+}
+function renderMktChecklist() {
+  const box = document.querySelector("#mkt-checklist");
+  if (!box) return;
+  box.innerHTML = "<p class=\"muted\" style=\"margin-top:0\">قائمة إرشادية أسبوعية (عرض فقط — تُراجع كل يوم اثنين قبل نشر الأسبوع):</p>" +
+    MKT_CHECKLIST.map(i => "<div style=\"padding:5px 0;border-bottom:1px solid #f0ebe2\">☐ " + esc(i) + "</div>").join("");
+}
+async function mktCountPaid(clientIds) {
+  if (!clientIds.length) return 0;
+  const paidClients = new Set();
+  let bookings = [];
+  for (let i = 0; i < clientIds.length; i += 150) {
+    const rows = await apiGet("bookings?select=id,client_id&client_id=in.(" + clientIds.slice(i, i + 150).join(",") + ")&limit=1000") || [];
+    bookings = bookings.concat(rows);
+  }
+  if (!bookings.length) return 0;
+  const bmap = {};
+  bookings.forEach(b => { bmap[b.id] = b.client_id; });
+  const bids = Object.keys(bmap);
+  for (let i = 0; i < bids.length; i += 150) {
+    const rows = await apiGet("payments?select=booking_id&booking_id=in.(" + bids.slice(i, i + 150).join(",") + ")&limit=1000") || [];
+    rows.forEach(pay => { if (bmap[pay.booking_id]) paidClients.add(bmap[pay.booking_id]); });
+  }
+  return paidClients.size;
+}
+async function renderMktNumbers() {
+  const kpis = document.querySelector("#mkt-kpis");
+  const camp = document.querySelector("#mkt-campaign");
+  if (!kpis || !me) return;
+  const now = new Date();
+  const fm = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-01";
+  let waCount = "—", waPaid = "—", offersCount = "—", fqOpen = "—", notifUnread = "—";
+  try {
+    const wa = await apiGet("clients?select=id&channel=eq.whatsapp&created_at=gte." + fm + "&limit=1000") || [];
+    waCount = wa.length;
+    waPaid = await mktCountPaid(wa.map(c => c.id));
+  } catch (e) {}
+  try { const offs = await apiGet("offers?select=id&active=eq.true&limit=1000") || []; offersCount = offs.length; } catch (e) {}
+  try {
+    const fq = await apiGet("followup_questions?select=id&answer=is.null" + (isManager() ? "" : "&employee_id=eq." + me.id) + "&limit=1000") || [];
+    fqOpen = fq.length;
+  } catch (e) {}
+  try { const nn = await apiGet("notifications?select=id&employee_id=eq." + me.id + "&is_read=eq.false") || []; notifUnread = nn.length; } catch (e) {}
+  kpis.innerHTML =
+    "<div class=\"kpi\"><div class=\"num\">" + waCount + "</div><div class=\"lbl\">زبائن واتساب جدد — هاد الشهر</div><div class=\"sub\">منهم خلّصوا: <strong>" + waPaid + "</strong></div></div>" +
+    "<div class=\"kpi\"><div class=\"num\">" + offersCount + "</div><div class=\"lbl\">عروض نشطة في المنصة</div><div class=\"sub\">هي نفسها عروض الروبوتات والكاتالوج</div></div>" +
+    "<div class=\"kpi\"><div class=\"num\">" + fqOpen + "</div><div class=\"lbl\">أسئلة جودة بلا جواب</div><div class=\"sub\">" + (isManager() ? "عند كامل الفريق" : "الخاصة بيك") + " — صحة المتابعة</div></div>" +
+    "<div class=\"kpi\"><div class=\"num\">" + notifUnread + "</div><div class=\"lbl\">إشعارات غير مقروءة</div><div class=\"sub\">في حسابك درك</div></div>";
+  if (camp) {
+    let html = "";
+    try {
+      const rows = await apiGet("broadcast_campaigns?select=*&order=created_at.desc&limit=1") || [];
+      if (rows.length) {
+        const c = rows[0];
+        let offerTitle = "";
+        if (c.offer_id) { try { const o = await apiGet("offers?select=title&id=eq." + c.offer_id) || []; if (o.length) offerTitle = o[0].title; } catch (e) {} }
+        const stLabel = c.status === "done" ? "منتهية ومحلّلة" : (c.status === "sent" ? "مُرسلة" : "جاهزة للإرسال");
+        html = "<div class=\"card\"><h3 style=\"margin-top:0\">📣 آخر حملة بث</h3>" +
+          "<div><strong>" + esc(MKT_SEGMENTS[c.segment] || c.segment || "حملة") + "</strong>" + (offerTitle ? " — " + esc(offerTitle) : "") + "</div>" +
+          "<div class=\"muted\" style=\"margin-top:4px\">" + fmtDate(c.created_at) + " · الحالة: " + stLabel + " · الجمهور: " + (c.audience_count || 0) + " زبون · الردود: " + (c.replies_count || 0) + " · المداخيل: " + Number(c.revenue_dzd || 0).toLocaleString("fr-FR") + " دج</div>" +
+          (c.analysis ? "<div style=\"margin-top:6px\">" + esc(c.analysis) + "</div>" : "") +
+          "</div>";
+      }
+    } catch (e) {}
+    camp.innerHTML = html || "<div class=\"card\"><h3 style=\"margin-top:0\">📣 حملات البث</h3><p class=\"muted\">لا حملات بعد — روبوت البث يجهّز أول حملة في أول تشغيل.</p></div>";
+  }
+}
+async function renderMarketing() {
+  renderMktAccounts();
+  renderMktRobots();
+  renderMktChecklist();
+  await renderMktNumbers();
+}
 </script>
 </body>
 </html>
