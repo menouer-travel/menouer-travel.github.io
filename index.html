@@ -550,6 +550,18 @@ nav.tabs button.active{
       <p class="muted">شاشة صاحب الشركة المبسطة: الأرقام الأساسية للوكالة مباشرة من المنصة — مداخيل، أرباح، صندوق، رواتب وزبائن — بلا تفاصيل تشغيلية. التوجيهات اللي تكتبها هنا توصل للمدير كمهمة وإشعار.</p>
       <div class="kpis" id="owner-kpis"><p class="muted" style="padding:6px">جارٍ التحميل…</p></div>
       <div class="card">
+        <h3 style="margin-top:0">📊 المجاميع حسب الفترة</h3>
+        <div class="form-btns" id="owner-totals-btns" style="gap:6px;flex-wrap:wrap">
+          <button class="btn small secondary" type="button" data-ot-period="day">اليوم</button>
+          <button class="btn small secondary" type="button" data-ot-period="week">أسبوع</button>
+          <button class="btn small secondary" type="button" data-ot-period="half">نصف شهر</button>
+          <button class="btn small" type="button" data-ot-period="month">شهر</button>
+          <button class="btn small secondary" type="button" data-ot-period="year">سنة</button>
+        </div>
+        <div id="owner-totals" style="margin-top:10px"><p class="muted">جارٍ التحميل…</p></div>
+        <p class="muted" style="margin-bottom:0">المصاريف = المسجلة في المنصة (بما فيها الرواتب المدفوعة المسجلة ومصاريف التسويق والسوشيال ميديا) — الأعباء الثابتة الكاملة عند المحاسبة في سجل الأعباء.</p>
+      </div>
+      <div class="card">
         <h3 style="margin-top:0">💰 أقرب الرواتب المستحقة</h3>
         <div id="owner-salaries"><p class="muted">جارٍ التحميل…</p></div>
       </div>
@@ -1813,7 +1825,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1140";
+const BUILD_ID = "20261204-1150";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7822,6 +7834,7 @@ async function renderOwner() {
   if (!kpis || !me) return;
   if (!isManager() && !isOwner(me)) {
     kpis.innerHTML = "<p class='muted'>هاد القسم خاص بصاحب الشركة والمدير فقط.</p>";
+    const tb0 = $("#owner-totals"); if (tb0) tb0.innerHTML = "";
     return;
   }
   kpis.innerHTML = "<p class='muted' style='padding:6px'>جارٍ التحميل…</p>";
@@ -7884,8 +7897,45 @@ async function renderOwner() {
   }
   await renderOwnerDirectives();
   await renderOwnerDecisions();
+  $$("#owner-totals-btns [data-ot-period]").forEach(b => { if (!b.dataset.bound) { b.dataset.bound = "1"; b.addEventListener("click", () => { ownerTotalsPeriod = b.dataset.otPeriod; renderOwnerTotals().catch(e => toast(e.message)); }); } });
+  await renderOwnerTotals();
   const sendBtn = $("#owner-directive-send");
   if (sendBtn && !sendBtn.dataset.bound) { sendBtn.dataset.bound = "1"; sendBtn.addEventListener("click", () => ownerSendDirective().catch(e => toast(e.message))); }
+}
+let ownerTotalsPeriod = "month";
+function ownerPeriodRange(key) {
+  const now = new Date();
+  const today = finDateStr(now);
+  const shift = n => finDateStr(new Date(now.getFullYear(), now.getMonth(), now.getDate() - n));
+  if (key === "day") return { from: today, to: today, label: "اليوم" };
+  if (key === "week") return { from: shift(6), to: today, label: "أسبوع — آخر 7 أيام" };
+  if (key === "half") return { from: shift(14), to: today, label: "نصف شهر — آخر 15 يوم" };
+  if (key === "year") return { from: today.slice(0, 4) + "-01-01", to: today, label: "السنة" };
+  return { from: today.slice(0, 7) + "-01", to: today, label: "الشهر" };
+}
+async function renderOwnerTotals() {
+  const box = $("#owner-totals"); if (!box) return;
+  $$("#owner-totals-btns [data-ot-period]").forEach(b => { b.className = "btn small" + (b.dataset.otPeriod === ownerTotalsPeriod ? "" : " secondary"); });
+  const r = ownerPeriodRange(ownerTotalsPeriod);
+  box.innerHTML = "<p class='muted'>جارٍ التحميل…</p>";
+  let pays = [], exps = [];
+  try { pays = await apiGet("payments?select=amount,cost,created_at,booking_id,bookings(stage)&limit=1000") || []; } catch (e) {}
+  try { exps = await apiGet("expenses?select=amount,spent_on&limit=1000") || []; } catch (e) {}
+  const valid = pays.filter(p => !p.bookings || p.bookings.stage !== "cancelled");
+  const inP = valid.filter(p => { const d = String(p.created_at).slice(0, 10); return d >= r.from && d <= r.to; });
+  const inE = exps.filter(e => { const d = String(e.spent_on).slice(0, 10); return d >= r.from && d <= r.to; });
+  const income = inP.reduce((s, p) => s + Number(p.amount || 0), 0);
+  const margin = inP.reduce((s, p) => s + Number(p.amount || 0) - Number(p.cost || 0), 0);
+  const expTotal = inE.reduce((s, e) => s + Number(e.amount || 0), 0);
+  const profit = income - expTotal;
+  box.innerHTML =
+    "<p class='muted' style='margin-top:0'>" + r.label + " — من " + r.from + " إلى " + r.to + "</p>" +
+    "<div class='kpis'>" +
+    finCard("chart", "مجموع المداخيل (دج)", Math.round(income), inP.length + " دفعة مسجلة في الفترة") +
+    finCard("receipt", "مجموع المصاريف (دج)", Math.round(expTotal), inE.length + " مصروف مسجل في الفترة") +
+    finCard("profit", "مجموع الأرباح (دج)", Math.round(profit), "المداخيل − المصاريف") +
+    finCard("chart", "مجموع الأرباح التجارية (دج)", Math.round(margin), "هامش البيع (المبلغ − التكلفة) قبل المصاريف") +
+    "</div>";
 }
 async function ownerFetchDirectives() {
   const rows = await apiGet("planned_tasks?select=*&employee_id=eq.1&order=created_at.desc&limit=100") || [];
