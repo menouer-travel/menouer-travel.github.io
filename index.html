@@ -536,6 +536,8 @@ nav.tabs button.active{
       <div id="dir-creations"></div>
       <h3 style="margin:16px 0 8px">أشغال المدير المبرمجة</h3>
       <div id="dir-tasks"><p class="muted">جارٍ التحميل…</p></div>
+      <h3 style="margin:16px 0 8px">📋 نشاطي المسجل — مدخل تقييم المدير</h3>
+      <div id="dir-activity"><p class="muted">جارٍ التحميل…</p></div>
       <h3 style="margin:16px 0 8px">حضور المدير — التنقيط (يبصم بنفسه)</h3>
       <div id="dir-attendance"><p class="muted">جارٍ التحميل…</p></div>
       <h3 style="margin:16px 0 8px">🤖 تقييم المساعدين — الروبوتات والذكاء الاصطناعي</h3>
@@ -1811,7 +1813,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1130";
+const BUILD_ID = "20261204-1140";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4269,20 +4271,66 @@ async function appendPlannedTasks(body) {
       ${overdue.length ? `<div style="margin-top:6px"><span class="badge b-canc">متأخرة (${overdue.length})</span>${overdue.map(rowHtml).join("")}</div>` : ""}
       ${todayList.length ? `<div style="margin-top:6px">${todayList.map(rowHtml).join("")}</div>` : "<p class='muted' style='margin-top:6px'>لا توجد أشغال مبرمجة لليوم.</p>"}
       ${upcoming.length ? `<div style="margin-top:6px"><span class="muted">القادمة:</span>${upcoming.map(rowHtml).join("")}</div>` : ""}
-      <div style="margin-top:10px"><label style="display:block;font-weight:700;margin-bottom:4px">برمجة شغل جديد — اكتب هنا واش راح تدير:</label><input class="finput" type="text" data-pt-title placeholder="مثال: مكالمة الزبون فلان، اجتماع، زيارة..." style="width:100%"><div class="rowline" style="margin-top:6px;gap:6px"><input class="finput" type="date" data-pt-date value="${today}" style="max-width:160px"><input class="finput" type="time" data-pt-time style="max-width:120px"><button class="btn small" type="button" data-pt-add>+ إضافة الشغل</button></div></div>
+      <div style="margin-top:10px"><label style="display:block;font-weight:700;margin-bottom:4px">برمجة شغل جديد — اكتب هنا واش راح تدير:</label><input class="finput" type="text" data-pt-title placeholder="مثال: مكالمة الزبون فلان، اجتماع، زيارة..." style="width:100%"><div class="rowline" style="margin-top:6px;gap:6px;flex-wrap:wrap"><select class="finput" data-pt-type style="max-width:250px"><option value="">مهمة عادية</option><option value="تنقل إداري">🚗 تنقل إداري</option><option value="مهمة تتطلب حضوري الشخصي">🏛️ مهمة تتطلب حضوري الشخصي</option></select><button class="btn small secondary" type="button" data-pt-voice>🎙️ تسجيل صوتي</button><span class="muted" data-pt-voice-status style="font-size:12px"></span></div><div class="rowline" style="margin-top:6px;gap:6px"><input class="finput" type="date" data-pt-date value="${today}" style="max-width:160px"><input class="finput" type="time" data-pt-time style="max-width:120px"><button class="btn small" type="button" data-pt-add>+ إضافة الشغل</button></div></div>
     </div>`;
     body.appendChild(sec);
     sec.querySelector("[data-pt-add]").addEventListener("click", async () => {
-      const title = sec.querySelector("[data-pt-title]").value.trim();
+      let title = sec.querySelector("[data-pt-title]").value.trim();
       const date = sec.querySelector("[data-pt-date]").value || today;
       const time = sec.querySelector("[data-pt-time]").value || null;
       if (!title) { toast("اكتب الشغل المبرمج أولا"); return; }
+      const typeSel = sec.querySelector("[data-pt-type]");
+      const typeVal = typeSel ? typeSel.value : "";
+      const noteParts = [];
+      if (typeVal) noteParts.push("النوع: " + typeVal);
+      if (sec._ptVoiceUsed) {
+        noteParts.push("🎙️ سجل صوتيا");
+        if (title.length > 90) { noteParts.push("النص الكامل: " + title); title = title.slice(0, 90) + "…"; }
+      }
+      const note = noteParts.length ? noteParts.join(" — ") : null;
       try {
-        await apiPost("planned_tasks", { employee_id: me.id, title, task_date: date, task_time: time });
+        await apiPost("planned_tasks", { employee_id: me.id, title, task_date: date, task_time: time, note });
         toast("تزاد الشغل المبرمج — يخرج لك في الرادار");
         renderMissions(currentRadarBody());
       } catch (e) { toast(e.message); }
     });
+    const voiceBtn = sec.querySelector("[data-pt-voice]");
+    const voiceStatus = sec.querySelector("[data-pt-voice-status]");
+    const titleInput = sec.querySelector("[data-pt-title]");
+    if (voiceBtn && titleInput) {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) {
+        voiceBtn.disabled = true;
+        if (voiceStatus) voiceStatus.textContent = "المتصفح لا يدعم الإملاء الصوتي — اكتب المهمة";
+      } else {
+        let recog = null, listening = false;
+        voiceBtn.addEventListener("click", () => {
+          if (listening && recog) { try { recog.stop(); } catch (e) {} return; }
+          try {
+            recog = new SR();
+            recog.lang = "ar-DZ";
+            recog.interimResults = true;
+            recog.continuous = false;
+            let finalText = titleInput.value.trim();
+            recog.onresult = ev => {
+              let interim = "", fin = "";
+              for (let i = ev.resultIndex; i < ev.results.length; i++) {
+                const r = ev.results[i];
+                if (r.isFinal) fin += r[0].transcript; else interim += r[0].transcript;
+              }
+              if (fin) { finalText = (finalText ? finalText + " " : "") + fin.trim(); sec._ptVoiceUsed = true; }
+              titleInput.value = (finalText + (interim ? " " + interim : "")).trim();
+            };
+            recog.onend = () => { listening = false; voiceBtn.textContent = "🎙️ تسجيل صوتي"; if (voiceStatus) voiceStatus.textContent = sec._ptVoiceUsed ? "تسجل النص — راجعو وعدلو ثم اضغط «+ إضافة الشغل» (التاريخ يبقى اليوم إذا ما بدلتيش)" : ""; };
+            recog.onerror = ev2 => { listening = false; voiceBtn.textContent = "🎙️ تسجيل صوتي"; if (voiceStatus) voiceStatus.textContent = "تعذر الإملاء الصوتي — اكتب المهمة"; };
+            recog.start();
+            listening = true;
+            voiceBtn.textContent = "⏺️ جارٍ الاستماع… اضغط للإيقاف";
+            if (voiceStatus) voiceStatus.textContent = "تكلم دروك… النص يظهر مباشرة في خانة الشغل وتقدر تعدلو";
+          } catch (e) { if (voiceStatus) voiceStatus.textContent = "المتصفح لا يدعم الإملاء الصوتي — اكتب المهمة"; }
+        });
+      }
+    }
     sec.querySelectorAll("[data-pt-done]").forEach(btn => btn.addEventListener("click", async () => {
       try { await apiPatch("planned_tasks?id=eq." + btn.dataset.ptDone, { done: true, done_at: new Date().toISOString() }); renderMissions(currentRadarBody()); }
       catch (e) { toast(e.message); }
@@ -7598,11 +7646,37 @@ async function renderDirNumbers() {
     } catch (e) { abox.innerHTML = "<p class=\"muted\">تعذر التحميل.</p>"; }
   }
 }
+async function renderDirActivity() {
+  const box = document.querySelector("#dir-activity");
+  if (!box || !isManager()) return;
+  try {
+    const ym = finDateStr(new Date()).slice(0, 7);
+    const b = monthBounds(ym);
+    const rows = await apiGet("planned_tasks?select=id,title,task_date,note,done&employee_id=eq.1&task_date=gte." + b.first + "&task_date=lt." + b.next + "&order=task_date.desc&limit=500") || [];
+    const has = (t, s) => String(t.note || "").indexOf(s) >= 0;
+    const travel = rows.filter(t => has(t, "النوع: تنقل إداري")).length;
+    const presence = rows.filter(t => has(t, "النوع: مهمة تتطلب حضوري الشخصي")).length;
+    const voice = rows.filter(t => has(t, "سجل صوتيا")).length;
+    const done = rows.filter(t => t.done).length;
+    const normal = rows.length - travel - presence;
+    box.innerHTML =
+      "<div class=\"kpis\">" +
+      "<div class=\"kpi\"><div class=\"num\">" + rows.length + "</div><div class=\"lbl\">مجموع الأنشطة المسجلة هاد الشهر</div><div class=\"sub\">مهام مبرمجة عند المدير في المنصة</div></div>" +
+      "<div class=\"kpi\"><div class=\"num\">" + normal + "</div><div class=\"lbl\">مهام عادية</div><div class=\"sub\">يومية / أسبوعية / شهرية</div></div>" +
+      "<div class=\"kpi\"><div class=\"num\">" + travel + "</div><div class=\"lbl\">🚗 تنقلات إدارية</div><div class=\"sub\">تنقلات تستهلك وقت المدير</div></div>" +
+      "<div class=\"kpi\"><div class=\"num\">" + presence + "</div><div class=\"lbl\">🏛️ مهام تتطلب حضوره الشخصي</div><div class=\"sub\">بنك، إدارات، مصالح رسمية…</div></div>" +
+      "<div class=\"kpi\"><div class=\"num\">" + voice + "</div><div class=\"lbl\">🎙️ مسجلة صوتيا</div><div class=\"sub\">بالإملاء الصوتي داخل المنصة</div></div>" +
+      "<div class=\"kpi\"><div class=\"num\">" + done + "</div><div class=\"lbl\">منجزة</div><div class=\"sub\">من مجموع أنشطة هاد الشهر المسجلة</div></div>" +
+      "</div>" +
+      "<p class=\"muted\" style=\"margin-top:6px\">هاد العدادات هي <strong>مدخل تقييم المدير</strong>: أنشطته المسجلة (مهامه اليومية والأسبوعية والشهرية، تنقلاته الإدارية، والمهام اللي تتطلب حضوره الشخصي) تدخل في تقييمه الدوري اللي يغذي علاوة الإدارة — سجل كل نشاط (صوتا ولا كتابة) باش يتقيم وقتك كامل.</p>";
+  } catch (e) { box.innerHTML = "<p class=\"muted\">تعذر التحميل.</p>"; }
+}
 async function renderDirector() {
   renderDirScores();
   renderDirCreations();
   renderDirAssistants();
   await renderDirNumbers();
+  await renderDirActivity();
   await renderDirComms();
 }
 </script>
