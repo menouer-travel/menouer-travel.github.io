@@ -420,6 +420,7 @@ nav.tabs button.active{
   <div class="login-logo">
     <div class="t1">تغيير الرقم السري</div>
     <p class="muted">هذي أول مرة تدخل — اختر رقم سري جديد خاص بيك (4 أرقام على الأقل) وما تشاركو مع حتى واحد.</p>
+    <p class="muted" id="changepin-who" style="text-align:center;font-weight:700"></p>
   </div>
   <div id="changepin-error" class="error hidden"></div>
   <form id="form-changepin">
@@ -1825,7 +1826,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1180";
+const BUILD_ID = "20261204-1190";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1969,7 +1970,7 @@ $("#form-pin").addEventListener("submit", async ev => {
     const hash = await sha256(pin);
     if (hash !== emp.pin_hash) { errBox.textContent = "الرقم السري غالط. عاود المحاولة."; errBox.classList.remove("hidden"); return; }
     me = { id: emp.id, name: emp.name, role: emp.role, job_title: emp.job_title, can_sell: emp.can_sell === true, permissions: emp.permissions || {} };
-    if (emp.must_change_pin) { showView("#view-changepin"); return; }
+    if (emp.must_change_pin) { const w = $("#changepin-who"); if (w) w.textContent = "الحساب: " + emp.name; showView("#view-changepin"); return; }
     saveSession(); await enterApp();
   } catch (err) {
     errBox.textContent = err.message; errBox.classList.remove("hidden");
@@ -2016,7 +2017,7 @@ async function enterApp() {
 function permTab(emp, id) {
   if (!emp) return false;
   if (emp.role === "manager") return id !== "mydash";
-  if (emp.role === "owner" || (emp.permissions && emp.permissions.owner_view)) return id === "home" || id === "notifications" || id === "owner";
+  if (emp.role === "owner" || (emp.permissions && emp.permissions.owner_view)) return id === "home" || id === "notifications" || id === "owner" || id === "quality";
   const p = emp.permissions || {};
   if (p.tabs && Object.prototype.hasOwnProperty.call(p.tabs, id)) return !!p.tabs[id];
   switch (id) {
@@ -7149,7 +7150,7 @@ const qualityOpenSet = new Set();
 function qualityToggleHtml(empId, openCount) {
   const open = qualityOpenSet.has(empId);
   const closedLabel = "📋 القائمة (" + openCount + ")";
-  return "<button type=\"button\" class=\"btn small secondary\" data-qtoggle=\"" + empId + "\" data-qlabel=\"" + closedLabel + "\">" + (open ? "📋 إخفاء القائمة" : closedLabel) + "</button>";
+  return "<button type=\"button\" class=\"btn small secondary\" data-qtoggle=\"" + empId + "\" data-qlabel=\"" + closedLabel + "\" onclick=\"toggleQualityList(" + empId + ")\">" + (open ? "📋 إخفاء القائمة" : closedLabel) + "</button>";
 }
 function qualityApplyState(empId) {
   const open = qualityOpenSet.has(empId);
@@ -7172,13 +7173,8 @@ function applyQualityOpenStates() {
   document.querySelectorAll("#quality-body [data-qtoggle]").forEach(btn => qualityApplyState(Number(btn.dataset.qtoggle)));
 }
 function bindQualityToggleDelegation() {
-  const body = document.querySelector("#quality-body");
-  if (!body || body.dataset.qToggleBound === "1") return;
-  body.dataset.qToggleBound = "1";
-  body.addEventListener("click", ev => {
-    const btn = ev.target.closest ? ev.target.closest("[data-qtoggle]") : null;
-    if (btn && body.contains(btn)) toggleQualityList(Number(btn.dataset.qtoggle));
-  });
+  /* Build 1190: toggle buttons carry a direct inline onclick (qualityToggleHtml).
+     No delegated listener is bound here — a second listener would double-toggle. */
 }
 function qualityFutureHtml() {
   const tomorrow = finDateStr(new Date(Date.now() + 864e5));
@@ -7294,7 +7290,7 @@ async function renderQuality() {
   if (!body || !me) return;
   body.innerHTML = "<p class=\"muted\">جارٍ التحميل…</p>";
   try {
-    if (isManager()) await renderQualityManager(body);
+    if (isManager() || (me && (me.role === "owner" || (me.permissions && me.permissions.owner_view)))) await renderQualityManager(body);
     else await renderQualityMine(body);
   } catch (e) { body.innerHTML = "<p class=\"muted\">خطأ في التحميل: " + esc(e.message) + "</p>"; }
 }
@@ -7304,7 +7300,7 @@ async function renderQualityMine(body) {
   const open = qs.filter(q => !q.answer), done = qs.filter(q => q.answer);
   const rate = qs.length ? Math.round(100 * done.length / qs.length) + "%" : "—";
   let h = "<div class=\"card\" style=\"margin-bottom:10px\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap\"><div><strong>" + esc(me.name) + "</strong> <span class=\"muted\">· مطروحة " + qs.length + " · مجابة " + done.length + " · نسبة الرد " + rate + " · مفتوحة " + open.length + "</span></div>" + ((open.length || done.length) ? qualityToggleHtml(me.id, open.length) : "") + "</div></div>";
-  h += "<div id=\"quality-list-" + me.id + "\"" + (qualityOpenSet.has(me.id) ? " style=\"display:block\"" : " class=\"hidden\" style=\"display:none\"") + ">";
+  h += "<div id=\"quality-list-" + me.id + "\"" + ((qualityOpenSet.has(me.id) || (!open.length && !done.length)) ? " style=\"display:block\"" : " class=\"hidden\" style=\"display:none\"") + ">";
   h += open.length ? open.map(q => qualityCardHtml(q, cmap[q.client_id], true)).join("") : "<p class=\"muted\">ما كاش أسئلة مفتوحة — يعطيك الصحة ✅</p>";
   if (done.length) { h += "<h3>أجوبتي الأخيرة (" + done.length + ")</h3>" + done.slice(0, 20).map(q => qualityCardHtml(q, cmap[q.client_id], false)).join(""); }
   h += "</div>";
