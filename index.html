@@ -303,6 +303,21 @@ nav.tabs button.active{ background:#efe9fd; }
       <h3 style="margin:16px 0 8px">قائمة الجودة (ISO) — لكل منشور</h3>
       <div class="card" id="mkt-checklist"></div>
     </section>
+    <section id="tab-director" class="tabview hidden">
+      <h2 class="viewtitle">📋 نشاط المدير</h2>
+      <p class="muted">تقييم نشاط المدير العام بنفس قواعد الإيزو اللي تطبق على الفريق: أرقام حية من المنصة (واش خلق، واش عندو، واش جاوب)، سجل الإبداعات والأنظمة اللي بناها، وشبكة التقييم /100 — تتحدث وحدها مع كل فتح. (قسم خاص بالمدير فقط)</p>
+      <h3 style="margin:14px 0 8px">أرقام المدير — مباشرة من المنصة</h3>
+      <div class="kpis" id="dir-kpis"><p class="muted" style="padding:6px">جارٍ التحميل…</p></div>
+      <div id="dir-follow"></div>
+      <h3 style="margin:16px 0 8px">شبكة تقييم المدير /100 (آخر تقييم: 4 ديسمبر 2026)</h3>
+      <div id="dir-scores"></div>
+      <h3 style="margin:16px 0 8px">سجل الإبداعات والأنظمة</h3>
+      <div id="dir-creations"></div>
+      <h3 style="margin:16px 0 8px">أشغال المدير المبرمجة</h3>
+      <div id="dir-tasks"><p class="muted">جارٍ التحميل…</p></div>
+      <h3 style="margin:16px 0 8px">حضور المدير — التنقيط (يبصم بنفسه)</h3>
+      <div id="dir-attendance"><p class="muted">جارٍ التحميل…</p></div>
+    </section>
     <section id="tab-dashboard" class="tabview hidden">
       <h2 class="viewtitle">لوحة القيادة</h2>
       <div class="kpis" id="dash-kpis"></div>
@@ -1531,7 +1546,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1030";
+const BUILD_ID = "20261204-1040";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1729,6 +1744,7 @@ function permTab(emp, id) {
     case "mydash": return true;
     case "quality": return true;
     case "marketing": return emp.role === "reception";
+    case "director": return false;
     case "clients": return emp.role === "accounting";
     case "bookings": case "offers": case "reports": return true;
     case "payments": return emp.role === "accounting";
@@ -1753,6 +1769,7 @@ const TABS = [
   { id: "home",          label: "الرئيسية",     show: () => canTab("home") },
   { id: "quality",       label: "أسئلة الجودة", show: () => canTab("quality") },
   { id: "marketing",     label: "مديرية التسويق", show: () => canTab("marketing") },
+  { id: "director",      label: "نشاط المدير", show: () => canTab("director") },
   { id: "dashboard",     label: "لوحة القيادة", show: () => canTab("dashboard") },
   { id: "mydash",        label: "لوحتي",       show: () => canTab("mydash") },
   { id: "clients",       label: "الزبائن",      show: () => canTab("clients") },
@@ -1785,7 +1802,7 @@ function switchTab(id) {
   $$(".tabview").forEach(v => v.classList.add("hidden"));
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
-  ({ home: renderHome, quality: renderQuality, marketing: renderMarketing, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
+  ({ home: renderHome, quality: renderQuality, marketing: renderMarketing, director: renderDirector, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
      payments: renderPayments, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
      notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
@@ -6978,6 +6995,127 @@ async function renderMarketing() {
   renderMktRobots();
   renderMktChecklist();
   await renderMktNumbers();
+}
+</script>
+
+<script>
+/* ===== نشاط المدير — أرقام حية + سجل الإبداعات + شبكة التقييم /100 ===== */
+const DIR_CREATIONS = [
+  { d: "20 نوفمبر 2026", t: "المخطط التنظيمي للوكالة", x: "الإدارات والمناصب وبطاقات الوظائف؛ المناصب الشاغرة تُفعَّل لاحقاً بوكلاء ذكاء اصطناعي (قرار 27 نوفمبر)" },
+  { d: "27 نوفمبر 2026", t: "سير البيع الرسمي", x: "الاستقبال (حجز أولي) ← الدفع عند المحاسبة (مروة) مع وصل ← تأكيد البيع؛ البيع يُنسب لصاحب الزبون" },
+  { d: "28 نوفمبر 2026", t: "المنصة + سجل الزبائن", x: "استيراد السجل الحقيقي (195 سطر)؛ تصنيف الزبائن على 4 مستويات؛ حوض غير المعيّنين يُؤخذ عند أول تواصل" },
+  { d: "28–29 نوفمبر 2026", t: "مكتب الصفقات", x: "قسم خاص في المنصة؛ 3 ملفات قيد التحضير: GWDC وSARL 2SP وجيزي (استشارة 36/2026 — الإرسال قبل 9 ديسمبر 13:00)" },
+  { d: "29 نوفمبر 2026", t: "الأشغال المبرمجة + التذكيرات الآلية", x: "قاعدة المدير: الشغل المبرمج يذكّر صاحبو في الهاتف، ما يرقدش في المنصة — روبوت تذكير كل 15 دقيقة" },
+  { d: "1 ديسمبر 2026", t: "نظام واتساب (Kapso)", x: "الوكيل العام «وكيل منور ترافل» بتعليمات رئيسية مكتوبة + مزامنة آلية لزبائن واتساب نحو المنصة" },
+  { d: "2 ديسمبر 2026", t: "عرض Global UGRAD", x: "مرافقة بـ15,000 دج بقرار المدير؛ منشور في الموقع والمنصة ويوتيوب" },
+  { d: "3 ديسمبر 2026", t: "وصل الراتب الكامل", x: "تنقيط 08:00–16:00، ساعات إضافية مدفوعة، علاوة مردودية مرقّمة (حضور 40 / إنتاج 30 / جودة 20 / تقارير 10)، وبوابة «الصفقة المؤكدة» ضد الاحتيال" },
+  { d: "3 ديسمبر 2026", t: "إشعارات Push احترافية", x: "إرسال لهواتف الفريق مع عدّاد على الأيقونة واختيار نمط التنبيه لكل جهاز (صوت+اهتزاز / صامت) — بطلب صريح من المدير" },
+  { d: "3 ديسمبر 2026", t: "قاعدة «روبوت لكل قناة»", x: "كل قناة عندها روبوتها الخاص، خدام 24/24 بلا مفهوم غياب؛ ماسنجر يجاوب كلياً داخل ماسنجر" },
+  { d: "4 ديسمبر 2026", t: "إجراء ISO لمتابعة الزبائن + الاسترجاع", x: "محرك تذكيرات (آجال، زبائن ساخنين، واتساب جدد) + استرجاع آلي J+2 / J+5 / J+10 / J+21 يتوقف عند أول دفع" },
+  { d: "4 ديسمبر 2026", t: "نظام أسئلة الجودة ISO", x: "أسئلة متابعة تتولد آلياً، أجوبة بخيارات ثابتة في المنصة، ونسبة الأجوبة تدخل في محور الجودة (20 نقطة) تاع وصل الراتب — 40 سؤال في أول يوم" },
+  { d: "4 ديسمبر 2026", t: "روبوت تعليقات فيسبوك", x: "يجاوب باسم الصفحة، يلتقط أرقام الهواتف ويخلق زبائن في المنصة، يتغذى من العروض الحقيقية (أسعار البيع فقط)" },
+  { d: "4 ديسمبر 2026", t: "روبوت النشر فيسبوك + بوابة الموافقة", x: "نشر يومي 19:20 من العروض المتحقق منها؛ بطلب المدير (09:28): كل منشور يمر كمسودة وما يتنشر إلا بعد «وافق» تاعو" },
+  { d: "4 ديسمبر 2026", t: "روبوت البث (Broadcast)", x: "حملات واتساب مجزأة مع حماية ضد الحظر (جماهير ساخنة فقط، ≤30 إرسال، احترام STOP) وتحليل الردود والمداخيل — الحملة 1 (إسطنبول) انطلقت في نفس اليوم" },
+  { d: "4 ديسمبر 2026", t: "مديرية التسويق", x: "وحدة في المنصة تربط كل الحسابات (فيسبوك، واتساب، إنستغرام، تيك توك، يوتيوب، Google، الموقع) + خطة تسويق كاملة مرقّمة — قاعدة «المجاني أولاً»" },
+  { d: "4 ديسمبر 2026", t: "توثيق Meta ورفع الحد", x: "المدير قدم السجل التجاري وكشف BNA؛ توثيق المؤسسة أُرسل لـMeta (قيد المراجعة) لرفع حد واتساب من 250 إلى 2,000 محادثة/يوم" },
+  { d: "4 ديسمبر 2026", t: "التقييم الإيزو الشامل — بما فيه هو", x: "تدقيق بأمر المدير على الروبوتات والمنصة والموظفين… وملحق خاص بتقييم المدير نفسه، بطلب صريح منو" },
+  { d: "باستمرار", t: "24 روبوت تحت المراقبة", x: "«مدير الروبوتات» اليومي (08:30) يراقب الحظيرة ويعيد تشغيلها؛ تدقيق ISO أسبوعي (الخميس 17:00)؛ تقارير آلية للفريق (19:00) وخلاصة للمدير (15:30)" },
+  { d: "3–4 ديسمبر 2026", t: "منظومة Google الاحترافية", x: "الملف التجاري مكتمل (وصف عربي/فرنسي، خدمات، هواتف — هدف 30 تقييم في 60 يوم)؛ يوتيوب منظف ومنظم في قوائم؛ خطة ترويج «المجاني أولاً»" }
+];
+const DIR_SCORES = [
+  { axis: "التعليمات والقرارات", max: 25, score: 19, note: "تعليمات ثابتة ودقيقة ومكتوبة (تفويض كامل 3 ديسمبر، أمر الإيزو 4 ديسمبر، المجاني أولاً، بوابة موافقة المنشورات) — بصح 4 قرارات معلقة تحبس 4 ورشات: فوترة واتساب، ManyChat، ربط إنستغرام، بطاقات بوابات الصفقات" },
+  { axis: "الإبداعات والأنظمة", max: 25, score: 23, note: "منصة كاملة، 24 روبوت، إجراءات مكتوبة، مديرية تسويق، نظام جودة مربوط بالراتب — منظومة مؤسسة كاملة تبنات بأفكاره وقراراته في ~3 أسابيع" },
+  { axis: "المتابعة والمراقبة", max: 20, score: 11, note: "يراقب الوكالة بالتقارير (خلاصة يومية، تقارير آلية، مدير الروبوتات) — بصح محفظتو الخاصة تناقض قاعدتو: أغلب زبناؤو مازالو «جدد»، إشعارات غير مقروءة، أسئلة جودة بلا أجوبة، وأشغال مبرمجة ما تعلمتش كمكتملة" },
+  { axis: "الحضور والانضباط", max: 15, score: 9, note: "يبصم بنفسو في المنصة ويقرر باستمرار طول النهار — بصح التنقيط غير منتظم (تسجيلات قليلة، حتى خروج ما تسجل)؛ الانتظام لازم يكون مثال للفريق" },
+  { axis: "الرؤية والتنظيم", max: 15, score: 14, note: "مخطط تنظيمي، بطاقات مناصب، مناصب شاغرة مفعلة بوكلاء ذكاء اصطناعي، مكتب صفقات، مديرية تسويق، نظام إيزو كامل — استراتيجية واضحة: «إمبراطورية، ماشي تجارة صغيرة»" }
+];
+function renderDirScores() {
+  const box = document.querySelector("#dir-scores");
+  if (!box) return;
+  let total = 0, maxTotal = 0;
+  let html = DIR_SCORES.map(sc => {
+    total += sc.score; maxTotal += sc.max;
+    const pct = Math.round(100 * sc.score / sc.max);
+    const col = pct >= 75 ? "#166534" : (pct >= 55 ? "#92400e" : "#991b1b");
+    return "<div class=\"card\" style=\"margin-bottom:8px\">" +
+      "<div style=\"display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap\"><strong>" + esc(sc.axis) + "</strong><span style=\"font-weight:800;color:" + col + "\">" + sc.score + " / " + sc.max + "</span></div>" +
+      "<div style=\"height:8px;background:#f0ebe2;border-radius:99px;margin:8px 0;overflow:hidden\"><div style=\"height:100%;width:" + pct + "%;background:" + col + ";border-radius:99px\"></div></div>" +
+      "<div class=\"muted\" style=\"font-size:13px\">" + esc(sc.note) + "</div></div>";
+  }).join("");
+  const t10 = (total / 10).toLocaleString("fr-FR");
+  html += "<div class=\"card\" style=\"margin-bottom:0;border:2px solid #0b3d66\"><div style=\"display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap\"><strong>المجموع</strong><span style=\"font-weight:800;font-size:17px\">" + total + " / " + maxTotal + " — أي " + t10 + " / 10</span></div>" +
+    "<div class=\"muted\" style=\"margin-top:4px;font-size:13px\">الشبكة تتقاس بنفس الطريقة كل شهر (الخميس الأول): آثار المنصة (created_by) + سجل الإبداعات + التنقيط. التقرير الكامل: Evaluation_Activite_Directeur_Menouer.pdf</div></div>";
+  box.innerHTML = html;
+}
+function renderDirCreations() {
+  const box = document.querySelector("#dir-creations");
+  if (!box) return;
+  box.innerHTML = DIR_CREATIONS.map(c =>
+    "<div class=\"card\" style=\"margin-bottom:8px\"><div style=\"display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap\"><strong>" + esc(c.t) + "</strong><span class=\"muted\">" + esc(c.d) + "</span></div>" +
+    "<div class=\"muted\" style=\"margin-top:4px\">" + esc(c.x) + "</div></div>").join("");
+}
+async function renderDirNumbers() {
+  const kpis = document.querySelector("#dir-kpis");
+  const fol = document.querySelector("#dir-follow");
+  const tbox = document.querySelector("#dir-tasks");
+  const abox = document.querySelector("#dir-attendance");
+  if (!kpis || !isManager()) return;
+  let cCreated = "—", bCreated = "—", oCreated = "—", payRec = "—", owned = "—", ownedHot = "—", ownedNew = "—", notifTxt = "—", fqTxt = "—";
+  try { const r = await apiGet("clients?select=id&created_by_id=eq.1&limit=1000") || []; cCreated = r.length; } catch (e) {}
+  try { const r = await apiGet("bookings?select=id&created_by_id=eq.1&limit=1000") || []; bCreated = r.length; } catch (e) {}
+  try { const r = await apiGet("offers?select=id&created_by_id=eq.1&limit=200") || []; oCreated = r.length; } catch (e) {}
+  try {
+    const r = await apiGet("payments?select=id,amount&recorded_by_id=eq.1&limit=1000") || [];
+    payRec = r.length + " (" + r.reduce((a, x) => a + Number(x.amount || 0), 0).toLocaleString("fr-FR") + " دج)";
+  } catch (e) {}
+  try {
+    const r = await apiGet("clients?select=id,priority,follow_status&assigned_employee_id=eq.1&limit=1000") || [];
+    owned = r.length;
+    ownedHot = r.filter(c => c.priority === "top" || c.priority === "very_interested").length;
+    ownedNew = r.filter(c => c.follow_status === "new").length;
+  } catch (e) {}
+  try {
+    const all = await apiGet("notifications?select=id&employee_id=eq.1&limit=2000") || [];
+    const un = await apiGet("notifications?select=id&employee_id=eq.1&is_read=eq.false&limit=2000") || [];
+    notifTxt = un.length + " / " + all.length;
+  } catch (e) {}
+  try {
+    const r = await apiGet("followup_questions?select=id,answer&employee_id=eq.1&limit=1000") || [];
+    fqTxt = r.filter(q => q.answer).length + " / " + r.length;
+  } catch (e) {}
+  kpis.innerHTML =
+    "<div class=\"kpi\"><div class=\"num\">" + cCreated + "</div><div class=\"lbl\">زبائن خلقهم المدير</div><div class=\"sub\">منهم السجل المستورد باسمو</div></div>" +
+    "<div class=\"kpi\"><div class=\"num\">" + bCreated + "</div><div class=\"lbl\">حجوزات خلقها بنفسه</div><div class=\"sub\">كامل مؤكدة</div></div>" +
+    "<div class=\"kpi\"><div class=\"num\">" + oCreated + "</div><div class=\"lbl\">عروض خلقها في المنصة</div><div class=\"sub\">عمرة، جانت، إسطنبول، تأشيرات، منح</div></div>" +
+    "<div class=\"kpi\"><div class=\"num\">" + payRec + "</div><div class=\"lbl\">مدفوعات سجلها بنفسه</div><div class=\"sub\">صفر = التفويض خدام: التسجيل عند الفريق والمحاسبة</div></div>" +
+    "<div class=\"kpi\"><div class=\"num\">" + owned + "</div><div class=\"lbl\">زبائن مسجلين باسم المدير</div><div class=\"sub\">منهم ساخنين: <strong>" + ownedHot + "</strong> · مازالو جدد: <strong>" + ownedNew + "</strong></div></div>";
+  if (fol) fol.innerHTML =
+    "<div class=\"kpis\" style=\"margin-top:10px\">" +
+    "<div class=\"kpi\"><div class=\"num\">" + notifTxt + "</div><div class=\"lbl\">إشعارات غير مقروءة / المجموع</div><div class=\"sub\">المدير هو أكثر واحد توصلو تنبيهات الروبوتات</div></div>" +
+    "<div class=\"kpi\"><div class=\"num\">" + fqTxt + "</div><div class=\"lbl\">أسئلة جودة جاوب عليها / توصلو</div><div class=\"sub\">نفس النظام اللي يطبق على الفريق — المثال يبدأ من الفوق</div></div>" +
+    "</div>";
+  if (tbox) {
+    try {
+      const rows = await apiGet("planned_tasks?select=id,title,task_date,task_time,done&employee_id=eq.1&order=task_date.desc&limit=50") || [];
+      tbox.innerHTML = rows.length ? rows.map(t =>
+        "<div class=\"card\" style=\"margin-bottom:6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap\"><span>" + (t.done ? "✅ " : "⏳ ") + esc(t.title) + "</span><span class=\"muted\">" + fmtDate(t.task_date) + (t.task_time ? " · " + String(t.task_time).slice(0, 5) : "") + " — " + (t.done ? "مكتملة" : "مازالت مفتوحة") + "</span></div>").join("")
+        : "<p class=\"muted\">حتى شغل مبرمج مسجل.</p>";
+    } catch (e) { tbox.innerHTML = "<p class=\"muted\">تعذر التحميل.</p>"; }
+  }
+  if (abox) {
+    try {
+      const rows = await apiGet("attendance?select=work_date,check_in,late_minutes,status&employee_id=eq.1&order=work_date.desc&limit=31") || [];
+      abox.innerHTML = (rows.length ?
+        "<p class=\"muted\" style=\"margin-top:0\">آخر التسجيلات: " + rows.length + " يوم منطّق في المنصة.</p>" +
+        rows.slice(0, 10).map(a => "<div style=\"padding:5px 0;border-bottom:1px solid #f0ebe2\">📅 " + fmtDate(a.work_date) + " — " + (a.status === "present" ? "حاضر في الوقت" : esc(a.status)) + (a.late_minutes ? " · تأخر محسوب: " + a.late_minutes + " د" : "") + "</div>").join("")
+        : "<p class=\"muted\">حتى تسجيل حضور.</p>");
+    } catch (e) { abox.innerHTML = "<p class=\"muted\">تعذر التحميل.</p>"; }
+  }
+}
+async function renderDirector() {
+  renderDirScores();
+  renderDirCreations();
+  await renderDirNumbers();
 }
 </script>
 </body>
