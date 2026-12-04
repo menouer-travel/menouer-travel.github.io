@@ -525,6 +525,11 @@ nav.tabs button.active{
       <h3 style="margin:16px 0 8px">🗺️ خارطة الطريق 90 يوم</h3>
       <div id="mkt-roadmap"></div>
     </section>
+    <section id="tab-social" class="tabview hidden">
+      <h2 class="viewtitle">📱 السوشيال ميديا</h2>
+      <p class="muted">وثائق عمل مسؤول السوشيال ميديا (نموذج 4 ديسمبر 2026): خوارزمية كل منصة، مخطط العمل الأسبوعي وخط الإنتاج. المصدر الوحيد للمحتوى هو لوحة العروض النشطة في المنصة، ولا نشر قبل موافقة المدير («وافق»).</p>
+      <div id="social-body"><p class="muted">جارٍ التحميل…</p></div>
+    </section>
     <section id="tab-director" class="tabview hidden">
       <h2 class="viewtitle">📋 نشاط المدير</h2>
       <p class="muted">تقييم نشاط المدير العام بنفس قواعد الإيزو اللي تطبق على الفريق: أرقام حية من المنصة (واش خلق، واش عندو، واش جاوب)، سجل الإبداعات والأنظمة اللي بناها، وشبكة التقييم /100 — تتحدث وحدها مع كل فتح. (قسم خاص بالمدير فقط)</p>
@@ -1826,7 +1831,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1190";
+const BUILD_ID = "20261204-1200";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2017,13 +2022,14 @@ async function enterApp() {
 function permTab(emp, id) {
   if (!emp) return false;
   if (emp.role === "manager") return id !== "mydash";
-  if (emp.role === "owner" || (emp.permissions && emp.permissions.owner_view)) return id === "home" || id === "notifications" || id === "owner" || id === "quality";
+  if (emp.role === "owner" || (emp.permissions && emp.permissions.owner_view)) return id === "home" || id === "notifications" || id === "owner" || id === "quality" || id === "social";
   const p = emp.permissions || {};
   if (p.tabs && Object.prototype.hasOwnProperty.call(p.tabs, id)) return !!p.tabs[id];
   switch (id) {
     case "home": case "notifications": case "requests": return true;
     case "mydash": return true;
     case "quality": return true;
+    case "social": return !!(emp.permissions && emp.permissions.system_account === "media_content_robot");
     case "evalquality": return true;
     case "marketing": return emp.role === "reception";
     case "director": return false;
@@ -2054,6 +2060,7 @@ const TABS = [
   { id: "quality",       label: "أسئلة الجودة", show: () => canTab("quality") },
   { id: "evalquality",   label: "تقييم نظام الجودة", show: () => canTab("evalquality") },
   { id: "marketing",     label: "مديرية التسويق", show: () => canTab("marketing") },
+  { id: "social",        label: "السوشيال ميديا", show: () => canTab("social") },
   { id: "director",      label: "نشاط المدير", show: () => canTab("director") },
   { id: "owner",         label: "حساب المالك", show: () => canTab("owner") },
   { id: "blueprint",     label: "مخطط الوكالة", show: () => canTab("blueprint") },
@@ -2089,7 +2096,7 @@ function switchTab(id) {
   $$(".tabview").forEach(v => v.classList.add("hidden"));
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
-  ({ home: renderHome, quality: renderQuality, evalquality: renderEvalQuality, marketing: renderMarketing, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
+  ({ home: renderHome, quality: renderQuality, evalquality: renderEvalQuality, marketing: renderMarketing, social: renderSocial, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
      payments: renderPayments, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
      notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
@@ -8150,6 +8157,74 @@ function printArchiveRegister() {
   const bpEl = document.querySelector("#tab-blueprint");
   if (bpEl) bp = bpEl.innerHTML.replace(/<button[\s\S]*?<\/button>/g, "");
   openPrintDoc("سجل وثائق الشركة ومخطط الوكالة — منور ترافل", `<h2>📜 سجل وثائق الشركة (${archCdCache.length} وثيقة)</h2><table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;font-size:13px"><tr><th>#</th><th>الوثيقة</th><th>الشركة</th><th>الصنف</th><th>الصلاحية</th><th>النسخة</th></tr>${rows}</table><h2 style="margin-top:20px">🗂️ ملخص مخطط الوكالة</h2>` + bp);
+}
+</script>
+
+<script>
+/* ===== 📱 السوشيال ميديا — وثائق مسؤول السوشيال ميديا (بناء 20261204-1200) ===== */
+const SOCIAL_PLAN = {"platforms": {"tiktok": {"label": "🎵 خوارزمية عمل تيك توك", "name": "تيك توك — @menouer.travel", "account": "", "followers": 1678, "rewards": ["نسبة إكمال المشاهدة", "إعادة المشاهدة (loops)", "المشاركات والحفظ", "التعليقات — والرد عليها بفيديو", "الانتظام 3 مرات في الأسبوع"], "windows": "20:30", "prime": "20:30", "rhythm": ["الإيقاع: 3 منشورات في الأسبوع", "الصيغ: vertical_video_9_16", "إفصاح الذكاء الاصطناعي: تفعيل وسم المحتوى المولّد بالذكاء الاصطناعي عند وجود تعليق صوتي اصطناعي", "ترجمة محروقة في الفيديو: نعم", "مدة الفيديو (ثواني): 30-60", "الدعوة الختامية: احجز على الواتساب 0799 99 02 07", "خطاف في أول 3 ثواني: نعم", "السعر على الشاشة: نعم", "سبب الترجمة: الأغلبية تشاهد بلا صوت"], "avoid": ["فيديو بلا خطاف في أول 3 ثواني", "إعادة رفع فيديو بعلامة منصة أخرى", "حذف الفيديو الضعيف (يضر الحساب — يُترك ويُحسَّن الموالي)", "عناوين مضللة"], "kpis": ["متابعون في 90 يوم (هدف): 3000", "اتجاه متوسط المشاهدات: تصاعدي شهريا", "نقرات الملف نحو واتساب: قياس أسبوعي", "فيديوهات/أسبوع (هدف): 3"], "note": ""}, "facebook": {"label": "📘 خوارزمية عمل فيسبوك", "name": "فيسبوك — صفحة Menouer travel", "account": "page_id 824203201311667", "followers": 101639, "rewards": ["المشاركات (shares) — المحرك الأول عندنا: 607 مشاركة مقابل 19 تعليق في 90 يوم", "وقت المشاهدة وإكمال الريل", "التعليقات والردود عليها في الساعة الأولى", "الحفظ (saves)", "الانتظام — صفر صمت"], "windows": "10:30 · 12:30 · 19:30", "prime": "19:30", "rhythm": ["الإيقاع: 5 منشورات في الأسبوع", "الستوري: يومية (ما عدا الجمعة)", "الصيغ: reel، photo_post، album، story، live_monthly", "ترجمة محروقة في الفيديو: نعم", "أسطر التعليق: 6-12", "هاشتاغات: 3-5", "خطاف في أول 3 ثواني: نعم", "سؤال مفتوح في النهاية: نعم", "السعر ظاهر: نعم", "مدة الريل (ثواني): 30-60", "أسماء الموردين مسموحة: لا", "موضع رابط واتساب: أول تعليق مثبّت (لا في نص المنشور)"], "avoid": ["منشور بلا سعر (المحتوى بالسعر يتفوق ~40 مرة)", "رابط خارجي في نص المنشور", "علامة مائية لمنصة منافسة على الريل", "النشر المتقطع ثم الصمت الطويل", "أرقام شخصية في المنشورات"], "kpis": ["متوسط الرد على تعليق (دقائق — أوقات العمل): 60", "متابعون جدد في 90 يوم (هدف): 3000", "منشورات/أسبوع (هدف): 5", "منشورات بلا سعر (هدف): 0", "محادثات واتساب المنطلقة: قياس أسبوعي — الهدف +50% في 90 يوم"], "note": ""}, "instagram": {"label": "📸 خوارزمية عمل إنستغرام", "name": "إنستغرام — @menouer.travel", "account": "", "followers": 4298, "rewards": ["الإرسال في الخاص (DM sends) — أقوى إشارة", "الحفظ", "وقت مشاهدة الريل وإكماله", "التفاعل في الستوري (تصويت/أسئلة)"], "windows": "19:30", "prime": "19:30", "rhythm": ["الإيقاع: 3 منشورات في الأسبوع", "الستوري: يومية (مستنسخة من فيسبوك)", "الصيغ: reel، story", "رابط البايو: wa.me أو الموقع (لا رابط خرائط)", "ردود الخاص: الفريق في أوقات العمل — لا روبوت DM قبل ربط الصفحة بالحساب", "المصدر: نفس أفضل فيديوهات فيسبوك/تيك توك — الملف الأصلي", "ملصق الرابط في الستوري: wa.me في الستوريهات التجارية"], "avoid": ["فيديو بعلامة تيك توك المائية (يُعاقَب بالوصول المنخفض)", "نشر صور فقط بلا فيديو", "أسابيع صامتة بعد الربط"], "kpis": ["من الخاص إلى واتساب: قياس أسبوعي", "متابعون في 90 يوم (هدف): 6000", "ريلز/أسبوع (هدف): 3"], "note": "النشر الآلي الكامل ينتظر ربط الصفحة ↔ إنستغرام (خطوة المدير على هاتفه)"}, "youtube": {"label": "▶️ خوارزمية عمل يوتيوب", "name": "يوتيوب — @travelmenouer6089", "account": "", "followers": 14, "rewards": ["في الشورتس: نسبة البقاء (عدم التمرير) وإعادة التشغيل", "في الطويل: نسبة النقر على الصورة المصغرة + متوسط مدة المشاهدة", "البحث (SEO): العناوين والأوصاف بكلمات يبحث عنها الزبون", "الانتظام"], "windows": "شورتس 18:00 · فيديو طويل 19:00", "prime": "", "rhythm": ["الإيقاع: 3 شورتس في الأسبوع", "فيديوهات طويلة: 2 في الشهر", "الصيغ: short_vertical، long_guide", "إفصاح الذكاء الاصطناعي: الإفصاح «نعم» عن الصوت الاصطناعي في استوديو يوتيوب", "الجمهور: ليس موجها للأطفال", "الوصف: وصف موحّد: العرض + الأرقام الرسمية + رابط wa.me", "مواضيع الفيديوهات الطويلة: دليل العمرة، دليل جانت، أدلة الفيزا والمنح", "مصدر الشورتس: تدوير أفضل ريلز فيسبوك/تيك توك (الملف الأصلي بلا علامات مائية)"], "avoid": ["عنوان غامض بلا كلمة بحث", "شورت أطول من اللازم بلا خطاف", "إهمال الوصف (هو جسر الواتساب)"], "kpis": ["فيديوهات طويلة/شهر (هدف): 2", "اتجاه مشاهدات البحث: تصاعدي", "شورتس/أسبوع (هدف): 3", "مشتركون في 90 يوم (هدف): 100"], "note": ""}, "whatsapp_channel": {"label": "💬 خوارزمية عمل قناة واتساب", "name": "قناة واتساب — Menouer Travel", "account": "", "followers": null, "rewards": ["إعادة التوجيه (forward) للمشتركين", "التفاعلات (reactions)", "الردود على الاستطلاعات", "الانتظام بلا إزعاج (أكثر من رسالة في اليوم = إلغاء اشتراك)"], "windows": "19:00", "prime": "", "rhythm": ["الإيقاع: 4 منشورات في الأسبوع", "الصيغ: short_text، photo، poll", "دعوة الحجز: للحجز: واتساب 0799 99 02 07", "الطول: قصير: العرض + التاريخ + السعر + آخر أجل + رابط الحجز", "أقصى عدد في اليوم: 1", "ملاحظة: القناة ليست خوارزمية خلاصة — الترتيب زمني في تبويب التحديثات؛ القوة في الإعادة (forward) والتفاعلات والاستطلاعات"], "avoid": ["أكثر من منشور في اليوم", "نصوص طويلة", "نشر بلا سعر"], "kpis": ["نمو المتابعين: قياس أسبوعي", "إعادة التوجيه: قياس أسبوعي", "منشورات/أسبوع (هدف): 4"], "note": ""}, "ouedkniss": {"label": "🛒 خوارزمية عمل واد كنيس", "name": "واد كنيس — إعلانات مبوّبة (سياحة وسفر)", "account": "", "followers": null, "rewards": ["ليست خوارزمية — منطق إعلانات مبوّبة: الترتيب بالحداثة، والتجديد يعيد الإعلان للأعلى"], "windows": "10:00", "prime": "", "rhythm": ["تجديد الإعلانات: 2 مرات في الأسبوع", "إعلانات جديدة: 1 في الأسبوع", "الوصف: التفاصيل + التواريخ + آخر أجل + أرقام الوكالة الرسمية", "الصور: صور حقيقية", "الثمن معمّر: نعم", "سرعة الرد: الرد السريع على الرسائل يرفع ثقة المشترين", "أقصى حروف في العنوان: 100", "تجديد الإعلانات صباحا (ذروة تصفح)", "إعلان جديد كل أسبوع لأقوى عرض", "حذف إعلان العرض المنتهي فورا", "سؤال كل زبون جديد عن مصدره وتسجيل «واد كنيس» في حقل القناة بالمنصة"], "avoid": ["إعلان بلا ثمن", "ترك إعلان عرض منتهٍ", "تكرار نفس الإعلان بنسخ متعددة (سبام)"], "kpis": ["إعلانات حية (هدف): 3", "مكالمات/رسائل من واد كنيس: قياس أسبوعي عبر حقل القناة"], "note": "الحساب يُبنى (كلمة السر عند المدير) — النشر يبدأ فور فتح الحساب"}}, "weekly": [{"day": "السبت", "label": "السبت — عرض الأسبوع", "items": [{"p": "فيسبوك", "time": "10:30", "type": "فيديو عرض", "detail": "ريل أقوى عرض حالي — السعر داخل الفيديو"}, {"p": "إنستغرام", "time": "19:30", "type": "فيديو عرض", "detail": "نفس الريل (الملف الأصلي)"}, {"p": "واد كنيس", "time": "10:00", "type": "تجديد إعلانات", "detail": "تجديد/رفع الإعلانات"}, {"p": "تيك توك", "time": "20:30", "type": "فيديو عرض", "detail": "فيديو العرض — خطاف بالسعر في أول 3 ثواني"}, {"p": "قناة واتساب", "time": "19:00", "type": "عرض", "detail": "نص قصير بعرض الأسبوع"}]}, {"day": "الأحد", "label": "الأحد — تعليمي", "items": [{"p": "فيسبوك", "time": "12:30", "type": "تعليمي", "detail": "وثائق فيزا / تحضير عمرة / نصائح سفر — بلا بيع مباشر"}, {"p": "قناة واتساب", "time": "19:00", "type": "تعليمي", "detail": "نصيحة قصيرة + تذكير بالعروض الجارية"}, {"p": "يوتيوب", "time": "18:00", "type": "شورت مدوّر", "detail": "شورت من أفضل ريلز الأسبوع"}]}, {"day": "الاثنين", "label": "الاثنين — عمرة / وجهة", "items": [{"p": "فيسبوك", "time": "19:30", "type": "عمرة", "detail": "أقرب انطلاق عمرة بسعره وتاريخه"}, {"p": "إنستغرام", "time": "19:30", "type": "عمرة", "detail": "ريل العمرة"}, {"p": "واد كنيس", "time": "10:00", "type": "إعلان جديد", "detail": "إعلان جديد لأقوى عرض"}, {"p": "تيك توك", "time": "20:30", "type": "وجهة", "detail": "وجهة الأسبوع: جانت/إسطنبول بالتناوب"}, {"p": "قناة واتساب", "time": "19:00", "type": "عمرة", "detail": "نص قصير بانطلاق العمرة"}]}, {"day": "الثلاثاء", "label": "الثلاثاء — تفاعلي", "items": [{"p": "فيسبوك", "time": "stories", "type": "تفاعلي (ستوري)", "detail": "ستوريهات: تصويت + سؤال مفتوح (لا منشور بيع)"}, {"p": "إنستغرام", "time": "stories", "type": "تفاعلي (ستوري)", "detail": "نفس الستوريهات التفاعلية"}, {"p": "يوتيوب", "time": "18:00", "type": "شورت مدوّر", "detail": "شورت مدوّر"}]}, {"day": "الأربعاء", "label": "الأربعاء — تذاكر وفيزا", "items": [{"p": "فيسبوك", "time": "19:30", "type": "تذاكر وفيزا", "detail": "عرض تجاري: ألبوم أسعار مفصلة (تذاكر/فيزا)"}, {"p": "إنستغرام", "time": "19:30", "type": "تذاكر وفيزا", "detail": "ريل التذاكر/الفيزا"}, {"p": "واد كنيس", "time": "10:00", "type": "تجديد إعلانات", "detail": "تجديد الإعلانات"}, {"p": "تيك توك", "time": "20:30", "type": "تذاكر وفيزا", "detail": "فيديو قصير بالأسعار على الشاشة"}, {"p": "قناة واتساب", "time": "19:00", "type": "تذاكر وفيزا", "detail": "نص قصير"}, {"p": "يوتيوب (طويل)", "time": "19:00", "type": "فيديو دليل طويل", "detail": "الأربعاء 1 و3 من الشهر فقط: فيديو دليل طويل (عمرة/جانت/فيزا)"}]}, {"day": "الخميس", "label": "الخميس — ثقة ومراجعة", "items": [{"p": "فيسبوك", "time": "12:30", "type": "شهادة / ثقة", "detail": "شهادة زبون أو كواليس الوكالة (وبالتناوب: جانت/إسطنبول)"}, {"p": "إنستغرام", "time": "19:30", "type": "شهادة / ثقة", "detail": "ريل الشهادة/الكواليس"}, {"p": "قناة واتساب", "time": "19:00", "type": "تذكير بآخر أجل", "detail": "تذكير بآخر أجل لأقرب عرض ينتهي"}, {"p": "يوتيوب", "time": "18:00", "type": "شورت مدوّر", "detail": "شورت مدوّر"}]}, {"day": "الجمعة", "label": "الجمعة — راحة", "items": [{"p": "كل المنصات", "time": "", "type": "راحة", "detail": "لا نشر — الوكالة مغلقة. روبوت واتساب للبيع يخدم 24/24 كالعادة."}]}], "weekly_note": "الجمعة راحة في كل المنصات (الوكالة مغلقة). الأوقات بتوقيت الجزائر. المصدر دائما: لوحة العروض النشطة في المنصة.", "pipeline": ["1. عرض جديد/محدّث نشط في لوحة عروض المنصة", "2. روبوت «ميديا والمحتوى» يبني حزمة المحتوى (فيسبوك عربي+فرنسي، سيناريو تيك توك، نص قناة واتساب، إعلان واد كنيس)", "3. الصوت من منصة الصوت المعتمدة + تركيب الفيديو/الصورة", "4. إشعار ترخيص للمدير — لا نشر قبل «وافق»", "5. النشر في توقيت خوارزمية المنصة حسب weekly_grid", "6. الساعة الأولى: روبوت التعليقات يرد ويلتقط أرقام الهواتف → زبائن في المنصة", "7. مراجعة KPI أسبوعية (الخميس): الوصول، وقت المشاهدة، نقرات واتساب، المبيعات حسب القناة", "8. نتائج المراجعة تغذّي مخطط الأسبوع الموالي (تحسين مستمر ISO)"], "economics": ["متوسط الربح لكل بيعة: 5584 دج", "تكلفة التعادل لكل محادثة واتساب: 195 دج", "تحويل واتساب المقاس حاليا: 3.5% — الهدف: 5%", "مستويات الترويج المدفوع (دج/شهر): مستوى 0 = 5 000 · مستوى 1 = 30 000 · مستوى 2 = 60 000", "لا صعود لمستوى أعلى حتى يغطي ربح المستوى الحالي ميزانيته مرتين", "تكاليف ثابتة: Kapso Pro ‏25 دولار/شهر — الروبوتات: 0 دج إضافية"], "escalation": {"boost": "اقتراح ترويج مدفوع يصعد للمدير بالمبلغ الدقيق والعائد المتوقع — القرار والتنفيذ بموافقته على العملية وحدها", "underperforming": "منشور تحت الهدف بعد 48 ساعة: يُراجَع الخطاف والتوقيت والسعر الظاهر أولا — لا يُحذف", "never": ["صرف تلقائي", "نشر بلا موافقة", "ادعاء خدمة غير موجودة في العرض (فيزا/تأمين)", "اسم مورد أو سعر شراء في أي محتوى عمومي"], "approval": "لا نشر قبل موافقة المدير — الكلمة: «وافق» — ممنوع النشر التلقائي وممنوع الصرف التلقائي نهائيا. أي ترويج مدفوع (boost) يحتاج موافقة المدير على كل عملية وحدها — ممنوع الصرف التلقائي نهائيا"}, "kpi_review": "مراجعة KPI كل خميس: الوصول والمشاهدات، متوسط وقت المشاهدة ونسبة الإكمال، المشاركات والحفظ، محادثات واتساب المنطلقة من كل منصة، المبيعات والربح حسب القناة (من المنصة)، تكلفة المحادثة مقابل سقف 195 دج", "source_note": "المحتوى يُبنى فقط من العروض النشطة في لوحة عروض المنصة (Supabase offers, active=true) — لا سعر ولا تاريخ ولا معلومة من خارجها"};
+const SOCIAL_CARDS = [
+  { key: "tiktok",          label: "🎵 خوارزمية عمل تيك توك" },
+  { key: "facebook",        label: "📘 خوارزمية عمل فيسبوك" },
+  { key: "instagram",       label: "📸 خوارزمية عمل إنستغرام" },
+  { key: "youtube",         label: "▶️ خوارزمية عمل يوتيوب" },
+  { key: "whatsapp_channel", label: "💬 خوارزمية عمل قناة واتساب" },
+  { key: "ouedkniss",       label: "🛒 خوارزمية عمل واد كنيس" },
+  { key: "weekly",          label: "🗓️ مخطط العمل الأسبوعي" },
+  { key: "pipeline",        label: "🔁 خط الإنتاج" }
+];
+function socialSec(title, items) {
+  if (!items || !items.length) return "";
+  return `<div class="card"><h3 style="margin-top:0">${title}</h3><ul style="margin:0;padding-inline-start:20px;line-height:1.9">` +
+    items.map(i => `<li>${esc(i)}</li>`).join("") + `</ul></div>`;
+}
+async function renderSocial() {
+  const body = $("#social-body");
+  if (!body) return;
+  body.innerHTML = `<div id="social-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">` +
+    SOCIAL_CARDS.map(c => `<button class="btn secondary" type="button" data-social="${c.key}" style="padding:16px 8px">${c.label}</button>`).join("") +
+    `</div><div id="social-detail" class="hidden"></div>` +
+    `<p class="muted" style="margin-top:12px">${esc(SOCIAL_PLAN.source_note)}</p>`;
+  $$("#social-grid [data-social]").forEach(b => b.addEventListener("click", () => openSocialDetail(b.dataset.social)));
+}
+function openSocialDetail(key) {
+  const grid = $("#social-grid"), det = $("#social-detail");
+  if (!grid || !det) return;
+  let html = `<div class="form-btns" style="margin-bottom:10px"><button class="btn small secondary" type="button" id="social-back">⬅ رجوع</button></div>`;
+  if (key === "weekly") {
+    html += `<h3 style="margin:6px 0 10px">🗓️ مخطط العمل الأسبوعي</h3>` + SOCIAL_PLAN.weekly.map(d =>
+      `<div class="card"><h3 style="margin-top:0">${esc(d.label || d.day)}</h3>` +
+      (d.items.length ? `<ul style="margin:0;padding-inline-start:20px;line-height:1.9">` +
+        d.items.map(i => `<li><b>${esc(i.p)}</b> — ${esc(i.time)} — ${esc(i.type)}: ${esc(i.detail)}</li>`).join("") + `</ul>`
+        : `<p class="muted" style="margin:0">لا نشر</p>`) + `</div>`).join("") +
+      (SOCIAL_PLAN.weekly_note ? `<p class="muted">${esc(SOCIAL_PLAN.weekly_note)}</p>` : "");
+  } else if (key === "pipeline") {
+    html += `<h3 style="margin:6px 0 10px">🔁 خط الإنتاج</h3>` +
+      `<div class="card"><h3 style="margin-top:0">المراحل</h3><ol style="margin:0;padding-inline-start:22px;line-height:1.9">` +
+      SOCIAL_PLAN.pipeline.map(s => `<li>${esc(s.replace(/^\d+\.\s*/, ""))}</li>`).join("") + `</ol></div>` +
+      socialSec("💰 الاقتصاديات", SOCIAL_PLAN.economics) +
+      socialSec("⛔ ممنوع نهائيا", SOCIAL_PLAN.escalation.never) +
+      `<div class="card"><h3 style="margin-top:0">📈 التصعيد والموافقة</h3>` +
+      `<p style="line-height:1.9;margin:0 0 6px">${esc(SOCIAL_PLAN.escalation.boost)}</p>` +
+      `<p style="line-height:1.9;margin:0 0 6px">${esc(SOCIAL_PLAN.escalation.underperforming)}</p>` +
+      `<p style="line-height:1.9;margin:0">${esc(SOCIAL_PLAN.escalation.approval)}</p></div>` +
+      `<div class="card"><h3 style="margin-top:0">📊 مراجعة KPI</h3><p style="line-height:1.9;margin:0">${esc(SOCIAL_PLAN.kpi_review)}</p></div>`;
+  } else {
+    const p = SOCIAL_PLAN.platforms[key];
+    if (!p) return;
+    html += `<h3 style="margin:6px 0 4px">${p.label}</h3>` +
+      `<p class="muted" style="margin-top:0">${esc(p.name)}${p.account ? " — " + esc(p.account) : ""}${p.followers ? " · المتابعون حاليا: " + p.followers : ""}</p>` +
+      socialSec("🎯 واش تكافئ الخوارزمية", p.rewards) +
+      socialSec("🕐 أحسن الأوقات (بتوقيت الجزائر)", [p.windows ? "نوافذ النشر: " + p.windows : "", p.prime ? "الوقت الذهبي: " + p.prime : ""].filter(Boolean)) +
+      socialSec("🔁 الإيقاع والصيغ", p.rhythm) +
+      socialSec("🚫 الممنوعات", p.avoid) +
+      socialSec("📊 مؤشرات KPI", p.kpis) +
+      (p.note ? `<p class="muted">${esc(p.note)}</p>` : "");
+  }
+  det.innerHTML = html;
+  grid.classList.add("hidden");
+  det.classList.remove("hidden");
+  $("#social-back").addEventListener("click", () => renderSocial());
 }
 </script>
 </body>
