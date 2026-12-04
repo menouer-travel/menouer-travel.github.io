@@ -1,7 +1,7 @@
 /* Menouer Travel — service worker minimal: réseau d'abord pour l'app, cache pour les icônes */
-const CACHE = "mt-v3";
+const CACHE = "mt-v4";
 self.addEventListener("install", e => { self.skipWaiting(); });
-self.addEventListener("activate", e => { e.waitUntil(clients.claim()); });
+self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => clients.claim())); });
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   if (url.pathname.endsWith("icon-192.png") || url.pathname.endsWith("icon-512.png") || url.pathname.endsWith("manifest.json")) {

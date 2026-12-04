@@ -1831,7 +1831,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1220";
+const BUILD_ID = "20261204-1230";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2184,18 +2184,32 @@ $$("#acct-dash-card [data-ad-preset]").forEach(b => b.addEventListener("click", 
 $("#ad-from") && $("#ad-from").addEventListener("change", () => { acctDashRange = { from: $("#ad-from").value || "0000-01-01", to: $("#ad-to").value || "9999-12-31" }; renderAcctDash().catch(() => {}); });
 $("#ad-to") && $("#ad-to").addEventListener("change", () => { acctDashRange = { from: $("#ad-from").value || "0000-01-01", to: $("#ad-to").value || "9999-12-31" }; renderAcctDash().catch(() => {}); });
 
+let clientsShownCount = 50;
+let clientsPaintTimer = null;
 async function renderClients() {
   renderReactivation();
   renderSellerIcons().catch(() => {});
-  const q = ($("#client-search").value || "").trim().toLowerCase();
-  const f = $("#client-filter").value;
   cacheClients = await apiGet("clients?select=*&order=created_at.desc&limit=500");
   await loadShares();
   if (clientsScope() === "own") cacheClients = (cacheClients || []).filter(c => c.assigned_employee_id === me.id || sharedWithMe(c.id));
   if (sellerFilter != null) cacheClients = (cacheClients || []).filter(c => c.assigned_employee_id === sellerFilter);
   if (canAccount()) renderAcctDash().catch(() => {});
   if (!(cacheBookings || []).length) { try { await loadBookingsJoined(); } catch (e) {} }
-  let list = cacheClients;
+  clientsShownCount = 50;
+  paintClients();
+}
+function clientsMoreHtml(total) {
+  if (total <= clientsShownCount) return "";
+  return "<div style=\"text-align:center;margin:12px 0\"><button class=\"btn secondary\" type=\"button\" id=\"clients-more-btn\">عرض المزيد — باقي " + (total - clientsShownCount) + " من " + total + "</button></div>";
+}
+function bindClientsMore() {
+  const b = document.querySelector("#clients-more-btn");
+  if (b) b.addEventListener("click", () => { clientsShownCount += 50; paintClients(); });
+}
+function paintClients() {
+  const q = ($("#client-search").value || "").trim().toLowerCase();
+  const f = $("#client-filter").value;
+  let list = cacheClients || [];
   if (clientsOrgOnly) list = list.filter(c => c.client_type === "org" || c.client_type === "group");
   if (f) list = list.filter(c => c.priority === f);
   if (q) {
@@ -2205,7 +2219,11 @@ async function renderClients() {
   }
   window._clientsFiltered = list;
   if (clientsViewMode === "table") { renderClientsTable(list); return; }
-  $("#clients-list").innerHTML = list.length ? list.map(c => `
+  renderClientsCards(list);
+}
+function renderClientsCards(list) {
+  const shownList = list.slice(0, clientsShownCount);
+  $("#clients-list").innerHTML = list.length ? shownList.map(c => `
     <div class="card">
       <div class="rowline">
         <strong class="grow">${esc(fullName(c))}</strong>
@@ -2230,7 +2248,7 @@ async function renderClients() {
         <a class="btn small green" style="text-decoration:none" target="_blank" rel="noopener"
            href="${waClientLink(c)}">واتساب</a>
       </div>
-    </div>`).join("")
+    </div>`).join("") + clientsMoreHtml(list.length)
     : "<div class='empty'>لا يوجد زبائن بهذا البحث.</div>";
   $$("#clients-list [data-act]").forEach(b => b.addEventListener("click", () => {
     const c = cacheClients.find(x => x.id === Number(b.dataset.id));
@@ -2239,9 +2257,10 @@ async function renderClients() {
     if (b.dataset.act === "book") openBookingModal(c);
     if (b.dataset.act === "view") openClientDetail(c);
   }));
+  bindClientsMore();
 }
-$("#client-search").addEventListener("input", () => renderClients().catch(e => toast(e.message)));
-$("#client-filter").addEventListener("change", () => renderClients().catch(e => toast(e.message)));
+$("#client-search").addEventListener("input", () => { clearTimeout(clientsPaintTimer); clientsPaintTimer = setTimeout(() => { clientsShownCount = 50; paintClients(); }, 200); });
+$("#client-filter").addEventListener("change", () => { clientsShownCount = 50; paintClients(); });
 $("#btn-add-client").addEventListener("click", () => openClientModal(null));
 
 /* ---------- جدول الزبائن + ملف الزبون + التصدير ---------- */
@@ -2367,7 +2386,7 @@ function renderClientsTable(list) {
   $("#clients-list").innerHTML = list.length ? `
     <div style="overflow-x:auto"><table class="btable">
       <tr><th>الزبون</th><th>الهاتف</th><th>القناة</th><th>الاهتمام</th><th>تاريخ الطلب (من/إلى)</th><th>الشراء</th><th>البيع</th><th>الربح</th><th>حالة البيع</th><th>التذكير</th><th>التصنيف</th><th>المتابعة</th><th>مسند إلى</th><th>اتصال</th>${canAccount() ? "<th>الدفع والوصل</th>" : ""}</tr>
-      ${list.map(c => `<tr data-crow="${c.id}" style="cursor:pointer">
+      ${list.slice(0, clientsShownCount).map(c => `<tr data-crow="${c.id}" style="cursor:pointer">
         <td><strong>${esc(fullName(c))}</strong></td>
         <td class="ltr">${esc(c.phone || "")}</td>
         <td>${CHANNEL_LABEL[c.channel] || ""}</td>
@@ -2384,7 +2403,7 @@ function renderClientsTable(list) {
         <td>${c.phone ? `<a class="btn small green" target="_blank" rel="noopener" href="${waClientLink(c)}">واتساب</a>` : ""}</td>${canAccount() ? `<td>${(() => { const pi = clientPaidInfo(c); const badge = `<span class="badge" style="background:#16a34a;color:#fff">تم الدفع</span>`; if (pi.settled) return badge; if (pi.paidSum > 0) return badge + ` <button class="btn small green" type="button" data-pay="${c.id}">الدفع</button>`; return `<button class="btn small green" type="button" data-pay="${c.id}">الدفع</button> <button class="btn small secondary" type="button" data-rcpt="${c.id}">وصل الدفع</button>`; })()}</td>` : ""}
       </tr>`).join("")}
     </table></div>
-    <p class="muted">اضغطي على أي سطر في الجدول باش يفتح ملف الزبون كامل (معلوماتو + حجوزاتو + الاتصال بيه).</p>`
+    <p class="muted">اضغطي على أي سطر في الجدول باش يفتح ملف الزبون كامل (معلوماتو + حجوزاتو + الاتصال بيه).</p>` + clientsMoreHtml(list.length)
     : "<div class='empty'>لا يوجد زبائن بهذا البحث.</div>";
   $$("#clients-list [data-crow]").forEach(tr => tr.addEventListener("click", ev => {
     if (ev.target.closest("a,button")) return;
@@ -2403,6 +2422,7 @@ function renderClientsTable(list) {
     if (latest && lb) openReceipt(latest, lb);
     else { toast("لا توجد دفعات مسجلة لهذا الزبون بعد"); const c = cacheClients.find(x => x.id === cid); if (c) openClientDetail(c); }
   }));
+  bindClientsMore();
 }
 async function openClientDetail(c) {
   currentDetailClient = c;
@@ -2533,12 +2553,12 @@ $("#btn-clients-org") && $("#btn-clients-org").addEventListener("click", ev => {
   clientsOrgOnly = !clientsOrgOnly;
   ev.target.textContent = clientsOrgOnly ? "عرض الكل" : "المنظمات فقط";
   ev.target.classList.toggle("secondary", !clientsOrgOnly);
-  renderClients();
+  clientsShownCount = 50; paintClients();
 });
 $("#btn-clients-view") && $("#btn-clients-view").addEventListener("click", ev => {
   clientsViewMode = clientsViewMode === "table" ? "cards" : "table";
   ev.target.textContent = "عرض: " + (clientsViewMode === "table" ? "جدول" : "بطاقات");
-  renderClients();
+  clientsShownCount = 50; paintClients();
 });
 function clientsExportRows() {
   const list = window._clientsFiltered || cacheClients || [];
@@ -4064,6 +4084,25 @@ $("#btn-pay-refresh") && $("#btn-pay-refresh").addEventListener("click", () => r
 
 /* رادار متابعة المحاسبة — شامل للوكالة كاملة باش مروة تتبع مع التسويق */
 function marketingIds() { return staff.filter(e => e.role === "reception").map(e => e.id); }
+/* ===== أقسام قابلة للطي — فتح/غلق بـonclick مباشر + حفظ حالة الفتح عبر إعادة الرسم (بناء 20261204-1230) ===== */
+const secOpenKeys = new Set();
+function secBoxHtml(title, items) {
+  if (!items.length) return "";
+  const open = secOpenKeys.has(title);
+  return "<div class=\"secbox\"><button type=\"button\" class=\"sechead" + (open ? " open" : "") + "\" data-sectoggle onclick=\"toggleSection(this)\"><span class=\"grow\">" + esc(title) + "</span><span class=\"badge b-int\">" + items.length + "</span><span class=\"secarr\">\u25BE</span></button><div class=\"secbody" + (open ? "" : " hidden") + "\">" + items.join("") + "</div></div>";
+}
+function toggleSection(btn) {
+  const box = btn.closest(".secbox");
+  if (!box) return;
+  const sbody = box.querySelector(".secbody");
+  if (!sbody) return;
+  const willOpen = sbody.classList.contains("hidden");
+  sbody.classList.toggle("hidden", !willOpen);
+  btn.classList.toggle("open", willOpen);
+  const tEl = btn.querySelector(".grow");
+  const title = tEl ? tEl.textContent : "";
+  if (title) { if (willOpen) secOpenKeys.add(title); else secOpenKeys.delete(title); }
+}
 async function renderMissionsAccounting(body) {
   await loadBookingsJoined();
   const now = Date.now(), today = finDateStr(new Date());
@@ -4082,7 +4121,7 @@ async function renderMissionsAccounting(body) {
   const exps = await apiGet("expenses?select=amount,method&limit=1000") || [];
   const cashAll = (settings && settings.cash_opening != null ? Number(settings.cash_opening) : 0) + pays.filter(p => p.method !== "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method !== "bank").reduce((s, x) => s + Number(x.amount), 0) + (await fundReceivedSum());
   const bankAll = (settings && settings.bank_opening != null ? Number(settings.bank_opening) : 0) + pays.filter(p => p.method === "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method === "bank").reduce((s, x) => s + Number(x.amount), 0);
-  const sec = (title, items) => items.length ? `<div class="secbox"><button type="button" class="sechead" data-sectoggle><span class="grow">${title}</span><span class="badge b-int">${items.length}</span><span class="secarr">\u25BE</span></button><div class="secbody hidden">${items.join("")}</div></div>` : "";
+  const sec = (title, items) => secBoxHtml(title, items);
   let h = "";
   h += sec("حجوزات بانتظار الدفع — سجلي دفعاتهم", queue.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><button class="btn small green" type="button" data-mq-pay="${b.id}">تسجيل الدفع</button></div>`));
   h += sec("ديون للتحصيل قريبة/متأخرة الاستحقاق — تاريخ التسديد وصل", dueDebts.slice(0, 5).map(d => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(d.party_name)} — الباقي ${fmt(Number(d.amount_total) - Number(d.amount_paid))} — تاريخ التسديد <span class="ltr">${esc(d.due_date)}</span></span><span>${waDebtLink(d) ? `<a class="btn small green" target="_blank" rel="noopener" href="${waDebtLink(d)}">واتساب الزبون</a> ` : ""}<button class="btn small" type="button" data-mq-debt="${d.id}">تذكير التسويق بالتحصيل</button> <button class="btn small secondary" type="button" data-mq-debtpay="${d.id}">تسديد</button></span></div>`));
@@ -4187,7 +4226,7 @@ async function renderMissions(targetBody) {
     const topClients = clients.filter(c => c.priority === "top" && !bookedClientIds.has(c.id)).slice(0, 5);
     const trips = mine.filter(b => b.stage === "confirmed" && b.trip_date && (b.trip_date === today || b.trip_date === tomorrow));
     const waBtn = phone => phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(phone)}">واتساب</a>` : "";
-    const sec = (title, items) => items.length ? `<div class="secbox"><button type="button" class="sechead" data-sectoggle><span class="grow">${title}</span><span class="badge b-int">${items.length}</span><span class="secarr">\u25BE</span></button><div class="secbody hidden">${items.join("")}</div></div>` : "";
+    const sec = (title, items) => secBoxHtml(title, items);
     body.innerHTML =
       sec("حجوزات أولية عالقة أكثر من 48 ساعة — تابعيها اليوم", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
       sec("دفعات مسجلة تستنى تأكيدك للبيع النهائي", paidWait.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span><span class="muted">من تبويب الحجوزات: تأكيد البيع النهائي</span></div>`)) +
@@ -4219,7 +4258,7 @@ async function renderManagerRadar(body) {
   try { unreadCount = ((await apiGet("notifications?select=id&employee_id=eq." + me.id + "&is_read=eq.false")) || []).length; } catch (e) {}
   const waBtn = phone => phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(phone)}">واتساب</a>` : "";
   const own = id => ` <span class="muted">— عند: ${esc(staffName(id))}</span>`;
-  const sec = (title, items) => items.length ? `<div class="secbox"><button type="button" class="sechead" data-sectoggle><span class="grow">${title}</span><span class="badge b-int">${items.length}</span><span class="secarr">\u25BE</span></button><div class="secbody hidden">${items.join("")}</div></div>` : "";
+  const sec = (title, items) => secBoxHtml(title, items);
   const chip = (n, lbl, tab) => n ? `<button class="btn small secondary" type="button" data-mgr-go="${tab}" style="margin:2px">${lbl}: <strong>${n}</strong></button>` : "";
   const chips = `<div style="margin-bottom:4px">${chip(poolCount, "زبائن واتساب بلا مسند", "mydash")}${chip(stale.length, "حجوزات أولية عالقة +48 سا", "bookings")}${chip(paidWait.length, "دفعات تستنى تأكيد البيع", "bookings")}${chip(trips.length, "رحلات اليوم/غدا", "bookings")}${chip(unreadCount, "إشعارات غير مقروءة", "notifications")}</div>`;
   const sections =
@@ -5981,6 +6020,11 @@ $("#btn-archive-rules-print") && $("#btn-archive-rules-print").addEventListener(
   openPrintDoc("نظام الأرشيف — منور ترافل", "<h2>قوانين نظام الأرشيف الخاصة بالوكلاء</h2>" + ARCH_RULES.map((r, i) => `<p><strong>${i + 1}.</strong> ${esc(r)}</p>`).join(""));
 });
 
+async function openMyQuality(notifId) {
+  if (notifId) { try { await apiPatch("notifications?id=eq." + notifId, { is_read: true }); } catch (e) {} }
+  if (typeof refreshNotifBadge === "function") { try { refreshNotifBadge(); } catch (e) {} }
+  switchTab("quality");
+}
 async function renderNotifications() {
   try {
     const mrows = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&type=in.(message,message_sent)&order=created_at.desc&limit=50") || [];
@@ -6006,7 +6050,9 @@ async function renderNotifications() {
     <div class="card ${n.is_read ? "" : "notif-unread"}">
       <div>${esc(n.message)}</div>
       <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
+      ${n.type === "quality_question" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-notif-quality="${n.id}">❓ فتح أسئلتي والرد عليها</button></div>` : ""}
     </div>`).join("") : "<div class='empty'>لا توجد إشعارات.</div>";
+  $$("#notifications-list [data-notif-quality]").forEach(b => b.addEventListener("click", () => openMyQuality(Number(b.dataset.notifQuality))));
 }
 $("#btn-read-all").addEventListener("click", async () => {
   try {
@@ -6404,8 +6450,10 @@ async function renderHome() {
       <div class="card ${n.is_read ? "" : "notif-unread"}" style="margin-bottom:8px">
         <div>${esc(n.message)}</div>
         <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
+        ${n.type === "quality_question" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-notif-quality="${n.id}">❓ فتح أسئلتي والرد عليها</button></div>` : ""}
       </div>`).join("") : "<p class='muted'>لا توجد إشعارات.</p>";
   } catch (e) { $("#home-notifs").innerHTML = ""; }
+  $$("#home-notifs [data-notif-quality]").forEach(b => b.addEventListener("click", () => openMyQuality(Number(b.dataset.notifQuality))));
   renderHomeLink();
   renderHomeCommand();
   const nav = $("#home-nav");
@@ -7097,7 +7145,7 @@ $("#form-changepin-modal") && $("#form-changepin-modal").addEventListener("submi
 </script>
 
 <script>
-document.addEventListener("click", function(e){ var b = e.target.closest("[data-sectoggle]"); if(!b) return; var body = b.parentElement.querySelector(".secbody"); if(body){ body.classList.toggle("hidden"); b.classList.toggle("open"); } });
+/* Build 20261204-1230: section toggles use a direct inline onclick (toggleSection) — the old delegated listener was removed so one tap can never toggle twice. */
 </script>
 
 <script>
@@ -7306,11 +7354,11 @@ async function renderQualityMine(body) {
   const cmap = await qualityClientsMap(qs);
   const open = qs.filter(q => !q.answer), done = qs.filter(q => q.answer);
   const rate = qs.length ? Math.round(100 * done.length / qs.length) + "%" : "—";
-  let h = "<div class=\"card\" style=\"margin-bottom:10px\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap\"><div><strong>" + esc(me.name) + "</strong> <span class=\"muted\">· مطروحة " + qs.length + " · مجابة " + done.length + " · نسبة الرد " + rate + " · مفتوحة " + open.length + "</span></div>" + ((open.length || done.length) ? qualityToggleHtml(me.id, open.length) : "") + "</div></div>";
-  h += "<div id=\"quality-list-" + me.id + "\"" + ((qualityOpenSet.has(me.id) || (!open.length && !done.length)) ? " style=\"display:block\"" : " class=\"hidden\" style=\"display:none\"") + ">";
+  let h = "<div class=\"card\" style=\"margin-bottom:10px\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap\"><div><strong>" + esc(me.name) + "</strong> <span class=\"muted\">· مطروحة " + qs.length + " · مجابة " + done.length + " · نسبة الرد " + rate + " · مفتوحة " + open.length + "</span></div>" + "</div></div>";
+  h += "<div id=\"quality-mine-top\">";
   h += open.length ? open.map(q => qualityCardHtml(q, cmap[q.client_id], true)).join("") : "<p class=\"muted\">ما كاش أسئلة مفتوحة — يعطيك الصحة ✅</p>";
-  if (done.length) { h += "<h3>أجوبتي الأخيرة (" + done.length + ")</h3>" + done.slice(0, 20).map(q => qualityCardHtml(q, cmap[q.client_id], false)).join(""); }
   h += "</div>";
+  if (done.length) { h += "<h3>أجوبتي الأخيرة (" + done.length + ")</h3>" + done.slice(0, 20).map(q => qualityCardHtml(q, cmap[q.client_id], false)).join(""); }
   h += qualityFutureHtml();
   body.innerHTML = h;
   bindQualityButtons();
@@ -7330,20 +7378,22 @@ async function renderQualityManager(body) {
   h += "<div class=\"card\"><table style=\"width:100%;border-collapse:collapse;font-size:14px\"><tr><th style=\"text-align:right;padding:6px;border-bottom:1px solid #ddd\">الموظف</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">مطروحة</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">مجابة</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">نسبة الرد</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">الأسئلة المفتوحة</th></tr>";
   const openByEmp = {};
   all.filter(q => !q.answer).forEach(q => { (openByEmp[q.employee_id] = openByEmp[q.employee_id] || []).push(q); });
-  staff.forEach(e => { const pp = per[e.id] || { asked: 0, answered: 0 }; const rate = pp.asked ? Math.round(100 * pp.answered / pp.asked) + "%" : "—"; const oc = (openByEmp[e.id] || []).length; h += "<tr><td style=\"padding:6px;border-bottom:1px solid #eee\">" + esc(e.name) + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.asked + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.answered + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + rate + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + (oc ? qualityToggleHtml(e.id, oc) : "—") + "</td></tr>"; });
+  const myOpenQ = openByEmp[me.id] || [];
+  const qMineTopHtml = "<div id=\"quality-mine-top\" class=\"card\" style=\"border:2px solid #d97706;margin-bottom:12px\"><h3 style=\"margin-top:0\">❓ أسئلتي — بلا جواب (" + myOpenQ.length + ")</h3>" + (myOpenQ.length ? myOpenQ.map(q => qualityCardHtml(q, cmap[q.client_id], true)).join("") : "<p class=\"muted\" style=\"margin:0\">ما كاش أسئلة مفتوحة عندك — يعطيك الصحة ✅</p>") + "</div>";
+  staff.forEach(e => { const pp = per[e.id] || { asked: 0, answered: 0 }; const rate = pp.asked ? Math.round(100 * pp.answered / pp.asked) + "%" : "—"; const oc = (openByEmp[e.id] || []).length; h += "<tr><td style=\"padding:6px;border-bottom:1px solid #eee\">" + esc(e.name) + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.asked + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.answered + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + rate + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + (e.id === me.id ? (oc ? "<span class=\"muted\">⬆️ أسئلتي في الأعلى</span>" : "—") : (oc ? qualityToggleHtml(e.id, oc) : "—")) + "</td></tr>"; });
   h += "</table></div>";
   const empRows = staff.map(e => ({ id: e.id, name: e.name }));
   Object.keys(openByEmp).map(Number).filter(id => !empRows.some(r => r.id === id)).forEach(id => empRows.push({ id: id, name: staffName(id) }));
   let anyOpen = false;
   empRows.forEach(r => {
     const list = openByEmp[r.id] || [];
-    if (!list.length) return;
+    if (!list.length || r.id === me.id) return;
     anyOpen = true;
     h += "<div id=\"quality-list-" + r.id + "\"" + (qualityOpenSet.has(r.id) ? " style=\"display:block\"" : " class=\"hidden\" style=\"display:none\"") + "><h3>" + (r.id === me.id ? "أسئلتي المفتوحة" : "أسئلة " + esc(r.name) + " المفتوحة") + " (" + list.length + ")</h3>" + list.map(q => qualityCardHtml(q, cmap[q.client_id], r.id === me.id)).join("") + "</div>";
   });
-  if (!anyOpen) h += "<p class=\"muted\">ما كاش أسئلة مفتوحة عند الفريق ✅</p>";
-  body.innerHTML = h;
-  const myQBox = document.querySelector("#quality-list-" + me.id);
+  if (!anyOpen && !myOpenQ.length) h += "<p class=\"muted\">ما كاش أسئلة مفتوحة عند الفريق ✅</p>";
+  body.innerHTML = qMineTopHtml + h;
+  const myQBox = document.querySelector("#quality-mine-top") || document.querySelector("#quality-list-" + me.id);
   if (myQBox) myQBox.insertAdjacentHTML("afterend", qualityFutureHtml());
   else body.insertAdjacentHTML("beforeend", qualityFutureHtml());
   bindQualityButtons();
