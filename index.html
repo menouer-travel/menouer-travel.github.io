@@ -7990,7 +7990,14 @@ async function evalqCompute(emp, b, pays) {
   const attended = arows.filter(x => x.check_in || x.status === "present" || x.status === "late").length;
   const absDays = arows.filter(x => x.status === "absent_unjustified" || x.status === "absent_justified").length;
   const lateTot = arows.reduce((s2, x) => s2 + Number(x.late_minutes || 0) + Number(x.early_minutes || 0), 0);
-  const attRatio = schedEff > 0 ? Math.min(1, attended / schedEff) : (attended > 0 ? 1 : 0);
+  /* الغياب في يوم عند الموظف فيه شغل خارجي/مهمة مسجلة يتبرر وما ينقصش النقطة (قاعدة صابر 2026-12-05) */
+  let justifiedExt = 0;
+  try {
+    const tks = await apiGet("planned_tasks?select=task_date&employee_id=eq." + emp.id + "&task_date=gte." + b.first + "&task_date=lt." + b.next + "&limit=500") || [];
+    const tDays = new Set(tks.map(t => t.task_date));
+    justifiedExt = arows.filter(x => (x.status === "absent_unjustified" || x.status === "absent_justified") && tDays.has(x.work_date)).length;
+  } catch (e) {}
+  const attRatio = schedEff > 0 ? Math.min(1, (attended + justifiedExt) / schedEff) : (attended > 0 ? 1 : 0);
   const attScore = Math.max(0, attRatio * 40 - Math.floor(lateTot / 30));
   const profitBy = {}; let anyPay = false, mySales = 0;
   pays.forEach(p => { const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; anyPay = true; const owner = (bk.clients && bk.clients.assigned_employee_id && bk.clients.assigned_employee_id !== 1) ? bk.clients.assigned_employee_id : bk.created_by_id; if (!owner) return; profitBy[owner] = (profitBy[owner] || 0) + Number(p.amount || 0) - Number(p.cost || 0); if (owner === emp.id) mySales++; });
@@ -8015,7 +8022,7 @@ async function evalqCompute(emp, b, pays) {
     else { const days = new Set(reps.filter(r => r.author_employee_id === emp.id).map(r => String(r.created_at).slice(0, 10))); repDays = days.size; repScore = Math.min(10, 10 * (schedEff > 0 ? days.size / schedEff : 0)); }
   } catch (e) { repScore = 10 * attRatio; }
   const total = attScore + prodScore + qualScore + repScore;
-  return { sched, schedEff, attended, absDays, lateTot, attScore, prodScore, qualScore, repScore, repDays, total, mySales, myProfit, fqAsked, fqAnswered, errors };
+  return { sched, schedEff, attended, absDays, justifiedExt, lateTot, attScore, prodScore, qualScore, repScore, repDays, total, mySales, myProfit, fqAsked, fqAnswered, errors };
 }
 async function evalqShow(emp, b) {
   const box = document.querySelector("#evalq-result");
@@ -8029,10 +8036,10 @@ async function evalqShow(emp, b) {
     const bar = (label, score, max) => { const pct = Math.max(0, Math.min(100, Math.round(100 * score / max))); const col = pct >= 75 ? "#166534" : (pct >= 55 ? "#92400e" : "#991b1b"); return "<div class=\"card\" style=\"margin-bottom:8px\"><div style=\"display:flex;justify-content:space-between;gap:8px\"><strong>" + label + "</strong><span style=\"font-weight:800;color:" + col + "\">" + r1(score) + " / " + max + "</span></div><div style=\"height:8px;background:#f0ebe2;border-radius:99px;margin:8px 0 2px;overflow:hidden\"><div style=\"height:100%;width:" + pct + "%;background:" + col + ";border-radius:99px\"></div></div></div>"; };
     box.innerHTML =
       "<div class=\"card\" style=\"border:2px solid #0b3d66;margin-bottom:10px\"><div style=\"display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap\"><strong>⭐ " + esc(emp.name) + " — تقييم شهر " + b.first.slice(0, 7) + "</strong><span style=\"font-weight:800;font-size:17px\">" + r1(r.total) + " / 100 — أي " + r1(r.total / 10) + " / 10</span></div>" +
-      "<div class=\"muted\" style=\"margin-top:4px;font-size:13px\">نفس صيغة وصل الراتب بالضبط — الشهر ما زال جارٍ والنقطة تتحدث مع كل بيانات جديدة — والتقييم يتحسب غير على أيام العمل اللي فاتت من الشهر (الجمعة ما تتحسبش).</div></div>" +
+      "<div class=\"muted\" style=\"margin-top:4px;font-size:13px\">نفس صيغة وصل الراتب بالضبط — الشهر ما زال جارٍ والنقطة تتحدث مع كل بيانات جديدة — والتقييم يتحسب غير على أيام العمل اللي فاتت من الشهر (الجمعة ما تتحسبش)، والغياب في يوم فيه شغل خارجي مسجل يتبرر وما ينقصش النقطة.</div></div>" +
       bar("الحضور — Présence", r.attScore, 40) + bar("الإنتاج — Production", r.prodScore, 30) + bar("الجودة — Qualité", r.qualScore, 20) + bar("التقارير — Rapports", r.repScore, 10) +
       "<div class=\"card\"><strong>عدادات التفاصيل</strong><div style=\"margin-top:6px;line-height:1.9\">" +
-      "📅 أيام مبرمجة: <strong>" + r.sched + "</strong> · أيام عمل فاتت من الشهر: <strong>" + r1(r.schedEff) + "</strong> · أيام حضور: <strong>" + r.attended + "</strong> · أيام غياب: <strong>" + r.absDays + "</strong> · دقائق تأخر/مغادرة مبكرة: <strong>" + r.lateTot + "</strong><br>" +
+      "📅 أيام مبرمجة: <strong>" + r.sched + "</strong> · أيام عمل فاتت من الشهر: <strong>" + r1(r.schedEff) + "</strong> · أيام حضور: <strong>" + r.attended + "</strong> · أيام غياب: <strong>" + r.absDays + "</strong> · منها مبررة بأشغال خارجية: <strong>" + (r.justifiedExt || 0) + "</strong> · دقائق تأخر/مغادرة مبكرة: <strong>" + r.lateTot + "</strong><br>" +
       "💰 مبيعاتي (دفعات على زبائن مسندين لي): <strong>" + r.mySales + "</strong> · ربحها: <strong>" + Number(r.myProfit).toLocaleString("fr-FR") + " دج</strong><br>" +
       "❓ أسئلة الجودة: مطروحة <strong>" + r.fqAsked + "</strong> · مجابة <strong>" + r.fqAnswered + "</strong>" + (r.fqAsked ? " (" + Math.round(100 * r.fqAnswered / r.fqAsked) + "%)" : "") + " · أخطاء (حوادث + استجوابات بلا تبرير): <strong>" + r.errors + "</strong><br>" +
       "📝 أيام تقارير مكتوبة هاد الشهر: <strong>" + r.repDays + "</strong></div></div>";
@@ -8043,26 +8050,33 @@ async function dirEvalCompute(b) {
      ومن الأشغال الخارجية (التنقلات الإدارية والمهام اللي تتطلب حضوره الشخصي) والمهام المسجلة. */
   const today = finDateStr(new Date());
   const elapsed = Math.max(1, Number(today.slice(8, 10)));
-  let attended = 0;
+  let attended = 0, attDays = new Set();
   try {
     const att = await apiGet("attendance?select=work_date,check_in,status&employee_id=eq.1&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=200") || [];
-    attended = new Set(att.filter(a => a.check_in || a.status === "present" || a.status === "late").map(a => a.work_date)).size;
+    attDays = new Set(att.filter(a => a.check_in || a.status === "present" || a.status === "late").map(a => a.work_date));
+    attended = attDays.size;
   } catch (e) {}
-  const attScore = Math.min(50, Math.round(50 * attended / elapsed));
+  let attScore = 0, covered = attended, justifiedDays = 0;
   let extTotal = 0, extDone = 0, allTotal = 0, allDone = 0;
+  var taskDaySet = new Set();
   try {
     const tasks = await apiGet("planned_tasks?select=task_date,note,done&employee_id=eq.1&task_date=gte." + b.first + "&task_date=lt." + b.next + "&limit=500") || [];
     tasks.forEach(t => {
       if (t.task_date > today) return;
+      taskDaySet.add(t.task_date);
       allTotal++; if (t.done) allDone++;
       const note = String(t.note || "");
       if (note.indexOf("تنقل إداري") >= 0 || note.indexOf("تتطلب حضوري") >= 0) { extTotal++; if (t.done) extDone++; }
     });
   } catch (e) {}
+  /* الغيابات تتبرر بالأشغال الخارجية: يوم فيه مهمة/شغل مسجل يتحسب يوم مغطى (قاعدة صابر 2026-12-05) */
+  taskDaySet.forEach(d => { if (!attDays.has(d)) justifiedDays++; });
+  covered = attended + justifiedDays;
+  attScore = Math.min(50, Math.round(50 * covered / elapsed));
   const useExt = extTotal > 0;
   const wTotal = useExt ? extTotal : allTotal, wDone = useExt ? extDone : allDone;
   const workScore = wTotal > 0 ? Math.min(50, Math.round(50 * wDone / wTotal)) : 0;
-  return { attended, elapsed, attScore, extTotal, extDone, allTotal, allDone, useExt, workScore, total: attScore + workScore };
+  return { attended, covered, justifiedDays, elapsed, attScore, extTotal, extDone, allTotal, allDone, useExt, workScore, total: attScore + workScore };
 }
 async function fillDirEvalCard(b) {
   const box = document.querySelector("#evalq-dir-card");
@@ -8071,7 +8085,7 @@ async function fillDirEvalCard(b) {
     const r = await dirEvalCompute(b);
     const r1 = x => Math.round(x * 10) / 10;
     box.innerHTML = "<div style=\"display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap\"><strong>📋 تقييم المدير الآلي — " + b.first.slice(0, 7) + "</strong><span style=\"font-weight:800;font-size:17px\">" + r.total + " / 100 — أي " + r1(r.total / 10) + " / 10</span></div>" +
-      "<div style=\"margin-top:6px;line-height:1.9\">🕐 الحضور: <strong>" + r.attScore + " / 50</strong> — حضر " + r.attended + " من " + r.elapsed + " يوم فات من الشهر<br>" +
+      "<div style=\"margin-top:6px;line-height:1.9\">🕐 الحضور: <strong>" + r.attScore + " / 50</strong> — غطى " + r.covered + " من " + r.elapsed + " يوم فات (حضور " + r.attended + " + " + r.justifiedDays + " يوم مبرر بأشغال خارجية مسجلة)<br>" +
       "🚗 الأشغال الخارجية والمهام: <strong>" + r.workScore + " / 50</strong> — " + (r.useExt ? ("أنجز " + r.extDone + " من " + r.extTotal + " شغل خارجي مسجل") : ("أنجز " + r.allDone + " من " + r.allTotal + " مهمة مسجلة حتى اليوم (حتى شغل خارجي موسوم حتى درك)")) + "</div>" +
       "<div class=\"muted\" style=\"margin-top:4px;font-size:13px\">يتحسب آليا من حضورك المسجل في المنصة وأشغالك الخارجية ومهامك المسجلة (سجل كل نشاط ووسمو «منجزة» باش يتحسب). آخر تقييم ISO يدوي: 76/100 (4 ديسمبر 2026) — يبقى مرجع في تبويب «نشاط المدير».</div>" +
       "<p style=\"margin:8px 0 0\"><button class=\"btn small secondary\" type=\"button\" id=\"evalq-goto-director\">فتح «نشاط المدير»</button></p>";
