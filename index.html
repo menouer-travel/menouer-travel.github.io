@@ -486,6 +486,10 @@ nav.tabs button.active{
         <div id="home-notifs"></div>
         <p style="margin-top:8px"><button class="btn small" type="button" id="home-goto-notifs">كل الإشعارات</button></p>
       </div>
+      <div class="card hidden" id="home-command-card" style="border:1.5px solid var(--gold-line)">
+        <h3 style="margin-top:0">🏛️ مركز القيادة</h3>
+        <div id="home-command-btns" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px"></div>
+      </div>
       <div class="card">
         <h3>التنقل السريع — كل الأقسام</h3>
         <div id="home-nav" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px"></div>
@@ -538,6 +542,28 @@ nav.tabs button.active{
       <div id="dir-assistants"></div>
       <h3 style="margin:16px 0 8px">🕐 تواصل المدير — التوجيه على مدار الساعة</h3>
       <div id="dir-comms"><p class="muted">جارٍ التحميل…</p></div>
+    </section>
+    <section id="tab-owner" class="tabview hidden">
+      <h2 class="viewtitle">👑 حساب المالك — مركز القيادة</h2>
+      <p class="muted">شاشة صاحب الشركة المبسطة: الأرقام الأساسية للوكالة مباشرة من المنصة — مداخيل، أرباح، صندوق، رواتب وزبائن — بلا تفاصيل تشغيلية. التوجيهات اللي تكتبها هنا توصل للمدير كمهمة وإشعار.</p>
+      <div class="kpis" id="owner-kpis"><p class="muted" style="padding:6px">جارٍ التحميل…</p></div>
+      <div class="card">
+        <h3 style="margin-top:0">💰 أقرب الرواتب المستحقة</h3>
+        <div id="owner-salaries"><p class="muted">جارٍ التحميل…</p></div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">✍️ توجيهات المالك</h3>
+        <label class="flabel">توجيه جديد للمدير</label>
+        <textarea id="owner-directive-text" class="finput" rows="3" placeholder="اكتب التوجيه هنا… يتحول مباشرة لمهمة عند المدير مع إشعار"></textarea>
+        <div class="form-btns" style="margin-top:8px"><button class="btn" type="button" id="owner-directive-send">إرسال التوجيه للمدير</button></div>
+        <h3 style="margin:16px 0 6px">توجيهاتي السابقة</h3>
+        <div id="owner-directives"><p class="muted">جارٍ التحميل…</p></div>
+      </div>
+      <div class="card" id="owner-decisions">
+        <h3 style="margin-top:0">📜 سجل القرارات</h3>
+        <p class="muted" style="margin-top:0">توجيهات المالك ومهام المدير المبرمجة — بالتواريخ والحالة (مفتوحة / منجزة).</p>
+        <div id="owner-decisions-list"><p class="muted">جارٍ التحميل…</p></div>
+      </div>
     </section>
     <section id="tab-blueprint" class="tabview hidden">
       <h2 class="viewtitle">🗂️ مخطط الوكالة</h2>
@@ -1119,8 +1145,14 @@ nav.tabs button.active{
       </div>
     </section>
     <section id="tab-archive" class="tabview hidden">
-      <h2 class="viewtitle">تسيير الأرشيف</h2>
+      <h2 class="viewtitle">🗄️ الأرشيف — تسيير وثائق الشركتين</h2>
       <p class="muted">سجل وثائق الشركتين (منور ترافل و ZIAMA GROUP): كل وثيقة برقم مرجعي، صنف، مكان الحفظ الورقي، ونسخة PDF — مع تنبيه قبل انتهاء الصلاحية. القوانين الكاملة في بطاقة «نظام الأرشيف» تحت.</p>
+      <div class="card">
+        <h3>📜 سجل وثائق الشركة — النسخ والمسح</h3>
+        <p class="muted">السجل الرسمي لوثائق الشركتين: الوثيقة اللي عندها نسخة PDF تفتح وتتحمل من هنا، واللي بلا نسخة تبان «بانتظار المسح» (ملف NC-15 — المسح يغلق ملفات الصفقات).</p>
+        <div id="archive-cd-list"><p class="muted">جارٍ التحميل…</p></div>
+        <div class="form-btns"><button class="btn small secondary" type="button" id="btn-archive-print">🖨️ طباعة القائمة</button></div>
+      </div>
       <div id="archive-stats"></div>
       <div class="card">
         <h3>إضافة وثيقة للأرشيف</h3>
@@ -1779,7 +1811,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1120";
+const BUILD_ID = "20261204-1130";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1970,6 +2002,7 @@ async function enterApp() {
 function permTab(emp, id) {
   if (!emp) return false;
   if (emp.role === "manager") return id !== "mydash";
+  if (emp.role === "owner" || (emp.permissions && emp.permissions.owner_view)) return id === "home" || id === "notifications" || id === "owner";
   const p = emp.permissions || {};
   if (p.tabs && Object.prototype.hasOwnProperty.call(p.tabs, id)) return !!p.tabs[id];
   switch (id) {
@@ -1979,6 +2012,7 @@ function permTab(emp, id) {
     case "evalquality": return true;
     case "marketing": return emp.role === "reception";
     case "director": return false;
+    case "owner": return emp.role === "owner" || !!(emp.permissions && emp.permissions.owner_view);
     case "blueprint": return emp.role === "reception";
     case "clients": return emp.role === "accounting";
     case "bookings": case "offers": case "reports": return true;
@@ -2006,6 +2040,7 @@ const TABS = [
   { id: "evalquality",   label: "تقييم نظام الجودة", show: () => canTab("evalquality") },
   { id: "marketing",     label: "مديرية التسويق", show: () => canTab("marketing") },
   { id: "director",      label: "نشاط المدير", show: () => canTab("director") },
+  { id: "owner",         label: "حساب المالك", show: () => canTab("owner") },
   { id: "blueprint",     label: "مخطط الوكالة", show: () => canTab("blueprint") },
   { id: "dashboard",     label: "لوحة القيادة", show: () => canTab("dashboard") },
   { id: "mydash",        label: "لوحتي",       show: () => canTab("mydash") },
@@ -2039,7 +2074,7 @@ function switchTab(id) {
   $$(".tabview").forEach(v => v.classList.add("hidden"));
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
-  ({ home: renderHome, quality: renderQuality, evalquality: renderEvalQuality, marketing: renderMarketing, director: renderDirector, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
+  ({ home: renderHome, quality: renderQuality, evalquality: renderEvalQuality, marketing: renderMarketing, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
      payments: renderPayments, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
      notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
@@ -5843,6 +5878,7 @@ async function renderArchive() {
   const noPdf = docs.filter(d => !d.file_url).length;
   $("#archive-stats").innerHTML = `<div class="card"><div class="rowline"><span class="grow">مجموع الوثائق المؤرشفة: <strong>${docs.length}</strong></span><span>بلا نسخة PDF: <strong>${noPdf}</strong></span><span>تنتهي خلال 30 يوم: <strong>${expSoon}</strong></span><span>منتهية: <strong style="color:#dc2626">${expired}</strong></span></div></div>`;
   drawArchiveList();
+  renderArchiveCd().catch(() => {});
 }
 function drawArchiveList() {
   const q = ($("#ar-search") ? $("#ar-search").value : "").trim().toLowerCase();
@@ -6303,6 +6339,7 @@ async function renderHome() {
       </div>`).join("") : "<p class='muted'>لا توجد إشعارات.</p>";
   } catch (e) { $("#home-notifs").innerHTML = ""; }
   renderHomeLink();
+  renderHomeCommand();
   const nav = $("#home-nav");
   nav.innerHTML = TABS.filter(t => t.show() && t.id !== "home").map(t => `<button class="btn secondary" type="button" data-goto="${t.id}" style="padding:14px 8px;position:relative">${t.label}${t.id === "notifications" ? '<span class="nbadge js-notif-badge hidden">0</span>' : ""}</button>`).join("");
   $$("#home-nav [data-goto]").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.goto)));
@@ -7117,7 +7154,8 @@ const MKT_ACCOUNTS = [
   { icon: "🎵", name: "تيك توك", handle: "@menouer.travel", url: "https://www.tiktok.com/@menouer.travel", figure: "1,678 متابع", st: "ok", stLabel: "مرتبط", next: "نشر فيديوهات العروض — أول فيديو: إسطنبول رأس السنة" },
   { icon: "▶️", name: "يوتيوب", handle: "@travelmenouer6089", url: "https://www.youtube.com/@travelmenouer6089", figure: "25 فيديو", st: "ok", stLabel: "نشطة", next: "فيديوهات عروض مطوّلة بالعربية والفرنسية" },
   { icon: "📍", name: "ملف Google التجاري", handle: "Menouer Travel — براقي، الجزائر", url: "https://www.google.com/maps/search/?api=1&query=Menouer+Travel+Baraki+Alger", figure: "الملف مكتمل (الوصف، الخدمات، الهواتف)", st: "wip", stLabel: "برنامج التقييمات", next: "الهدف: 30 تقييم Google في 60 يوم" },
-  { icon: "🌐", name: "الموقع الإلكتروني", handle: "menouertravel.com", url: "https://menouertravel.com", figure: "41 عرض منشور", st: "wip", stLabel: "إصلاحات عند المطوّر", next: "أسعار الوجهات الفارغة + روابط التواصل — بانتظار وصول الاستضافة" }
+  { icon: "🌐", name: "الموقع الإلكتروني", handle: "menouertravel.com", url: "https://menouertravel.com", figure: "41 عرض منشور", st: "wip", stLabel: "إصلاحات عند المطوّر", next: "أسعار الوجهات الفارغة + روابط التواصل — بانتظار وصول الاستضافة", url2: "https://menouertravel.com/admin/login", url2Label: "إدارة الموقع" },
+  { icon: "🛒", name: "واد كنيس (Ouedkniss)", handle: "ouedkniss.com", url: "https://www.ouedkniss.com", figure: "الحساب يُبنى", st: "wait", stLabel: "الحساب يُبنى", next: "إنشاء حساب الوكالة (كلمة السر عند المدير) ثم 3 إعلانات/أسبوع مجانا في قسم سياحة وسفر" }
 ];
 const MKT_ROBOTS = [
   { name: "🤖 روبوت واتساب (Kapso)", rhythm: "24/24", mission: "يجاوب زبائن الواتساب، يقترح العروض من المنصة ويحوّل المهتمين للفريق" },
@@ -7151,7 +7189,7 @@ function renderMktAccounts() {
     "<div class=\"muted\" dir=\"ltr\" style=\"text-align:left;margin-top:4px;font-size:13px\">" + esc(a.handle) + "</div>" +
     "<div style=\"margin-top:6px;font-weight:700\">" + esc(a.figure) + "</div>" +
     "<div class=\"muted\" style=\"margin-top:4px;font-size:13px\">الخطوة الجاية: " + esc(a.next) + "</div>" +
-    "<p style=\"margin:10px 0 0\"><a class=\"btn small secondary\" href=\"" + a.url + "\" target=\"_blank\" rel=\"noopener\">فتح الحساب ↗</a></p>" +
+    "<p style=\"margin:10px 0 0\"><a class=\"btn small secondary\" href=\"" + a.url + "\" target=\"_blank\" rel=\"noopener\">فتح الحساب ↗</a>" + (a.url2 ? " <a class=\"btn small\" href=\"" + a.url2 + "\" target=\"_blank\" rel=\"noopener\">" + (a.url2Label || "رابط إضافي") + "</a>" : "") + "</p>" +
     "</div>").join("") + "</div>";
 }
 function renderMktRobots() {
@@ -7698,6 +7736,152 @@ async function renderDirComms() {
     "<div class=\"kpi\"><div class=\"num\">" + wSum + "</div><div class=\"lbl\">سجلات خلقها المدير هاد الأسبوع</div><div class=\"sub\">من الاثنين " + wk + " — زبائن + حجوزات + عروض باسمو (created_by)</div></div>" +
     "<div class=\"kpi\"><div class=\"num\">" + mSum + "</div><div class=\"lbl\">سجلات خلقها المدير هاد الشهر</div><div class=\"sub\">من " + mo + " — نفس الحساب</div></div>" +
     "</div></div>";
+}
+</script>
+<script>
+/* ===== 👑 حساب المالك + 🏛️ مركز القيادة + 📜 سجل وثائق الشركة (بناء 20261204-1130) ===== */
+function isOwner(emp) { return !!emp && (emp.role === "owner" || !!(emp.permissions && emp.permissions.owner_view)); }
+const OWNER_DIRECTIVE_PREFIX = "✍️ توجيه المالك:";
+
+async function renderOwner() {
+  const kpis = $("#owner-kpis");
+  if (!kpis || !me) return;
+  if (!isManager() && !isOwner(me)) {
+    kpis.innerHTML = "<p class='muted'>هاد القسم خاص بصاحب الشركة والمدير فقط.</p>";
+    return;
+  }
+  kpis.innerHTML = "<p class='muted' style='padding:6px'>جارٍ التحميل…</p>";
+  const today = finDateStr(new Date());
+  const ym = today.slice(0, 7);
+  const mFirst = ym + "-01";
+  let pays = [];
+  try { pays = await apiGet("payments?select=amount,cost,method,created_at,booking_id,bookings(stage)&order=created_at.desc&limit=1000") || []; } catch (e) {}
+  const valid = pays.filter(p => !p.bookings || p.bookings.stage !== "cancelled");
+  const inRange = (arr, from, to) => arr.filter(p => { const d = String(p.created_at).slice(0, 10); return d >= from && d <= to; });
+  const rev = arr => arr.reduce((s, p) => s + Number(p.amount || 0), 0);
+  const prof = arr => arr.reduce((s, p) => s + Number(p.amount || 0) - Number(p.cost || 0), 0);
+  const salesN = arr => new Set(arr.map(p => p.booking_id)).size;
+  const tPays = inRange(valid, today, today), mPays = inRange(valid, mFirst, today);
+  let cashBal = null, bankBal = null;
+  try {
+    const exps = await apiGet("expenses?select=amount,method&limit=500") || [];
+    const openCash = settings && settings.cash_opening != null ? Number(settings.cash_opening) : 0;
+    const openBank = settings && settings.bank_opening != null ? Number(settings.bank_opening) : 0;
+    cashBal = openCash + valid.filter(p => (p.method || "cash") === "cash").reduce((s, p) => s + Number(p.amount || 0), 0) - exps.filter(e => e.method === "cash").reduce((s, e) => s + Number(e.amount || 0), 0) + (await fundReceivedSum());
+    bankBal = openBank + valid.filter(p => p.method === "bank").reduce((s, p) => s + Number(p.amount || 0), 0) - exps.filter(e => e.method === "bank").reduce((s, e) => s + Number(e.amount || 0), 0);
+  } catch (e) {}
+  let salRows = [], salTotal = 0;
+  try { salRows = await apiGet("salary_schedule?select=*&active=eq.true&order=pay_day.asc&limit=100") || []; salTotal = salRows.reduce((s, r) => s + Number(r.amount || 0), 0); } catch (e) {}
+  let newUncontacted = "—";
+  try {
+    const news = await apiGet("clients?select=id&follow_status=eq.new&limit=1000") || [];
+    const bks = await apiGet("bookings?select=id,client_id&limit=1000") || [];
+    const withBooking = new Set(bks.map(b => b.client_id));
+    const fqs = await apiGet("followup_questions?select=client_id&answer=not.is.null&limit=1000") || [];
+    const withAnswer = new Set(fqs.map(q => q.client_id));
+    newUncontacted = news.filter(c => !withBooking.has(c.id) && !withAnswer.has(c.id)).length;
+  } catch (e) {}
+  let dirUnread = "—";
+  try { const nn = await apiGet("notifications?select=id&employee_id=eq.1&is_read=eq.false&limit=1000") || []; dirUnread = nn.length; } catch (e) {}
+  let isoGlobal = null;
+  try {
+    const b = monthBounds(ym);
+    const pays2 = await apiGet("payments?select=amount,cost,created_at,bookings!inner(stage,created_by_id,clients(assigned_employee_id))&limit=1000") || [];
+    const targets = (staff || []).filter(e => e.active && e.id !== 1 && e.id !== 5 && e.role !== "manager" && !isOwner(e));
+    if (targets.length) { let sum = 0; for (const e of targets) { const r = await evalqCompute(e, b, pays2); sum += r.total; } isoGlobal = Math.round(10 * sum / targets.length) / 10; }
+  } catch (e) { isoGlobal = null; }
+  const cntCard = (n, lbl, sub) => `<div class="kpi"><div class="num">${n}</div><div class="lbl">${lbl}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+  kpis.innerHTML =
+    finCard("chart", "مداخيل اليوم (دج)", rev(tPays), salesN(tPays) + " بيع — الربح " + fmt(prof(tPays)) + " دج") +
+    finCard("chart", "مداخيل الشهر (دج)", rev(mPays), salesN(mPays) + " بيع هاد الشهر") +
+    finCard("profit", "صافي ربح الشهر (دج)", prof(mPays), "من " + mPays.length + " دفعة مسجلة") +
+    (cashBal != null ? finCard("cash", "رصيد الصندوق (دج)", Math.round(cashBal), "النقدي الحالي") : "") +
+    (bankBal != null ? finCard("bank", "رصيد البنك (دج)", Math.round(bankBal), "الحساب البنكي الحالي") : "") +
+    finCard("receipt", "رواتب الشهر (دج)", salTotal, salRows.length + " راتب نشط في الجدول") +
+    cntCard(newUncontacted, "زبائن جدد بلا اتصال", "مسجلين وما زال ما تواصل معاهم حتى واحد") +
+    cntCard(dirUnread, "تنبيهات غير مقروءة عند المدير", "إشعارات تستنى متابعة المدير") +
+    (isoGlobal != null ? cntCard(isoGlobal + " / 100", "مؤشر الجودة العام (ISO)", "متوسط تقييمات الفريق هاد الشهر — نظام الجودة") : "");
+  const salBox = $("#owner-salaries");
+  if (salBox) {
+    const now = new Date();
+    const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const dues = salRows.map(r => ({ r, cyc: salaryCycle(r, now) })).sort((a, b) => a.cyc.due - b.cyc.due).slice(0, 6);
+    salBox.innerHTML = dues.length ? dues.map(x => `<div class="rowline" style="padding:8px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(x.r.full_name)}</span><span class="muted ltr">${finDateStr(x.cyc.due)}</span><strong>${fmt(Number(x.r.amount))} دج</strong>${x.cyc.paidThisCycle ? '<span class="badge b-conf">مدفوع</span>' : (x.cyc.due < today0 ? '<span class="badge b-over">متأخر</span>' : '<span class="badge b-pre">قادم</span>')}</div>`).join("") : "<p class='muted'>لا رواتب مجدولة.</p>";
+  }
+  await renderOwnerDirectives();
+  await renderOwnerDecisions();
+  const sendBtn = $("#owner-directive-send");
+  if (sendBtn && !sendBtn.dataset.bound) { sendBtn.dataset.bound = "1"; sendBtn.addEventListener("click", () => ownerSendDirective().catch(e => toast(e.message))); }
+}
+async function ownerFetchDirectives() {
+  const rows = await apiGet("planned_tasks?select=*&employee_id=eq.1&order=created_at.desc&limit=100") || [];
+  return rows.filter(t => String(t.title || "").indexOf(OWNER_DIRECTIVE_PREFIX) === 0);
+}
+async function renderOwnerDirectives() {
+  const box = $("#owner-directives"); if (!box) return;
+  let dirs = [];
+  try { dirs = await ownerFetchDirectives(); } catch (e) {}
+  box.innerHTML = dirs.length ? dirs.map(t => `<div class="rowline" style="padding:8px 0;border-bottom:1px solid var(--border)"><span class="grow">${esc(String(t.note || t.title).slice(0, 300))}<br><span class="muted">${fmtDate(t.created_at)} — الأجل: ${esc(t.task_date || "")}</span></span>${t.done ? '<span class="badge b-conf">منجز</span>' : '<span class="badge b-pre">مفتوح</span>'}</div>`).join("") : "<p class='muted'>لا توجيهات بعد — أول توجيه تكتبو فوق يوصل للمدير كمهمة وإشعار.</p>";
+}
+async function renderOwnerDecisions() {
+  const box = $("#owner-decisions-list"); if (!box) return;
+  let rows = [];
+  try { rows = await apiGet("planned_tasks?select=*&employee_id=eq.1&order=created_at.desc&limit=30") || []; } catch (e) {}
+  box.innerHTML = rows.length ? rows.map(t => { const isDir = String(t.title || "").indexOf(OWNER_DIRECTIVE_PREFIX) === 0; return `<div class="rowline" style="padding:8px 0;border-bottom:1px solid var(--border)"><span class="grow">${isDir ? "👑 " : ""}${esc(t.title)}<br><span class="muted">الأجل: ${esc(t.task_date || "")} — سجلت ${fmtDate(t.created_at)}</span></span>${t.done ? '<span class="badge b-conf">منجزة</span>' : '<span class="badge b-pre">مفتوحة</span>'}</div>`; }).join("") : "<p class='muted'>لا قرارات ولا مهام مسجلة بعد.</p>";
+}
+async function ownerSendDirective() {
+  const ta = $("#owner-directive-text");
+  const text = ta ? ta.value.trim() : "";
+  if (!text) { toast("اكتب التوجيه أولا"); return; }
+  await apiPost("planned_tasks", { employee_id: 1, title: OWNER_DIRECTIVE_PREFIX + " " + text.slice(0, 80), task_date: finDateStr(new Date()), note: text, done: false });
+  await notify([1], "directive", "✍️ توجيه جديد من صاحب الشركة (سعد قندوزي): " + text, null, null);
+  ta.value = "";
+  toast("وصل التوجيه للمدير");
+  await renderOwnerDirectives();
+  await renderOwnerDecisions();
+}
+function renderHomeCommand() {
+  const card = $("#home-command-card"); if (!card || !me) return;
+  const show = isManager() || isOwner(me);
+  card.classList.toggle("hidden", !show);
+  if (!show) return;
+  const items = [{ k: "owner", l: "👑 حساب المالك", cls: "btn" }];
+  if (isManager()) items.push({ k: "director", l: "📋 نشاط المدير", cls: "btn secondary" }, { k: "blueprint", l: "🗂️ مخطط الوكالة", cls: "btn secondary" });
+  items.push({ k: "decisions", l: "📜 سجل القرارات", cls: "btn secondary" });
+  if (isManager()) items.push({ k: "evalquality", l: "⭐ تقييم الجودة", cls: "btn secondary" });
+  const box = $("#home-command-btns"); if (!box) return;
+  box.innerHTML = items.map(i => `<button class="${i.cls}" type="button" data-cc="${i.k}" style="padding:12px 8px">${i.l}</button>`).join("");
+  $$("#home-command-btns [data-cc]").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.cc;
+    if (k === "decisions") { switchTab("owner"); setTimeout(() => { const el = $("#owner-decisions"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 400); }
+    else switchTab(k);
+  }));
+}
+
+/* ===== 📜 سجل وثائق الشركة داخل الأرشيف (company_documents) ===== */
+let archCdCache = [];
+async function renderArchiveCd() {
+  const box = $("#archive-cd-list"); if (!box) return;
+  let docs = [];
+  try { docs = await apiGet("company_documents?select=*&order=id.asc&limit=300") || []; }
+  catch (e) { box.innerHTML = "<p class='muted'>تعذر تحميل سجل وثائق الشركة.</p>"; return; }
+  archCdCache = docs;
+  const noScan = docs.filter(d => !d.file_url).length;
+  const hasBlueprint = docs.some(d => String(d.name || "").indexOf("مخطط") >= 0);
+  let h = `<p class="muted" style="margin-top:0">المجموع: <strong>${docs.length}</strong> وثيقة — بانتظار المسح: <strong>${noScan}</strong></p>`;
+  if (!hasBlueprint) h += `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>🗂️ مخطط الوكالة الشامل (Plan Directeur)</strong><br><span class="muted">وثيقة المنصة — 4 ديسمبر 2026 — Plan_Directeur_Agence_Menouer.pdf</span></span><button class="btn small" type="button" id="arch-cd-blueprint">فتح المخطط</button></div>`;
+  h += docs.map(d => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(d.name)}</strong><br><span class="muted">${esc((typeof COMPANY_LABEL !== "undefined" && COMPANY_LABEL[d.company]) || d.company || "")}${d.doc_part ? " — " + esc(d.doc_part) : (d.category ? " — " + esc(d.category) : "")}${d.expiry_date ? " — الصلاحية: " + esc(d.expiry_date) : ""}${d.notes ? " — " + esc(d.notes) : ""}</span></span>${d.file_url ? `<a class="btn small" href="${esc(d.file_url)}" target="_blank" rel="noopener">فتح</a> <a class="btn small secondary" href="${esc(d.file_url)}" download>تحميل</a>` : '<span class="badge b-over">بانتظار المسح</span>'}</div>`).join("");
+  box.innerHTML = h;
+  const bp = $("#arch-cd-blueprint"); if (bp) bp.addEventListener("click", () => switchTab("blueprint"));
+  const pr = $("#btn-archive-print");
+  if (pr && !pr.dataset.bound) { pr.dataset.bound = "1"; pr.addEventListener("click", () => printArchiveRegister()); }
+}
+function printArchiveRegister() {
+  const rows = archCdCache.map((d, i) => `<tr><td>${i + 1}</td><td>${esc(d.name)}</td><td>${esc((typeof COMPANY_LABEL !== "undefined" && COMPANY_LABEL[d.company]) || d.company || "")}</td><td>${esc(d.doc_part || d.category || "")}</td><td>${esc(d.expiry_date || "—")}</td><td>${d.file_url ? "نسخة متوفرة" : "بانتظار المسح"}</td></tr>`).join("");
+  let bp = "";
+  const bpEl = document.querySelector("#tab-blueprint");
+  if (bpEl) bp = bpEl.innerHTML.replace(/<button[\s\S]*?<\/button>/g, "");
+  openPrintDoc("سجل وثائق الشركة ومخطط الوكالة — منور ترافل", `<h2>📜 سجل وثائق الشركة (${archCdCache.length} وثيقة)</h2><table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;font-size:13px"><tr><th>#</th><th>الوثيقة</th><th>الشركة</th><th>الصنف</th><th>الصلاحية</th><th>النسخة</th></tr>${rows}</table><h2 style="margin-top:20px">🗂️ ملخص مخطط الوكالة</h2>` + bp);
 }
 </script>
 </body>
