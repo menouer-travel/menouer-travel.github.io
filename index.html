@@ -1831,7 +1831,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1240";
+const BUILD_ID = "20261204-1250";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4645,11 +4645,12 @@ async function computeSellerReport(type, custom) {
   }
   let attLine = "", kpiLine = "";
   try {
-    const att = (await apiGet("attendance?select=status,late_minutes,work_date&employee_id=eq." + me.id + "&limit=500") || []).filter(x => inRange(x.work_date));
+    /* المدير (id 1): تقريره مبني على النشاط وتقييم ISO، ماشي على الحضور — سطر الحضور/التأخر/الغياب ما يتحسبش ليه أصلا (قاعدة صابر 2026-12-04) */
+    const att = me.id === 1 ? [] : (await apiGet("attendance?select=status,late_minutes,work_date&employee_id=eq." + me.id + "&limit=500") || []).filter(x => inRange(x.work_date));
     const lateMinP = att.reduce((s, a) => s + Number(a.late_minutes || 0), 0);
     const absNP = att.filter(a => a.status === "absent_justified" || a.status === "absent_unjustified").length;
     const incsP = (await apiGet("incidents?select=id,incident_date&employee_id=eq." + me.id + "&limit=200") || []).filter(x => inRange(x.incident_date));
-    attLine = "حضوري في الفترة: " + att.length + " سجل — تأخر " + lateMinP + " دقيقة — غياب " + absNP + " — حوادث جودة " + incsP.length;
+    attLine = me.id === 1 ? "" : "حضوري في الفترة: " + att.length + " سجل — تأخر " + lateMinP + " دقيقة — غياب " + absNP + " — حوادث جودة " + incsP.length;
   } catch (e) {}
   try {
     const logs = (await apiGet("contact_log?select=kind,created_at&employee_id=eq." + me.id + "&limit=1000") || []).filter(x => inRange(x.created_at));
@@ -7382,7 +7383,7 @@ function qAnsLogSectionHtml(all) {
   qAnsLogRows = (all || []).filter(q => q.answer).slice().sort((a, b) => String(b.answered_at || "").localeCompare(String(a.answered_at || "")));
   qAnsLogFilter = 0;
   qAnsLogShown = 50;
-  let h = "<div class=\"card\" style=\"margin-top:12px\"><h3 style=\"margin-top:0\">📜 سجل الردود <span class=\"muted\" style=\"font-size:13px\">(" + qAnsLogRows.length + " رد مسجل)</span></h3>";
+  let h = "<div class=\"card\" id=\"answersLog\" style=\"margin-top:12px\"><h3 style=\"margin-top:0\">📜 سجل الردود <span class=\"muted\" style=\"font-size:13px\">(" + qAnsLogRows.length + " رد مسجل)</span></h3>";
   h += "<div id=\"qans-chips\" style=\"display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px\"></div>";
   h += "<div id=\"qans-rows\"></div>";
   h += "<div id=\"qans-more\"></div>";
@@ -7420,6 +7421,10 @@ function qAnsRenderRows() {
 }
 function qAnsSetFilter(id) { qAnsLogFilter = id; qAnsLogShown = 50; qAnsRenderChips(); qAnsRenderRows(); }
 function qAnsMore() { qAnsLogShown += 50; qAnsRenderRows(); }
+/* ===== تنقّل مباشر لسجل الردود (بناء 1250): بلاطة الرئيسية وزر أعلى الجودة ===== */
+let qAnsScrollPending = false;
+function scrollToAnswersLog() { const el = document.querySelector("#answersLog"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
+function openAnswersLog() { qAnsScrollPending = true; switchTab("quality"); }
 async function renderQualityManager(body) {
   const now = new Date();
   const first = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-01";
@@ -7446,7 +7451,7 @@ async function renderQualityManager(body) {
     h += "<div id=\"quality-list-" + r.id + "\"" + (qualityOpenSet.has(r.id) ? " style=\"display:block\"" : " class=\"hidden\" style=\"display:none\"") + "><h3>" + (r.id === me.id ? "أسئلتي المفتوحة" : "أسئلة " + esc(r.name) + " المفتوحة") + " (" + list.length + ")</h3>" + list.map(q => qualityCardHtml(q, cmap[q.client_id], r.id === me.id)).join("") + "</div>";
   });
   if (!anyOpen && !myOpenQ.length) h += "<p class=\"muted\">ما كاش أسئلة مفتوحة عند الفريق ✅</p>";
-  body.innerHTML = qMineTopHtml + h;
+  body.innerHTML = "<div style=\"margin-bottom:10px\"><button class=\"btn small\" type=\"button\" onclick=\"scrollToAnswersLog()\">📜 سجل الردود</button></div>" + qMineTopHtml + h;
   const myQBox = document.querySelector("#quality-mine-top") || document.querySelector("#quality-list-" + me.id);
   if (myQBox) myQBox.insertAdjacentHTML("afterend", qualityFutureHtml());
   else body.insertAdjacentHTML("beforeend", qualityFutureHtml());
@@ -7457,6 +7462,7 @@ async function renderQualityManager(body) {
   renderQualityFutureNext();
   qAnsRenderChips();
   qAnsRenderRows();
+  if (qAnsScrollPending) { qAnsScrollPending = false; setTimeout(scrollToAnswersLog, 80); }
 }
 const hqBtn = document.querySelector("#home-goto-quality");
 if (hqBtn) hqBtn.addEventListener("click", () => switchTab("quality"));
@@ -8229,12 +8235,14 @@ function renderHomeCommand() {
   const items = [{ k: "owner", l: "👑 حساب المالك", cls: "btn" }];
   if (isManager()) items.push({ k: "director", l: "📋 نشاط المدير", cls: "btn secondary" }, { k: "blueprint", l: "🗂️ مخطط الوكالة", cls: "btn secondary" });
   items.push({ k: "decisions", l: "📜 سجل القرارات", cls: "btn secondary" });
+  items.push({ k: "answerslog", l: "📜 سجل الردود", cls: "btn secondary" });
   if (isManager()) items.push({ k: "evalquality", l: "⭐ تقييم الجودة", cls: "btn secondary" });
   const box = $("#home-command-btns"); if (!box) return;
   box.innerHTML = items.map(i => `<button class="${i.cls}" type="button" data-cc="${i.k}" style="padding:12px 8px">${i.l}</button>`).join("");
   $$("#home-command-btns [data-cc]").forEach(b => b.addEventListener("click", () => {
     const k = b.dataset.cc;
     if (k === "decisions") { switchTab("owner"); setTimeout(() => { const el = $("#owner-decisions"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }, 400); }
+    else if (k === "answerslog") { openAnswersLog(); }
     else switchTab(k);
   }));
 }
