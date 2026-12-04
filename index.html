@@ -302,6 +302,10 @@ nav.tabs button.active{ background:#efe9fd; }
       <div id="mkt-robots"></div>
       <h3 style="margin:16px 0 8px">قائمة الجودة (ISO) — لكل منشور</h3>
       <div class="card" id="mkt-checklist"></div>
+      <h3 style="margin:16px 0 8px">🗓️ خطة النشر — الإيقاع الأسبوعي لكل قناة</h3>
+      <div id="mkt-pubplan"></div>
+      <h3 style="margin:16px 0 8px">🗺️ خارطة الطريق 90 يوم</h3>
+      <div id="mkt-roadmap"></div>
     </section>
     <section id="tab-director" class="tabview hidden">
       <h2 class="viewtitle">📋 نشاط المدير</h2>
@@ -1546,7 +1550,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1040";
+const BUILD_ID = "20261204-1050";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6990,10 +6994,63 @@ async function renderMktNumbers() {
     camp.innerHTML = html || "<div class=\"card\"><h3 style=\"margin-top:0\">📣 حملات البث</h3><p class=\"muted\">لا حملات بعد — روبوت البث يجهّز أول حملة في أول تشغيل.</p></div>";
   }
 }
+const MKT_PUBPLAN = [
+  { icon: "📘", name: "فيسبوك", rhythm: "منشور يومياً 19:20 — الجمعة راحة", content: "السبت: عرض الأسبوع · الأحد: اكتشاف وجهة · الاثنين: العمرة · الثلاثاء: تعليمي (بلا بيع) · الأربعاء: تذاكر وتأشيرات · الخميس: جانت أو إسطنبول بالتناوب", owner: "روبوت النشر يجهّز مسودة ← موافقة المدير ← النشر", st: "ok", stLabel: "نشط" },
+  { icon: "💬", name: "واتساب", rhythm: "الروبوت 24/24 + حملات بث (حملتين في الأسبوع كحد أقصى)", content: "روبوت Kapso يجاوب ويبيع من الكاتالوج، القناة تنشر العروض، وروبوت البث يحلّل الردود والمداخيل مع كل دورة", owner: "روبوت واتساب + روبوت البث", st: "wip", stLabel: "الكاتالوج والقناة في الإطلاق" },
+  { icon: "🎵", name: "تيك توك", rhythm: "3 فيديوهات/أسبوع (الاثنين · الأربعاء · الجمعة — 19:30)", content: "فيديوهات العروض القوية: إسطنبول، العمرة، جانت، الصين", owner: "الفريق + مساعدة Muse في الإنتاج", st: "ok", stLabel: "نشط" },
+  { icon: "📸", name: "إنستغرام", rhythm: "3 ريلز/أسبوع", content: "نفس فيديوهات تيك توك بصيغة ريلز + ستوريات العروض اليومية", owner: "الفريق", st: "wait", stLabel: "يبدأ بعد الربط" },
+  { icon: "▶️", name: "يوتيوب", rhythm: "شورتس باستمرار + فيديوان طويلان/شهر", content: "الشورتس معاد تدويرها من الريلز، والفيديوهات الطويلة عروض مفصّلة بالعربية والفرنسية", owner: "الفريق + Muse", st: "ok", stLabel: "نشط" },
+  { icon: "📍", name: "ملف Google التجاري", rhythm: "منشور واحد/أسبوع + طلب تقييم بعد كل رحلة", content: "عروض وأخبار الوكالة على خرائط وبحث Google — الهدف: 30 تقييم في 60 يوم", owner: "Muse + الفريق", st: "wip", stLabel: "نشط — برنامج التقييمات" },
+  { icon: "🛒", name: "واد كنيس (Ouedkniss)", rhythm: "3 إعلانات/أسبوع — مجاني", content: "أقوى 3 عروض حالية في قسم الخدمات/الأسفار، وكل إعلان يوجّه لواتساب الوكالة", owner: "الفريق", st: "wip", stLabel: "للإطلاق" },
+  { icon: "🌐", name: "الموقع الإلكتروني", rhythm: "مزامنة في نفس اليوم", content: "كل عرض جديد يفعَّل في لوحة العروض ينشر في الموقع في نفس اليوم — صفر عرض في الموقع غير نشط في المنصة", owner: "الفريق (إدارة الموقع)", st: "wip", stLabel: "نشط" }
+];
+const MKT_ROADMAP = [
+  { month: "ديسمبر 2026 — الانطلاق", items: [
+    "إسطنبول رأس السنة (20–27 ديسمبر) + دفع عمرة ديسمبر: حملات مركّزة على كل القنوات",
+    "إطلاق كاتالوج واتساب وقناة واتساب الرسمية",
+    "إكمال ربط إنستغرام بصفحة فيسبوك (يفتح ريلز إنستغرام وروبوت ماسنجر الكامل)"
+  ] },
+  { month: "جانفي 2027 — آجال ومراجعة", items: [
+    "11 جانفي 2027: آخر أجل UGRAD — أسبوع الدفع الأخير قبل الأجل (إعلانات + بث واتساب + ستوريات)",
+    "انطلاقات عمرة جانفي (4 جانفي، 17–31 جانفي) في كل القنوات",
+    "أول مراجعة PDCA شهرية — أول خميس من الشهر: الأرقام مقابل الأهداف وتصحيح الإيقاع"
+  ] },
+  { month: "منتصف فيفري 2027 — رمضان", items: [
+    "إطلاق حملة رمضان: عمرة رمضان ابتداءً من 225,000 دج، والإقامة الطويلة 45–55 يوم ابتداءً من 295,000 دج",
+    "رمضان يبدأ حوالي 18 فيفري 2027 — الحملة تنطلق قبلها بأسبوعين على الأقل"
+  ] },
+  { month: "مارس 2027 — مراجعة 90 يوم", items: [
+    "مراجعة 90 يوم مقابل الأهداف: تحويل واتساب 5% · 30 تقييم Google · تيك توك 3,000 متابع · إنستغرام 6,000 متابع",
+    "قرارات التحسين: القنوات اللي ما جابتش نتيجة تتوقف أو يتغيّر إيقاعها (دورة PDCA كاملة)"
+  ] }
+];
+function renderMktPubplan() {
+  const box = document.querySelector("#mkt-pubplan");
+  if (!box) return;
+  box.innerHTML = MKT_PUBPLAN.map(r =>
+    "<div class=\"card\" style=\"margin-bottom:8px\">" +
+    "<div style=\"display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:flex-start\"><strong>" + r.icon + " " + esc(r.name) + "</strong>" + mktBadge(r.st, r.stLabel) + "</div>" +
+    "<div style=\"margin-top:4px\">⏰ " + esc(r.rhythm) + "</div>" +
+    "<div class=\"muted\" style=\"margin-top:4px\">" + esc(r.content) + "</div>" +
+    "<div class=\"muted\" style=\"margin-top:4px;font-size:13px\">المسؤول: " + esc(r.owner) + "</div>" +
+    "</div>").join("");
+}
+function renderMktRoadmap() {
+  const box = document.querySelector("#mkt-roadmap");
+  if (!box) return;
+  box.innerHTML = MKT_ROADMAP.map(m =>
+    "<div class=\"card\" style=\"margin-bottom:8px;border-inline-start:4px solid #b45309\">" +
+    "<strong>🗓️ " + esc(m.month) + "</strong>" +
+    m.items.map(i => "<div style=\"padding:5px 0;border-bottom:1px solid #f0ebe2\">▸ " + esc(i) + "</div>").join("") +
+    "</div>").join("") +
+    "<p class=\"muted\" style=\"font-size:13px\">خارطة إرشادية (عرض فقط) — تُراجع في اجتماع PDCA الشهري وتتحدث بقرارات المدير.</p>";
+}
 async function renderMarketing() {
   renderMktAccounts();
   renderMktRobots();
   renderMktChecklist();
+  renderMktPubplan();
+  renderMktRoadmap();
   await renderMktNumbers();
 }
 </script>
