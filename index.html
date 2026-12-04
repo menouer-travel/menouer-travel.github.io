@@ -3409,6 +3409,28 @@ async function fillBulletinCommissions() {
    باش التقييم ما يتضخمش، وعمولات الوصل تبقى كيما هي)، جودة 20 (ناقص 5 لكل حادثة/تبرير مرفوض)،
    تقارير 10 (نسبة أيام التقارير). علاوة الجودة القديمة (3 000) مدمجة هنا في نقطة الجودة —
    ما تتزادش وحدها فوق البريم. إذا الظرف = 0، البريم تبقى يدوية كيما قبل. */
+function elapsedSchedDays(emp, b, sched) {
+  /* قرار صابر 05/12/2026: التقييم يتحسب غير على أيام العمل اللي فاتت من الشهر الجاري،
+     ماشي على الشهر كامل — والجمعة ما تتحسب لحتى واحد (الوكالة مغلقة)، والسبت ما يتحسبش
+     للمحاسبة (خدمتها أحد–خميس). الأشهر اللي فاتت تبقى على مجموع الشهر كامل كيما هي. */
+  const today = finDateStr(new Date());
+  if (today < b.first) return 0;
+  if (today >= b.next) return sched;
+  const acct = emp.id === 4 || emp.role === "accounting";
+  const isWork = wd => wd !== 5 && (!acct || wd !== 6);
+  const parts = b.first.split("-").map(Number);
+  const y = parts[0], m0 = parts[1] - 1;
+  const lastDay = new Date(y, m0 + 1, 0).getDate();
+  const todayD = Number(today.slice(8, 10));
+  let full = 0, elapsed = 0;
+  for (let d = 1; d <= lastDay; d++) {
+    if (!isWork(new Date(y, m0, d).getDay())) continue;
+    full++;
+    if (d <= todayD) elapsed++;
+  }
+  if (!full) return sched;
+  return Math.round(sched * elapsed / full * 100) / 100;
+}
 async function fillBulletinPrime() {
   const nameEl = $("#bul-name"), perEl = $("#bul-period"), noteEl = $("#bul-prime-note");
   if (!nameEl || !perEl || !perEl.value) return;
@@ -3421,13 +3443,14 @@ async function fillBulletinPrime() {
     if (!envelope) envelope = Number($("#bul-prime").value || 0);
     if (!envelope) { bulletinPrime = null; if (noteEl) noteEl.textContent = ""; bulletinRefresh(); return; }
     const sched = (SCHED_DAYS_BY_EMP[emp.id] || schedDaysForName(nameEl.value)) || 26;
+    const schedEff = elapsedSchedDays(emp, b, sched);
     let arows = [];
     try { arows = await apiGet("attendance?select=late_minutes,early_minutes,status,work_date,check_in&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500") || []; }
     catch (e) { arows = await apiGet("attendance?select=late_minutes,status,work_date,check_in&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500") || []; }
     const attended = arows.filter(x => x.check_in || x.status === "present" || x.status === "late").length;
     const absDays = arows.filter(x => x.status === "absent_unjustified" || x.status === "absent_justified").length;
     const lateTot = arows.reduce((s, x) => s + Number(x.late_minutes || 0) + Number(x.early_minutes || 0), 0);
-    const attRatio = sched > 0 ? attended / sched : 0;
+    const attRatio = schedEff > 0 ? Math.min(1, attended / schedEff) : (attended > 0 ? 1 : 0);
     const attScore = Math.max(0, attRatio * 40 - Math.floor(lateTot / 30));
     const pays = await apiGet("payments?select=amount,cost,created_at,bookings!inner(stage,created_by_id,clients(assigned_employee_id))&limit=1000") || [];
     const profitBy = {}; let anyPay = false, mySales = 0;
@@ -3450,7 +3473,7 @@ async function fillBulletinPrime() {
     try {
       const reps = await apiGet("reports?select=author_employee_id,created_at&created_at=gte." + b.first + "T00:00:00&created_at=lt." + b.next + "T00:00:00&limit=1000") || [];
       if (!reps.length) repScore = 10 * attRatio;
-      else { const days = new Set(reps.filter(r => r.author_employee_id === emp.id).map(r => String(r.created_at).slice(0, 10))); repScore = Math.min(10, 10 * (sched > 0 ? days.size / sched : 0)); }
+      else { const days = new Set(reps.filter(r => r.author_employee_id === emp.id).map(r => String(r.created_at).slice(0, 10))); repScore = Math.min(10, 10 * (schedEff > 0 ? days.size / schedEff : 0)); }
     } catch (e) { repScore = 10 * attRatio; }
     const total = attScore + prodScore + qualScore + repScore;
     const earned = Math.round(envelope * total / 100);
@@ -7960,13 +7983,14 @@ async function renderDirector() {
 /* ===== ⭐ تقييم حسب نظام الجودة — نفس صيغ علاوة المردودية (fillBulletinPrime) محسوبة مباشرة ===== */
 async function evalqCompute(emp, b, pays) {
   const sched = (SCHED_DAYS_BY_EMP[emp.id] || schedDaysForName(emp.name)) || 26;
+  const schedEff = elapsedSchedDays(emp, b, sched);
   let arows = [];
   try { arows = await apiGet("attendance?select=late_minutes,early_minutes,status,work_date,check_in&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500") || []; }
   catch (e) { arows = await apiGet("attendance?select=late_minutes,status,work_date,check_in&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500") || []; }
   const attended = arows.filter(x => x.check_in || x.status === "present" || x.status === "late").length;
   const absDays = arows.filter(x => x.status === "absent_unjustified" || x.status === "absent_justified").length;
   const lateTot = arows.reduce((s2, x) => s2 + Number(x.late_minutes || 0) + Number(x.early_minutes || 0), 0);
-  const attRatio = sched > 0 ? attended / sched : 0;
+  const attRatio = schedEff > 0 ? Math.min(1, attended / schedEff) : (attended > 0 ? 1 : 0);
   const attScore = Math.max(0, attRatio * 40 - Math.floor(lateTot / 30));
   const profitBy = {}; let anyPay = false, mySales = 0;
   pays.forEach(p => { const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; anyPay = true; const owner = (bk.clients && bk.clients.assigned_employee_id && bk.clients.assigned_employee_id !== 1) ? bk.clients.assigned_employee_id : bk.created_by_id; if (!owner) return; profitBy[owner] = (profitBy[owner] || 0) + Number(p.amount || 0) - Number(p.cost || 0); if (owner === emp.id) mySales++; });
@@ -7988,10 +8012,10 @@ async function evalqCompute(emp, b, pays) {
   try {
     const reps = await apiGet("reports?select=author_employee_id,created_at&created_at=gte." + b.first + "T00:00:00&created_at=lt." + b.next + "T00:00:00&limit=1000") || [];
     if (!reps.length) repScore = 10 * attRatio;
-    else { const days = new Set(reps.filter(r => r.author_employee_id === emp.id).map(r => String(r.created_at).slice(0, 10))); repDays = days.size; repScore = Math.min(10, 10 * (sched > 0 ? days.size / sched : 0)); }
+    else { const days = new Set(reps.filter(r => r.author_employee_id === emp.id).map(r => String(r.created_at).slice(0, 10))); repDays = days.size; repScore = Math.min(10, 10 * (schedEff > 0 ? days.size / schedEff : 0)); }
   } catch (e) { repScore = 10 * attRatio; }
   const total = attScore + prodScore + qualScore + repScore;
-  return { sched, attended, absDays, lateTot, attScore, prodScore, qualScore, repScore, repDays, total, mySales, myProfit, fqAsked, fqAnswered, errors };
+  return { sched, schedEff, attended, absDays, lateTot, attScore, prodScore, qualScore, repScore, repDays, total, mySales, myProfit, fqAsked, fqAnswered, errors };
 }
 async function evalqShow(emp, b) {
   const box = document.querySelector("#evalq-result");
@@ -8005,10 +8029,10 @@ async function evalqShow(emp, b) {
     const bar = (label, score, max) => { const pct = Math.max(0, Math.min(100, Math.round(100 * score / max))); const col = pct >= 75 ? "#166534" : (pct >= 55 ? "#92400e" : "#991b1b"); return "<div class=\"card\" style=\"margin-bottom:8px\"><div style=\"display:flex;justify-content:space-between;gap:8px\"><strong>" + label + "</strong><span style=\"font-weight:800;color:" + col + "\">" + r1(score) + " / " + max + "</span></div><div style=\"height:8px;background:#f0ebe2;border-radius:99px;margin:8px 0 2px;overflow:hidden\"><div style=\"height:100%;width:" + pct + "%;background:" + col + ";border-radius:99px\"></div></div></div>"; };
     box.innerHTML =
       "<div class=\"card\" style=\"border:2px solid #0b3d66;margin-bottom:10px\"><div style=\"display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap\"><strong>⭐ " + esc(emp.name) + " — تقييم شهر " + b.first.slice(0, 7) + "</strong><span style=\"font-weight:800;font-size:17px\">" + r1(r.total) + " / 100 — أي " + r1(r.total / 10) + " / 10</span></div>" +
-      "<div class=\"muted\" style=\"margin-top:4px;font-size:13px\">نفس صيغة وصل الراتب بالضبط — الشهر ما زال جارٍ والنقطة تتحدث مع كل بيانات جديدة.</div></div>" +
+      "<div class=\"muted\" style=\"margin-top:4px;font-size:13px\">نفس صيغة وصل الراتب بالضبط — الشهر ما زال جارٍ والنقطة تتحدث مع كل بيانات جديدة — والتقييم يتحسب غير على أيام العمل اللي فاتت من الشهر (الجمعة ما تتحسبش).</div></div>" +
       bar("الحضور — Présence", r.attScore, 40) + bar("الإنتاج — Production", r.prodScore, 30) + bar("الجودة — Qualité", r.qualScore, 20) + bar("التقارير — Rapports", r.repScore, 10) +
       "<div class=\"card\"><strong>عدادات التفاصيل</strong><div style=\"margin-top:6px;line-height:1.9\">" +
-      "📅 أيام مبرمجة: <strong>" + r.sched + "</strong> · أيام حضور: <strong>" + r.attended + "</strong> · أيام غياب: <strong>" + r.absDays + "</strong> · دقائق تأخر/مغادرة مبكرة: <strong>" + r.lateTot + "</strong><br>" +
+      "📅 أيام مبرمجة: <strong>" + r.sched + "</strong> · أيام عمل فاتت من الشهر: <strong>" + r1(r.schedEff) + "</strong> · أيام حضور: <strong>" + r.attended + "</strong> · أيام غياب: <strong>" + r.absDays + "</strong> · دقائق تأخر/مغادرة مبكرة: <strong>" + r.lateTot + "</strong><br>" +
       "💰 مبيعاتي (دفعات على زبائن مسندين لي): <strong>" + r.mySales + "</strong> · ربحها: <strong>" + Number(r.myProfit).toLocaleString("fr-FR") + " دج</strong><br>" +
       "❓ أسئلة الجودة: مطروحة <strong>" + r.fqAsked + "</strong> · مجابة <strong>" + r.fqAnswered + "</strong>" + (r.fqAsked ? " (" + Math.round(100 * r.fqAnswered / r.fqAsked) + "%)" : "") + " · أخطاء (حوادث + استجوابات بلا تبرير): <strong>" + r.errors + "</strong><br>" +
       "📝 أيام تقارير مكتوبة هاد الشهر: <strong>" + r.repDays + "</strong></div></div>";
