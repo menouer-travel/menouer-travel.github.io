@@ -1831,7 +1831,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1210";
+const BUILD_ID = "20261204-1220";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -8356,6 +8356,142 @@ renderNotifications = async function () {
   await _wbOrigRenderNotifications();
   await wbInjectBar();
 };
+</script>
+
+<script>
+/* ===== روبوت النقر — تشغيل تلقائي للإرسال الجماعي winback (بناء 20261204-1220) ===== */
+let wbAuto = false;      // التشغيل التلقائي خدام ولا لا
+let wbTimer = null;      // مؤقت التقدم التلقائي (setTimeout متسلسل)
+let wbBlocked = false;   // المتصفح حجب فتح النافذة
+
+function wbAutoDelay() {
+  const d = Number(window.WB_AUTO_DELAY_MS);
+  return d > 0 ? d : 6000;
+}
+
+function wbAutoStopTimer() {
+  if (wbTimer) { clearTimeout(wbTimer); wbTimer = null; }
+}
+
+function wbAutoArm() {
+  wbAutoStopTimer();
+  wbTimer = setTimeout(wbAutoTick, wbAutoDelay());
+}
+
+async function wbAutoTick() {
+  wbTimer = null;
+  if (!wbAuto || !wbSeq || wbSeq.done) return;
+  await wbNext();
+}
+
+function wbAutoPlay() {
+  if (!wbSeq || wbSeq.done) return;
+  wbBlocked = false;
+  wbAuto = true;
+  wbRenderBar(0);
+  wbAutoArm();
+}
+
+function wbAutoPause() {
+  wbAuto = false;
+  wbAutoStopTimer();
+  if (wbSeq && !wbSeq.done) wbRenderBar(0);
+}
+
+wbOpenCurrent = function () {
+  const it = wbSeq.items[wbSeq.idx];
+  const w = window.open("https://wa.me/" + it.phone + "?text=" + encodeURIComponent(it.text), "mt_bulk_send");
+  if (!w) {
+    wbBlocked = true;
+    wbAutoPause();
+    return;
+  }
+  wbBlocked = false;
+  wbSeq.sent = wbSeq.idx + 1;
+};
+
+wbNext = async function () {
+  if (!wbSeq || wbSeq.done) return;
+  const it = wbSeq.items[wbSeq.idx];
+  try { await apiPatch("notifications?id=eq." + it.id, { is_read: true }); } catch (e) {}
+  wbSeq.doneIds.push(it.id);
+  wbSeq.idx++;
+  if (wbSeq.idx >= wbSeq.items.length) {
+    wbAuto = false;
+    wbAutoStopTimer();
+    wbSeq.done = true;
+    wbRenderBar(0);
+    if (typeof refreshNotifBadge === "function") { try { refreshNotifBadge(); } catch (e) {} }
+    if (typeof renderNotifications === "function") { try { await renderNotifications(); } catch (e) {} }
+    return;
+  }
+  wbOpenCurrent();
+  wbRenderBar(0);
+  if (wbAuto && !wbBlocked) wbAutoArm();
+};
+
+const _wb1220Stop = wbStop;
+wbStop = function () {
+  wbAuto = false;
+  wbAutoStopTimer();
+  wbBlocked = false;
+  _wb1220Stop();
+};
+
+const _wb1220Start = wbStart;
+wbStart = async function () {
+  wbAuto = false;
+  wbAutoStopTimer();
+  wbBlocked = false;
+  await _wb1220Start();
+};
+
+wbRenderBar = function (idleCount) {
+  const bar = wbBarEl();
+  if (!bar) return;
+  if (wbSeq && wbSeq.done) {
+    bar.innerHTML = "<div class=\"card\" style=\"border:2px solid var(--accent);text-align:center;font-weight:700\">كملت الكل ✅</div>";
+    return;
+  }
+  if (wbSeq) {
+    const total = wbSeq.items.length;
+    const cur = wbSeq.items[wbSeq.idx];
+    let h = "<div class=\"card\" style=\"border:2px solid var(--accent)\">"
+      + "<div style=\"font-weight:700;margin-bottom:6px\">📤 الإرسال الجماعي — أرسلت " + wbSeq.sent + " من " + total + (wbAuto ? " — 🤖 التشغيل التلقائي خدام" : "") + "</div>";
+    if (wbBlocked) {
+      h += "<div style=\"color:#b00020;font-weight:700;margin-bottom:8px\">⚠️ المتصفح حجب الفتح — اضغطي التالي يدويًا</div>";
+    }
+    h += "<div class=\"muted\" style=\"margin-bottom:8px\">الزبون الحالي: <span dir=\"ltr\">" + esc(cur.phone) + "</span> — "
+      + (wbAuto ? "الروبوت يبدل للزبون اللي بعدو وحدو؛ اضغطي زر الإرسال في واتساب قبل ما يتبدل" : "كي تبعث الرسالة في واتساب، ارجع واضغط «التالي»")
+      + "</div>";
+    if (wbAuto) {
+      h += "<div class=\"rowline\"><button class=\"btn grow\" type=\"button\" onclick=\"wbAutoPause()\">⏸️ إيقاف مؤقت</button>"
+        + "<button class=\"btn secondary\" type=\"button\" onclick=\"wbStop()\">⏹️ إيقاف</button></div>";
+    } else {
+      h += "<div class=\"rowline\"><button class=\"btn grow\" type=\"button\" onclick=\"wbNext()\">التالي ⏭️</button>"
+        + "<button class=\"btn\" type=\"button\" onclick=\"wbAutoPlay()\">▶️ تشغيل تلقائي</button>"
+        + "<button class=\"btn secondary\" type=\"button\" onclick=\"wbStop()\">⏹️ إيقاف</button></div>";
+    }
+    h += "</div>";
+    bar.innerHTML = h;
+    return;
+  }
+  if (idleCount >= 2) {
+    bar.innerHTML = "<button class=\"btn block\" type=\"button\" style=\"margin-bottom:12px;padding:14px\" onclick=\"wbStart()\">📤 إرسال الكل بنقرة واحدة (" + idleCount + ")</button>";
+  } else {
+    bar.innerHTML = "";
+  }
+};
+
+if (typeof switchTab === "function") {
+  const _wb1220SwitchTab = switchTab;
+  switchTab = function (id) {
+    if (id !== "notifications") { wbAuto = false; wbAutoStopTimer(); }
+    const r = _wb1220SwitchTab.apply(this, arguments);
+    if (typeof currentTab !== "undefined" && currentTab !== "notifications") { wbAuto = false; wbAutoStopTimer(); }
+    return r;
+  };
+}
 </script>
 </body>
 </html>
