@@ -1831,7 +1831,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1200";
+const BUILD_ID = "20261204-1210";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -8226,6 +8226,136 @@ function openSocialDetail(key) {
   det.classList.remove("hidden");
   $("#social-back").addEventListener("click", () => renderSocial());
 }
+</script>
+
+<script>
+/* ===== إرسال جماعي بنقرة واحدة — إشعارات الاسترجاع winback (بناء 20261204-1210) ===== */
+let wbSeq = null;   // {items:[{id,phone,text}], idx, doneIds:[...]}
+
+function wbParseNotif(n) {
+  const msg = String((n && n.message) || "");
+  const marker = "في واتساب:\n";
+  const i = msg.indexOf(marker);
+  if (i < 0) return null;
+  const head = msg.slice(0, i);
+  const text = msg.slice(i + marker.length).trim();
+  if (!text) return null;
+  let phone = "";
+  const groups = head.match(/\(([^()]*)\)/g) || [];
+  for (let k = groups.length - 1; k >= 0; k--) {
+    const d = groups[k].replace(/\D/g, "");
+    if (d.length >= 9) { phone = d; break; }
+  }
+  if (!phone) { const m = head.match(/(\+?213\d{9}|0\d{9})/); if (m) phone = m[1].replace(/\D/g, ""); }
+  if (!phone) return null;
+  let intl = phone;
+  if (intl.indexOf("00213") === 0) intl = intl.slice(2);
+  else if (intl.charAt(0) === "0") intl = "213" + intl.slice(1);
+  else if (intl.length === 9) intl = "213" + intl;
+  if (!/^213\d{9}$/.test(intl)) return null;
+  return { id: n.id, phone: intl, text: text };
+}
+
+async function wbCollect() {
+  const rows = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&type=eq.winback&is_read=eq.false&order=created_at.asc&limit=200") || [];
+  return rows.map(wbParseNotif).filter(Boolean);
+}
+
+function wbBarEl() {
+  const list = document.getElementById("notifications-list");
+  if (!list) return null;
+  let bar = document.getElementById("wb-bulk-bar");
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.id = "wb-bulk-bar";
+    list.insertBefore(bar, list.firstChild);
+  }
+  return bar;
+}
+
+function wbRenderBar(idleCount) {
+  const bar = wbBarEl();
+  if (!bar) return;
+  if (wbSeq && wbSeq.done) {
+    bar.innerHTML = "<div class=\"card\" style=\"border:2px solid var(--accent);text-align:center;font-weight:700\">كملت الكل ✅</div>";
+    return;
+  }
+  if (wbSeq) {
+    const total = wbSeq.items.length;
+    const cur = wbSeq.items[wbSeq.idx];
+    bar.innerHTML = "<div class=\"card\" style=\"border:2px solid var(--accent)\">"
+      + "<div style=\"font-weight:700;margin-bottom:6px\">📤 الإرسال الجماعي — أرسلت " + wbSeq.sent + " من " + total + "</div>"
+      + "<div class=\"muted\" style=\"margin-bottom:8px\">الزبون الحالي: <span dir=\"ltr\">" + esc(cur.phone) + "</span> — كي تبعث الرسالة في واتساب، ارجع واضغط «التالي»</div>"
+      + "<div class=\"rowline\"><button class=\"btn grow\" type=\"button\" onclick=\"wbNext()\">التالي ⏭️</button>"
+      + "<button class=\"btn secondary\" type=\"button\" onclick=\"wbStop()\">إيقاف</button></div></div>";
+    return;
+  }
+  if (idleCount >= 2) {
+    bar.innerHTML = "<button class=\"btn block\" type=\"button\" style=\"margin-bottom:12px;padding:14px\" onclick=\"wbStart()\">📤 إرسال الكل بنقرة واحدة (" + idleCount + ")</button>";
+  } else {
+    bar.innerHTML = "";
+  }
+}
+
+async function wbInjectBar() {
+  if (!me) return;
+  try {
+    if (wbSeq && wbSeq.done) {
+      const items = await wbCollect();
+      const fresh = items.filter(it => wbSeq.doneIds.indexOf(it.id) < 0);
+      if (fresh.length >= 2) { wbSeq = null; wbRenderBar(fresh.length); return; }
+      wbRenderBar(0);
+      return;
+    }
+    if (wbSeq) { wbRenderBar(0); return; }
+    const items = await wbCollect();
+    wbRenderBar(items.length);
+  } catch (e) { /* الشريط الإضافي ما يوقفش تبويب الإشعارات */ }
+}
+
+async function wbStart() {
+  try {
+    const items = await wbCollect();
+    if (!items.length) { wbRenderBar(0); return; }
+    wbSeq = { items: items, idx: 0, sent: 0, done: false, doneIds: [] };
+    wbOpenCurrent();
+    wbRenderBar(0);
+  } catch (e) { toast(e.message); }
+}
+
+function wbOpenCurrent() {
+  const it = wbSeq.items[wbSeq.idx];
+  window.open("https://wa.me/" + it.phone + "?text=" + encodeURIComponent(it.text), "_blank");
+  wbSeq.sent = wbSeq.idx + 1;
+}
+
+async function wbNext() {
+  if (!wbSeq || wbSeq.done) return;
+  const it = wbSeq.items[wbSeq.idx];
+  try { await apiPatch("notifications?id=eq." + it.id, { is_read: true }); } catch (e) {}
+  wbSeq.doneIds.push(it.id);
+  wbSeq.idx++;
+  if (wbSeq.idx >= wbSeq.items.length) {
+    wbSeq.done = true;
+    wbRenderBar(0);
+    if (typeof refreshNotifBadge === "function") { try { refreshNotifBadge(); } catch (e) {} }
+    if (typeof renderNotifications === "function") { try { await renderNotifications(); } catch (e) {} }
+    return;
+  }
+  wbOpenCurrent();
+  wbRenderBar(0);
+}
+
+function wbStop() {
+  wbSeq = null;
+  if (typeof renderNotifications === "function") renderNotifications();
+}
+
+const _wbOrigRenderNotifications = renderNotifications;
+renderNotifications = async function () {
+  await _wbOrigRenderNotifications();
+  await wbInjectBar();
+};
 </script>
 </body>
 </html>
