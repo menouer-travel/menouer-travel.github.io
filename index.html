@@ -244,6 +244,11 @@ nav.tabs button.active{ background:#efe9fd; }
         <h3 style="margin-top:0">مهامي اليوم — رادار المتابعة</h3>
         <div id="home-radar-body"><p class="muted">جارٍ التحميل…</p></div>
       </div>
+      <div class="card" id="home-quality-card" style="border:1.5px solid #d97706">
+        <h3 style="margin-top:0">❓ أسئلة نظام الجودة <span id="home-quality-badge" class="hidden" style="display:inline-block;background:#dc2626;color:#fff;border-radius:999px;padding:0 9px;font-size:13px;vertical-align:middle">0</span></h3>
+        <p class="muted">أسئلة متابعة الزبائن من نظام الجودة (ISO) — أجب عليها كاملة: نسبة الرد تاعك تدخل في محور «الجودة» (20 نقطة) في كشف الراتب، وكل جواب يحدّث ملف الزبون آلياً.</p>
+        <button class="btn" type="button" id="home-goto-quality">فتح الأسئلة والرد عليها</button>
+      </div>
       <div class="card" id="home-msg-card">
         <h3 style="margin-top:0">✉️ إرسال رسالة — للفريق</h3>
         <label class="flabel">لمن؟</label><select id="home-msg-to" class="finput"></select>
@@ -279,6 +284,11 @@ nav.tabs button.active{ background:#efe9fd; }
         <h3>التنقل السريع — كل الأقسام</h3>
         <div id="home-nav" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px"></div>
       </div>
+    </section>
+    <section id="tab-quality" class="tabview hidden">
+      <h2 class="viewtitle">❓ أسئلة نظام الجودة</h2>
+      <p class="muted">نظام الجودة (ISO): كل سؤال يخص متابعة زبون. الجواب يتسجل ويتحسب في محور «الجودة» في كشف الراتب، ويحدّث ملف الزبون آلياً: «حجز» = تحويل الزبون، «لم يرد» = تذكير غداً، وباقي الأجوبة = تذكير بعد 3 أيام.</p>
+      <div id="quality-body"><p class="muted">جارٍ التحميل…</p></div>
     </section>
     <section id="tab-dashboard" class="tabview hidden">
       <h2 class="viewtitle">لوحة القيادة</h2>
@@ -1508,7 +1518,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261203-1800";
+const BUILD_ID = "20261204-0930";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1704,6 +1714,7 @@ function permTab(emp, id) {
   switch (id) {
     case "home": case "notifications": case "requests": return true;
     case "mydash": return true;
+    case "quality": return true;
     case "clients": return emp.role === "accounting";
     case "bookings": case "offers": case "reports": return true;
     case "payments": return emp.role === "accounting";
@@ -1726,6 +1737,7 @@ function clientsScope() {
 }
 const TABS = [
   { id: "home",          label: "الرئيسية",     show: () => canTab("home") },
+  { id: "quality",       label: "أسئلة الجودة", show: () => canTab("quality") },
   { id: "dashboard",     label: "لوحة القيادة", show: () => canTab("dashboard") },
   { id: "mydash",        label: "لوحتي",       show: () => canTab("mydash") },
   { id: "clients",       label: "الزبائن",      show: () => canTab("clients") },
@@ -1758,7 +1770,7 @@ function switchTab(id) {
   $$(".tabview").forEach(v => v.classList.add("hidden"));
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
-  ({ home: renderHome, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
+  ({ home: renderHome, quality: renderQuality, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
      payments: renderPayments, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
      notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
@@ -3083,7 +3095,11 @@ async function fillBulletinPrime() {
     let errors = 0;
     try { const incs = await apiGet("incidents?select=id&employee_id=eq." + emp.id + "&incident_date=gte." + b.first + "&incident_date=lt." + b.next + "&limit=200") || []; errors += incs.length; } catch (e) {}
     try { const qs = await apiGet("hr_questionnaires?select=id,created_at&employee_id=eq." + emp.id + "&status=eq.unjustified&limit=200") || []; errors += qs.filter(q => { const d = String(q.created_at).slice(0, 10); return d >= b.first && d < b.next; }).length; } catch (e) {}
-    const qualScore = Math.max(0, 20 - 5 * errors);
+    let fqAsked = 0, fqAnswered = 0;
+    try { const fqs = await apiGet("followup_questions?select=answer,created_at&employee_id=eq." + emp.id + "&limit=500") || []; fqs.forEach(q => { const d = String(q.created_at).slice(0, 10); if (d >= b.first && d < b.next) { fqAsked++; if (q.answer) fqAnswered++; } }); } catch (e) {}
+    let qualScore;
+    if (fqAsked > 0) qualScore = Math.min(20, Math.max(0, Math.round(20 * fqAnswered / fqAsked) - 5 * errors));
+    else qualScore = Math.max(0, 20 - 5 * errors);
     let repScore;
     try {
       const reps = await apiGet("reports?select=author_employee_id,created_at&created_at=gte." + b.first + "T00:00:00&created_at=lt." + b.next + "T00:00:00&limit=1000") || [];
@@ -3092,9 +3108,9 @@ async function fillBulletinPrime() {
     } catch (e) { repScore = 10 * attRatio; }
     const total = attScore + prodScore + qualScore + repScore;
     const earned = Math.round(envelope * total / 100);
-    bulletinPrime = { active: true, envelope, total, earned, scores: { att: attScore, prod: prodScore, qual: qualScore, rep: repScore }, counters: { schedDays: sched, presentDays: attended, absDays: absDays, errors: errors, salesCount: mySales } };
+    bulletinPrime = { active: true, envelope, total, earned, scores: { att: attScore, prod: prodScore, qual: qualScore, rep: repScore }, counters: { schedDays: sched, presentDays: attended, absDays: absDays, errors: errors, salesCount: mySales, fqAsked: fqAsked, fqAnswered: fqAnswered } };
     bulletinCtx = { schedDays: sched, presentDays: attended, absDays: absDays };
-    if (noteEl) { const r1 = x => Math.round(x * 10) / 10; noteEl.textContent = "بريم آلية: الظرف " + fmt(envelope) + " دج × " + r1(total) + "/100 (حضور " + r1(attScore) + "/40 · إنتاج " + r1(prodScore) + "/30 · جودة " + r1(qualScore) + "/20 · تقارير " + r1(repScore) + "/10) = المستحقة " + fmt(earned) + " دج — أيام مبرمجة " + sched + " · حضور " + attended + " · غياب " + absDays + " · أخطاء " + errors + " · مبيعات " + mySales; }
+    if (noteEl) { const r1 = x => Math.round(x * 10) / 10; noteEl.textContent = "بريم آلية: الظرف " + fmt(envelope) + " دج × " + r1(total) + "/100 (حضور " + r1(attScore) + "/40 · إنتاج " + r1(prodScore) + "/30 · جودة " + r1(qualScore) + "/20 · تقارير " + r1(repScore) + "/10) = المستحقة " + fmt(earned) + " دج — أيام مبرمجة " + sched + " · حضور " + attended + " · غياب " + absDays + " · أخطاء " + errors + " · مبيعات " + mySales + (fqAsked ? " · أسئلة الجودة: أجاب " + fqAnswered + " من " + fqAsked + " (" + Math.round(100 * fqAnswered / fqAsked) + "%)" : ""); }
     bulletinRefresh();
   } catch (e) { bulletinPrime = null; }
 }
@@ -3146,7 +3162,7 @@ function bulletinHtml() {
       <tr style="background:#dbeafe;font-weight:900"><td colspan="3" style="padding:8px;border:1px solid #999">NET À PAYER — الصافي للدفع</td><td colspan="2" style="padding:8px;border:1px solid #999;text-align:right">${fmtFR(f.net)}</td></tr>
     </table>
     ${(() => { try { const sd = schedDaysForName($("#bul-name").value); const reqH = sd * 7; const actH = reqH - (f.lateMin / 60) - f.days * 7 + (f.extraMin / 60); const diffH = actH - reqH; const fh2 = h => (Math.round(h * 10) / 10).toString().replace(".", ",") + " h"; return `<p style="font-size:12px;margin-top:10px;border:1px dashed #999;padding:6px 8px">Pointage du mois — بوانتاج الشهر — Heures de présence — ساعات الحضور : <b>${fh2(actH)}</b> • Heures requises — الساعات اللازمة : <b>${fh2(reqH)}</b> • Différence — الفرق : <b>${diffH > 0 ? "+" : ""}${fh2(diffH)}</b> • Jours d'absence — أيام الغياب : <b>${String(f.days).replace(".", ",")}</b> • Heures supplémentaires — الساعات الإضافية : <b>${fh2(f.extraMin / 60)}</b> • Jours programmés — الأيام المبرمجة : <b>${bulletinCtx ? bulletinCtx.schedDays : sd}</b> · Jours de présence — أيام الحضور : <b>${bulletinCtx ? bulletinCtx.presentDays : "—"}</b> · Jours d'absence — أيام الغياب : <b>${bulletinCtx ? bulletinCtx.absDays : f.days}</b></p>`; } catch (e) { return ""; } })()}
-    ${(f.primeActive && bulletinPrime) ? `<p style="font-size:12px;margin-top:8px;border:1px solid #999;padding:6px 8px">Prime de rendement — علاوة المردودية — Enveloppe — السقف : <b>${fmtFR(bulletinPrime.envelope)} DA</b> • Score — المجموع : <b>${fmtFR(bulletinPrime.total)} / 100</b> (Présence — الحضور ${fmtFR(bulletinPrime.scores.att)} / 40 · Production — الإنتاج ${fmtFR(bulletinPrime.scores.prod)} / 30 · Qualité — الجودة ${fmtFR(bulletinPrime.scores.qual)} / 20 · Rapports — التقارير ${fmtFR(bulletinPrime.scores.rep)} / 10) • Prime acquise — البريم المستحقة : <b>${fmtFR(f.prime)} DA</b> • Jours programmés — الأيام المبرمجة : <b>${bulletinPrime.counters.schedDays}</b> · Jours de présence — أيام الحضور : <b>${bulletinPrime.counters.presentDays}</b> · Jours d'absence — أيام الغياب : <b>${bulletinPrime.counters.absDays}</b> · Erreurs — الأخطاء : <b>${bulletinPrime.counters.errors}</b> · Nombre de ventes — عدد المبيعات : <b>${bulletinPrime.counters.salesCount}</b></p>` : ""}
+    ${(f.primeActive && bulletinPrime) ? `<p style="font-size:12px;margin-top:8px;border:1px solid #999;padding:6px 8px">Prime de rendement — علاوة المردودية — Enveloppe — السقف : <b>${fmtFR(bulletinPrime.envelope)} DA</b> • Score — المجموع : <b>${fmtFR(bulletinPrime.total)} / 100</b> (Présence — الحضور ${fmtFR(bulletinPrime.scores.att)} / 40 · Production — الإنتاج ${fmtFR(bulletinPrime.scores.prod)} / 30 · Qualité — الجودة ${fmtFR(bulletinPrime.scores.qual)} / 20 · Rapports — التقارير ${fmtFR(bulletinPrime.scores.rep)} / 10) • Prime acquise — البريم المستحقة : <b>${fmtFR(f.prime)} DA</b> • Jours programmés — الأيام المبرمجة : <b>${bulletinPrime.counters.schedDays}</b> · Jours de présence — أيام الحضور : <b>${bulletinPrime.counters.presentDays}</b> · Jours d'absence — أيام الغياب : <b>${bulletinPrime.counters.absDays}</b> · Erreurs — الأخطاء : <b>${bulletinPrime.counters.errors}</b> · Nombre de ventes — عدد المبيعات : <b>${bulletinPrime.counters.salesCount}</b> · Questions qualité — أسئلة نظام الجودة : Posées — المطروحة <b>${bulletinPrime.counters.fqAsked || 0}</b> · Répondues — المجابة <b>${bulletinPrime.counters.fqAnswered || 0}</b> · Taux de réponse — نسبة الرد <b>${bulletinPrime.counters.fqAsked ? Math.round(100 * bulletinPrime.counters.fqAnswered / bulletinPrime.counters.fqAsked) + "%" : "—"}</b></p>` : ""}
     <p style="text-align:right;font-style:italic;font-weight:700;margin-top:42px">Signature de l'employeur</p>
   </div>`;
 }
@@ -5919,6 +5935,7 @@ async function renderHome() {
   bindHomePeriod();
   initHomeMsg();
   renderMyQuestionnaires();
+  renderQualityBadge();
   const kpis = $("#home-kpis");
   try {
     await loadBookingsJoined();
@@ -6706,6 +6723,120 @@ $("#form-changepin-modal") && $("#form-changepin-modal").addEventListener("submi
 
 <script>
 document.addEventListener("click", function(e){ var b = e.target.closest("[data-sectoggle]"); if(!b) return; var body = b.parentElement.querySelector(".secbody"); if(body){ body.classList.toggle("hidden"); b.classList.toggle("open"); } });
+</script>
+
+<script>
+/* ===== أسئلة نظام الجودة (ISO) — الرد على أسئلة متابعة الزبائن ===== */
+const QUALITY_DEFAULT_CHOICES = ["اتصلت — مهتم", "طلب مهلة", "لم يرد", "حجز", "ألغى — السعر", "ألغى — التوقيت", "سبب آخر"];
+function qualityChoices(q) {
+  let ch = q ? q.choices : null;
+  if (typeof ch === "string") { try { ch = JSON.parse(ch); } catch (e) { ch = null; } }
+  return (Array.isArray(ch) && ch.length) ? ch : QUALITY_DEFAULT_CHOICES;
+}
+async function renderQualityBadge() {
+  const b = document.querySelector("#home-quality-badge");
+  if (!b || !me) return;
+  try {
+    const url = "followup_questions?select=id&answer=is.null" + (isManager() ? "" : "&employee_id=eq." + me.id) + "&limit=1000";
+    const rows = await apiGet(url) || [];
+    b.textContent = rows.length;
+    b.classList.toggle("hidden", rows.length === 0);
+  } catch (e) {}
+}
+async function qualityClientsMap(qs) {
+  const ids = Array.from(new Set(qs.map(q => q.client_id).filter(Boolean)));
+  const map = {};
+  if (!ids.length) return map;
+  try {
+    const rows = await apiGet("clients?select=id,first_name,last_name,phone,interest&id=in.(" + ids.join(",") + ")&limit=500") || [];
+    rows.forEach(c => { map[c.id] = c; });
+  } catch (e) {}
+  return map;
+}
+function qualityCardHtml(q, c, withButtons, empName) {
+  const name = c ? fullName(c) : ("زبون #" + (q.client_id || "—"));
+  let h = "<div class=\"card\" style=\"margin-bottom:8px\">";
+  h += "<div><strong>" + esc(name) + "</strong>";
+  if (c && c.phone) h += " · <span dir=\"ltr\">" + esc(c.phone) + "</span>";
+  if (c && c.interest) h += " · " + esc(c.interest);
+  if (empName) h += " · <span class=\"muted\">المسند إليه: " + esc(empName) + "</span>";
+  h += "</div>";
+  h += "<div style=\"margin-top:4px\">" + esc(q.question) + "</div>";
+  h += "<div class=\"muted\" style=\"margin-top:2px\">" + fmtDate(q.created_at) + (q.kind === "suivi_pool" ? " · سؤال جماعي (pool)" : "") + "</div>";
+  if (q.answer) {
+    h += "<div style=\"margin-top:6px\">✅ الجواب: <strong>" + esc(q.answer) + "</strong> <span class=\"muted\">" + fmtDate(q.answered_at) + "</span></div>";
+  } else if (withButtons) {
+    h += "<div style=\"margin-top:8px;display:flex;flex-wrap:wrap;gap:6px\">";
+    qualityChoices(q).forEach(ch => {
+      h += "<button type=\"button\" class=\"btn small" + (ch === "حجز" ? "" : " secondary") + "\" data-qans=\"" + q.id + "\" data-client=\"" + (q.client_id || "") + "\" data-choice=\"" + esc(ch) + "\">" + esc(ch) + "</button>";
+    });
+    h += "</div>";
+  } else {
+    h += "<div style=\"margin-top:6px\" class=\"muted\">⏳ بلا جواب بعد</div>";
+  }
+  return h + "</div>";
+}
+function bindQualityButtons() {
+  document.querySelectorAll("#quality-body [data-qans]").forEach(btn => {
+    btn.addEventListener("click", () => answerQuality(Number(btn.dataset.qans), btn.dataset.choice, btn.dataset.client ? Number(btn.dataset.client) : null));
+  });
+}
+async function answerQuality(qid, choice, clientId) {
+  try {
+    await apiPatch("followup_questions?id=eq." + qid, { answer: choice, answered_at: new Date().toISOString() });
+    if (clientId) {
+      const patch = {};
+      if (choice === "حجز") patch.follow_status = "converted";
+      else if (choice === "لم يرد") patch.reminder_date = finDateStr(new Date(Date.now() + 864e5));
+      else patch.reminder_date = finDateStr(new Date(Date.now() + 3 * 864e5));
+      try { await apiPatch("clients?id=eq." + clientId, patch); } catch (e) {}
+    }
+    toast("تم الحفظ");
+    renderQualityBadge();
+    renderQuality();
+  } catch (e) { toast(e.message); }
+}
+async function renderQuality() {
+  const body = document.querySelector("#quality-body");
+  if (!body || !me) return;
+  body.innerHTML = "<p class=\"muted\">جارٍ التحميل…</p>";
+  try {
+    if (isManager()) await renderQualityManager(body);
+    else await renderQualityMine(body);
+  } catch (e) { body.innerHTML = "<p class=\"muted\">خطأ في التحميل: " + esc(e.message) + "</p>"; }
+}
+async function renderQualityMine(body) {
+  const qs = await apiGet("followup_questions?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=200") || [];
+  const cmap = await qualityClientsMap(qs);
+  const open = qs.filter(q => !q.answer), done = qs.filter(q => q.answer);
+  let h = "<h3 style=\"margin-top:0\">أسئلتي المفتوحة (" + open.length + ")</h3>";
+  h += open.length ? open.map(q => qualityCardHtml(q, cmap[q.client_id], true)).join("") : "<p class=\"muted\">ما كاش أسئلة مفتوحة — يعطيك الصحة ✅</p>";
+  if (done.length) { h += "<h3>أجوبتي الأخيرة (" + done.length + ")</h3>" + done.slice(0, 20).map(q => qualityCardHtml(q, cmap[q.client_id], false)).join(""); }
+  body.innerHTML = h;
+  bindQualityButtons();
+}
+async function renderQualityManager(body) {
+  const now = new Date();
+  const first = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-01";
+  const all = await apiGet("followup_questions?select=*&order=created_at.desc&limit=1000") || [];
+  const cmap = await qualityClientsMap(all);
+  const per = {};
+  all.forEach(q => { if (String(q.created_at).slice(0, 10) >= first) { const pp = per[q.employee_id] = per[q.employee_id] || { asked: 0, answered: 0 }; pp.asked++; if (q.answer) pp.answered++; } });
+  let h = "<h3 style=\"margin-top:0\">ملخص الشهر — الرد على أسئلة الجودة حسب الموظف</h3>";
+  h += "<div class=\"card\"><table style=\"width:100%;border-collapse:collapse;font-size:14px\"><tr><th style=\"text-align:right;padding:6px;border-bottom:1px solid #ddd\">الموظف</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">مطروحة</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">مجابة</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">نسبة الرد</th></tr>";
+  staff.forEach(e => { const pp = per[e.id] || { asked: 0, answered: 0 }; const rate = pp.asked ? Math.round(100 * pp.answered / pp.asked) + "%" : "—"; h += "<tr><td style=\"padding:6px;border-bottom:1px solid #eee\">" + esc(e.name) + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.asked + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.answered + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + rate + "</td></tr>"; });
+  h += "</table></div>";
+  const open = all.filter(q => !q.answer);
+  const mine = open.filter(q => q.employee_id === me.id);
+  const others = open.filter(q => q.employee_id !== me.id);
+  if (mine.length) { h += "<h3>أسئلتي المفتوحة (" + mine.length + ")</h3>" + mine.map(q => qualityCardHtml(q, cmap[q.client_id], true)).join(""); }
+  h += "<h3>الأسئلة بلا جواب عند الفريق (" + others.length + ")</h3>";
+  h += others.length ? others.map(q => qualityCardHtml(q, cmap[q.client_id], false, staffName(q.employee_id))).join("") : "<p class=\"muted\">ما كاش أسئلة مفتوحة عند الفريق ✅</p>";
+  body.innerHTML = h;
+  bindQualityButtons();
+}
+const hqBtn = document.querySelector("#home-goto-quality");
+if (hqBtn) hqBtn.addEventListener("click", () => switchTab("quality"));
 </script>
 </body>
 </html>
