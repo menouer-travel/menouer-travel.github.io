@@ -496,6 +496,11 @@ nav.tabs button.active{
       <p class="muted">نظام الجودة (ISO): كل سؤال يخص متابعة زبون. الجواب يتسجل ويتحسب في محور «الجودة» في كشف الراتب، ويحدّث ملف الزبون آلياً: «حجز» = تحويل الزبون، «لم يرد» = تذكير غداً، وباقي الأجوبة = تذكير بعد 3 أيام.</p>
       <div id="quality-body"><p class="muted">جارٍ التحميل…</p></div>
     </section>
+    <section id="tab-evalquality" class="tabview hidden">
+      <h2 class="viewtitle">⭐ تقييم حسب نظام الجودة</h2>
+      <p class="muted">نفس شبكة علاوة المردودية اللي في وصل الراتب (نظام الجودة ISO): الحضور 40 · الإنتاج 30 · الجودة 20 · التقارير 10 — محسوبة مباشرة من بيانات المنصة لشهر درك، بنفس الصيغ بالضبط، وتتحدث مع كل فتح. النقطة هنا للمتابعة اليومية؛ الحساب الرسمي للبريم يبقى في وصل الراتب.</p>
+      <div id="evalq-body"><p class="muted">جارٍ التحميل…</p></div>
+    </section>
     <section id="tab-marketing" class="tabview hidden">
       <h2 class="viewtitle">📣 مديرية التسويق</h2>
       <p class="muted">مديرية تسيير التسويق (ISO — التوجه نحو الزبون): كل قنوات وحسابات الوكالة من بلاصة وحدة، أرقام التسويق الحية من المنصة، روبوتات المديرية، وقائمة جودة أسبوعية لكل منشور.</p>
@@ -504,6 +509,8 @@ nav.tabs button.active{
       <h3 style="margin:16px 0 8px">أرقام التسويق — مباشرة من المنصة</h3>
       <div class="kpis" id="mkt-kpis"><p class="muted" style="padding:6px">جارٍ التحميل…</p></div>
       <div id="mkt-campaign"></div>
+      <h3 style="margin:16px 0 8px">👥 زبناء القنوات — منين يجو الزبناء؟</h3>
+      <div id="mkt-channels"><p class="muted">جارٍ التحميل…</p></div>
       <h3 style="margin:16px 0 8px">روبوتات المديرية</h3>
       <div id="mkt-robots"></div>
       <h3 style="margin:16px 0 8px">قائمة الجودة (ISO) — لكل منشور</h3>
@@ -527,6 +534,10 @@ nav.tabs button.active{
       <div id="dir-tasks"><p class="muted">جارٍ التحميل…</p></div>
       <h3 style="margin:16px 0 8px">حضور المدير — التنقيط (يبصم بنفسه)</h3>
       <div id="dir-attendance"><p class="muted">جارٍ التحميل…</p></div>
+      <h3 style="margin:16px 0 8px">🤖 تقييم المساعدين — الروبوتات والذكاء الاصطناعي</h3>
+      <div id="dir-assistants"></div>
+      <h3 style="margin:16px 0 8px">🕐 تواصل المدير — التوجيه على مدار الساعة</h3>
+      <div id="dir-comms"><p class="muted">جارٍ التحميل…</p></div>
     </section>
     <section id="tab-blueprint" class="tabview hidden">
       <h2 class="viewtitle">🗂️ مخطط الوكالة</h2>
@@ -1768,7 +1779,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1110";
+const BUILD_ID = "20261204-1120";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1965,6 +1976,7 @@ function permTab(emp, id) {
     case "home": case "notifications": case "requests": return true;
     case "mydash": return true;
     case "quality": return true;
+    case "evalquality": return true;
     case "marketing": return emp.role === "reception";
     case "director": return false;
     case "blueprint": return emp.role === "reception";
@@ -1991,6 +2003,7 @@ function clientsScope() {
 const TABS = [
   { id: "home",          label: "الرئيسية",     show: () => canTab("home") },
   { id: "quality",       label: "أسئلة الجودة", show: () => canTab("quality") },
+  { id: "evalquality",   label: "تقييم نظام الجودة", show: () => canTab("evalquality") },
   { id: "marketing",     label: "مديرية التسويق", show: () => canTab("marketing") },
   { id: "director",      label: "نشاط المدير", show: () => canTab("director") },
   { id: "blueprint",     label: "مخطط الوكالة", show: () => canTab("blueprint") },
@@ -2026,7 +2039,7 @@ function switchTab(id) {
   $$(".tabview").forEach(v => v.classList.add("hidden"));
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
-  ({ home: renderHome, quality: renderQuality, marketing: renderMarketing, director: renderDirector, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
+  ({ home: renderHome, quality: renderQuality, evalquality: renderEvalQuality, marketing: renderMarketing, director: renderDirector, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
      payments: renderPayments, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
      notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
@@ -7214,6 +7227,45 @@ async function renderMktNumbers() {
     camp.innerHTML = html || "<div class=\"card\"><h3 style=\"margin-top:0\">📣 حملات البث</h3><p class=\"muted\">لا حملات بعد — روبوت البث يجهّز أول حملة في أول تشغيل.</p></div>";
   }
 }
+const MKT_CHANNELS = [
+  { key: "whatsapp", icon: "💬", name: "واتساب", vals: ["whatsapp"], note: "" },
+  { key: "facebook", icon: "📘", name: "فيسبوك", vals: ["facebook"], note: "الصفحة نشطة وروبوت التعليقات يلتقط الأرقام — أول زبون بقناة «فيسبوك» يتسجل مع أول رقم ملتقط" },
+  { key: "messenger", icon: "💠", name: "مسنجر", vals: ["messenger"], note: "الرد الفوري خدام 24/24 — الروبوت الكامل (ManyChat) يستنى تسجيل المدير" },
+  { key: "instagram", icon: "📸", name: "انستجرام", vals: ["instagram"], note: "" },
+  { key: "tiktok", icon: "🎵", name: "تيك توك", vals: ["tiktok"], note: "الحساب مرتبط وينشر — تسجيل زبائن تيك توك يبدأ مع أول حملة موجهة" },
+  { key: "ouedkniss", icon: "🛒", name: "واد كنيس", vals: ["ouedkniss"], note: "الحساب في طور الإنشاء — الخطة: 3 إعلانات/أسبوع مجانا" },
+  { key: "phone", icon: "📞", name: "الهاتف", vals: ["phone"], note: "" },
+  { key: "office", icon: "🏢", name: "مكتب الوكالة (أخرى)", vals: ["other"], note: "زبائن جاو للمكتب مباشرة ولا تسجلوا يدويا في المنصة بقناة «أخرى»" }
+];
+const MKT_PRIO = [["interested", "مهتم"], ["very_interested", "مهتم جدا"], ["top", "أكثر أهمية"], ["booked", "حجز مؤكد"]];
+async function renderMktChannels() {
+  const box = document.querySelector("#mkt-channels");
+  if (!box || !me) return;
+  try {
+    const clients = await apiGet("clients?select=id,channel,priority&limit=2000") || [];
+    const bookings = await apiGet("bookings?select=id,client_id,stage&limit=1000") || [];
+    const payments = await apiGet("payments?select=booking_id,amount&limit=1000") || [];
+    const bmap = {};
+    bookings.forEach(bk => { bmap[bk.id] = bk; });
+    const chOf = {};
+    clients.forEach(c => { chOf[c.id] = c.channel || "other"; });
+    const agg = {};
+    clients.forEach(c => { const k = chOf[c.id]; const a = agg[k] = agg[k] || { total: 0, prio: {}, paidSet: {}, rev: 0 }; a.total++; a.prio[c.priority] = (a.prio[c.priority] || 0) + 1; });
+    payments.forEach(pay => { const bk = bmap[pay.booking_id]; if (!bk || bk.stage === "cancelled") return; const k = chOf[bk.client_id]; if (!k || !agg[k]) return; agg[k].paidSet[bk.client_id] = true; agg[k].rev += Number(pay.amount || 0); });
+    box.innerHTML = "<div style=\"display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px\">" + MKT_CHANNELS.map(ch => {
+      const a = { total: 0, prio: {}, paid: 0, rev: 0 };
+      ch.vals.forEach(v => { const src = agg[v]; if (src) { a.total += src.total; a.rev += src.rev; a.paid += Object.keys(src.paidSet).length; Object.keys(src.prio).forEach(pr => { a.prio[pr] = (a.prio[pr] || 0) + src.prio[pr]; }); } });
+      if (!a.total) return "<div class=\"card\" style=\"margin-bottom:0\"><div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:8px\"><strong>" + ch.icon + " " + esc(ch.name) + "</strong>" + mktBadge("wait", "قيد الربط — 0 زبون") + "</div>" + (ch.note ? "<div class=\"muted\" style=\"margin-top:6px;font-size:13px\">" + esc(ch.note) + "</div>" : "") + "</div>";
+      return "<div class=\"card\" style=\"margin-bottom:0\">" +
+        "<div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:8px\"><strong>" + ch.icon + " " + esc(ch.name) + "</strong><span style=\"font-weight:800;font-size:17px\">" + a.total + " زبون</span></div>" +
+        "<div style=\"margin-top:6px;display:flex;gap:6px;flex-wrap:wrap\">" + MKT_PRIO.map(pr => "<span style=\"display:inline-block;border-radius:999px;padding:1px 9px;font-size:12px;background:#f3efe6\">" + pr[1] + ": <strong>" + (a.prio[pr[0]] || 0) + "</strong></span>").join("") + "</div>" +
+        "<div style=\"margin-top:8px\">✅ خلّصوا: <strong>" + a.paid + "</strong> · 💰 المداخيل: <strong>" + a.rev.toLocaleString("fr-FR") + " دج</strong></div>" +
+        (ch.note ? "<div class=\"muted\" style=\"margin-top:4px;font-size:13px\">" + esc(ch.note) + "</div>" : "") +
+        "</div>";
+    }).join("") + "</div>" +
+    "<p class=\"muted\" style=\"font-size:13px\">أرقام حية من جداول الزبائن والحجوزات والدفعات — الدفعات على حجوزات ملغاة ما تتحسبش، والقنوات بلا زبائن مسجلين بقناتها تظهر «قيد الربط» بلا أرقام مخترعة.</p>";
+  } catch (e) { box.innerHTML = "<p class=\"muted\">تعذر تحميل زبناء القنوات.</p>"; }
+}
 const MKT_PUBPLAN = [
   { icon: "📘", name: "فيسبوك", rhythm: "منشور يومياً 19:20 — الجمعة راحة", content: "السبت: عرض الأسبوع · الأحد: اكتشاف وجهة · الاثنين: العمرة · الثلاثاء: تعليمي (بلا بيع) · الأربعاء: تذاكر وتأشيرات · الخميس: جانت أو إسطنبول بالتناوب", owner: "روبوت النشر يجهّز مسودة ← موافقة المدير ← النشر", st: "ok", stLabel: "نشط" },
   { icon: "💬", name: "واتساب", rhythm: "الروبوت 24/24 + حملات بث (حملتين في الأسبوع كحد أقصى)", content: "روبوت Kapso يجاوب ويبيع من الكاتالوج، القناة تنشر العروض، وروبوت البث يحلّل الردود والمداخيل مع كل دورة", owner: "روبوت واتساب + روبوت البث", st: "wip", stLabel: "الكاتالوج والقناة في الإطلاق" },
@@ -7272,6 +7324,7 @@ async function renderMarketing() {
   renderMktPubplan();
   renderMktRoadmap();
   await renderMktNumbers();
+  await renderMktChannels();
 }
 </script>
 
@@ -7439,6 +7492,7 @@ function renderDirScores() {
   const t10 = (total / 10).toLocaleString("fr-FR");
   html += "<div class=\"card\" style=\"margin-bottom:0;border:2px solid #0b3d66\"><div style=\"display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap\"><strong>المجموع</strong><span style=\"font-weight:800;font-size:17px\">" + total + " / " + maxTotal + " — أي " + t10 + " / 10</span></div>" +
     "<div class=\"muted\" style=\"margin-top:4px;font-size:13px\">الشبكة تتقاس بنفس الطريقة كل شهر (الخميس الأول): آثار المنصة (created_by) + سجل الإبداعات + التنقيط. التقرير الكامل: Evaluation_Activite_Directeur_Menouer.pdf</div></div>";
+  html += "<p class=\"muted\" style=\"font-size:13px;margin-top:8px\">مدخل نوعي — محور «التعليمات والقرارات»: توجيه المدير وتواصلو مع المساعدين والفريق يتم على مدار الساعة (تعليمات وقرارات في كل الأوقات — الليل والصباح الباكر ضمنا) ويُحتسب كمدخل نوعي في هاد المحور، بلا تغيير في المجموع (76/100).</p>";
   box.innerHTML = html;
 }
 function renderDirCreations() {
@@ -7509,7 +7563,141 @@ async function renderDirNumbers() {
 async function renderDirector() {
   renderDirScores();
   renderDirCreations();
+  renderDirAssistants();
   await renderDirNumbers();
+  await renderDirComms();
+}
+</script>
+
+<script>
+/* ===== ⭐ تقييم حسب نظام الجودة — نفس صيغ علاوة المردودية (fillBulletinPrime) محسوبة مباشرة ===== */
+async function evalqCompute(emp, b, pays) {
+  const sched = (SCHED_DAYS_BY_EMP[emp.id] || schedDaysForName(emp.name)) || 26;
+  let arows = [];
+  try { arows = await apiGet("attendance?select=late_minutes,early_minutes,status,work_date,check_in&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500") || []; }
+  catch (e) { arows = await apiGet("attendance?select=late_minutes,status,work_date,check_in&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500") || []; }
+  const attended = arows.filter(x => x.check_in || x.status === "present" || x.status === "late").length;
+  const absDays = arows.filter(x => x.status === "absent_unjustified" || x.status === "absent_justified").length;
+  const lateTot = arows.reduce((s2, x) => s2 + Number(x.late_minutes || 0) + Number(x.early_minutes || 0), 0);
+  const attRatio = sched > 0 ? attended / sched : 0;
+  const attScore = Math.max(0, attRatio * 40 - Math.floor(lateTot / 30));
+  const profitBy = {}; let anyPay = false, mySales = 0;
+  pays.forEach(p => { const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; anyPay = true; const owner = (bk.clients && bk.clients.assigned_employee_id && bk.clients.assigned_employee_id !== 1) ? bk.clients.assigned_employee_id : bk.created_by_id; if (!owner) return; profitBy[owner] = (profitBy[owner] || 0) + Number(p.amount || 0) - Number(p.cost || 0); if (owner === emp.id) mySales++; });
+  const myProfit = profitBy[emp.id] || 0;
+  const maxProfit = Math.max(0, ...Object.values(profitBy));
+  let prodScore;
+  if (!anyPay) prodScore = 30;
+  else if (myProfit > 0 && maxProfit > 0) prodScore = Math.min(30, 30 * myProfit / maxProfit);
+  else prodScore = 30 * attRatio;
+  let errors = 0;
+  try { const incs = await apiGet("incidents?select=id&employee_id=eq." + emp.id + "&incident_date=gte." + b.first + "&incident_date=lt." + b.next + "&limit=200") || []; errors += incs.length; } catch (e) {}
+  try { const qs = await apiGet("hr_questionnaires?select=id,created_at&employee_id=eq." + emp.id + "&status=eq.unjustified&limit=200") || []; errors += qs.filter(q => { const d = String(q.created_at).slice(0, 10); return d >= b.first && d < b.next; }).length; } catch (e) {}
+  let fqAsked = 0, fqAnswered = 0;
+  try { const fqs = await apiGet("followup_questions?select=answer,created_at&employee_id=eq." + emp.id + "&limit=500") || []; fqs.forEach(q => { const d = String(q.created_at).slice(0, 10); if (d >= b.first && d < b.next) { fqAsked++; if (q.answer) fqAnswered++; } }); } catch (e) {}
+  let qualScore;
+  if (fqAsked > 0) qualScore = Math.min(20, Math.max(0, Math.round(20 * fqAnswered / fqAsked) - 5 * errors));
+  else qualScore = Math.max(0, 20 - 5 * errors);
+  let repScore, repDays = 0;
+  try {
+    const reps = await apiGet("reports?select=author_employee_id,created_at&created_at=gte." + b.first + "T00:00:00&created_at=lt." + b.next + "T00:00:00&limit=1000") || [];
+    if (!reps.length) repScore = 10 * attRatio;
+    else { const days = new Set(reps.filter(r => r.author_employee_id === emp.id).map(r => String(r.created_at).slice(0, 10))); repDays = days.size; repScore = Math.min(10, 10 * (sched > 0 ? days.size / sched : 0)); }
+  } catch (e) { repScore = 10 * attRatio; }
+  const total = attScore + prodScore + qualScore + repScore;
+  return { sched, attended, absDays, lateTot, attScore, prodScore, qualScore, repScore, repDays, total, mySales, myProfit, fqAsked, fqAnswered, errors };
+}
+async function evalqShow(emp, b) {
+  const box = document.querySelector("#evalq-result");
+  if (!box) return;
+  if (emp.id === 5 || isAgreementPaid(emp.name)) { box.innerHTML = "<div class=\"card\"><strong>" + esc(emp.name) + "</strong><p class=\"muted\" style=\"margin-bottom:0\">هاد الموظف يتقاضى باتفاقية (مبلغ متفق مسبقا على الخدمة المنجزة) — شبكة علاوة المردودية الآلية ما تطبقش عليه، تماما كيما يتصرف وصل الراتب.</p></div>"; return; }
+  box.innerHTML = "<p class=\"muted\">جارٍ الحساب…</p>";
+  try {
+    const pays = await apiGet("payments?select=amount,cost,created_at,bookings!inner(stage,created_by_id,clients(assigned_employee_id))&limit=1000") || [];
+    const r = await evalqCompute(emp, b, pays);
+    const r1 = x => Math.round(x * 10) / 10;
+    const bar = (label, score, max) => { const pct = Math.max(0, Math.min(100, Math.round(100 * score / max))); const col = pct >= 75 ? "#166534" : (pct >= 55 ? "#92400e" : "#991b1b"); return "<div class=\"card\" style=\"margin-bottom:8px\"><div style=\"display:flex;justify-content:space-between;gap:8px\"><strong>" + label + "</strong><span style=\"font-weight:800;color:" + col + "\">" + r1(score) + " / " + max + "</span></div><div style=\"height:8px;background:#f0ebe2;border-radius:99px;margin:8px 0 2px;overflow:hidden\"><div style=\"height:100%;width:" + pct + "%;background:" + col + ";border-radius:99px\"></div></div></div>"; };
+    box.innerHTML =
+      "<div class=\"card\" style=\"border:2px solid #0b3d66;margin-bottom:10px\"><div style=\"display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap\"><strong>⭐ " + esc(emp.name) + " — تقييم شهر " + b.first.slice(0, 7) + "</strong><span style=\"font-weight:800;font-size:17px\">" + r1(r.total) + " / 100 — أي " + r1(r.total / 10) + " / 10</span></div>" +
+      "<div class=\"muted\" style=\"margin-top:4px;font-size:13px\">نفس صيغة وصل الراتب بالضبط — الشهر ما زال جارٍ والنقطة تتحدث مع كل بيانات جديدة.</div></div>" +
+      bar("الحضور — Présence", r.attScore, 40) + bar("الإنتاج — Production", r.prodScore, 30) + bar("الجودة — Qualité", r.qualScore, 20) + bar("التقارير — Rapports", r.repScore, 10) +
+      "<div class=\"card\"><strong>عدادات التفاصيل</strong><div style=\"margin-top:6px;line-height:1.9\">" +
+      "📅 أيام مبرمجة: <strong>" + r.sched + "</strong> · أيام حضور: <strong>" + r.attended + "</strong> · أيام غياب: <strong>" + r.absDays + "</strong> · دقائق تأخر/مغادرة مبكرة: <strong>" + r.lateTot + "</strong><br>" +
+      "💰 مبيعاتي (دفعات على زبائن مسندين لي): <strong>" + r.mySales + "</strong> · ربحها: <strong>" + Number(r.myProfit).toLocaleString("fr-FR") + " دج</strong><br>" +
+      "❓ أسئلة الجودة: مطروحة <strong>" + r.fqAsked + "</strong> · مجابة <strong>" + r.fqAnswered + "</strong>" + (r.fqAsked ? " (" + Math.round(100 * r.fqAnswered / r.fqAsked) + "%)" : "") + " · أخطاء (حوادث + استجوابات بلا تبرير): <strong>" + r.errors + "</strong><br>" +
+      "📝 أيام تقارير مكتوبة هاد الشهر: <strong>" + r.repDays + "</strong></div></div>";
+  } catch (e) { box.innerHTML = "<p class=\"muted\">تعذر حساب التقييم درك — عاود المحاولة.</p>"; }
+}
+async function renderEvalQuality() {
+  const body = document.querySelector("#evalq-body");
+  if (!body || !me) return;
+  const now = new Date();
+  const ym = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+  const b = monthBounds(ym);
+  let head = "";
+  if (isManager()) head = "<div class=\"card\" style=\"border:2px solid #0b3d66;margin-bottom:10px\"><strong>📋 تقييم المدير — شبكة خاصة: 76/100 (7,6/10)</strong><div class=\"muted\" style=\"margin-top:4px\">آخر تقييم: 4 ديسمبر 2026 — التعليمات والقرارات 19/25 · الإبداعات والأنظمة 23/25 · المتابعة والمراقبة 11/20 · الحضور والانضباط 9/15 · الرؤية والتنظيم 14/15.</div><p style=\"margin:8px 0 0\"><button class=\"btn small secondary\" type=\"button\" id=\"evalq-goto-director\">فتح «نشاط المدير»</button></p></div>";
+  let target = staff.find(e => e.id === me.id) || staff[0];
+  let selHtml = "";
+  if (isManager()) {
+    target = staff.find(e => e.role !== "manager") || target;
+    selHtml = "<div class=\"card\" style=\"margin-bottom:10px\"><label><strong>الموظف:</strong> <select id=\"evalq-emp\">" + staff.map(e => "<option value=\"" + e.id + "\">" + esc(e.name) + "</option>").join("") + "</select></label></div>";
+  }
+  body.innerHTML = head + selHtml + "<div id=\"evalq-result\"><p class=\"muted\">جارٍ التحميل…</p></div>";
+  const gd = document.querySelector("#evalq-goto-director");
+  if (gd) gd.addEventListener("click", () => switchTab("director"));
+  const sel = document.querySelector("#evalq-emp");
+  if (sel) { sel.value = String(target.id); sel.addEventListener("change", () => { const e2 = staff.find(x => x.id === Number(sel.value)); if (e2) evalqShow(e2, b); }); }
+  if (target) await evalqShow(target, b);
+}
+
+/* ===== 🤖 تقييم المساعدين + 🕐 تواصل المدير (داخل «نشاط المدير») ===== */
+const DIR_ASSISTANTS = [
+  { n: "Muse — مساعد المدير", s: "التوجيه والبناء: المنصة، الأنظمة، الوثائق، الإجراءات، التحاليل والمراقبة — تحت تعليمات المدير", c: "اشتراك المدير", r: "24/24", p: "بنى المنصة وحديقة الروبوتات والوثائق والإجراءات من 20 نوفمبر إلى 4 ديسمبر 2026" },
+  { n: "وكيل واتساب (Kapso)", s: "يرد على زبائن واتساب 24/24، يعرض عروض المنصة، يؤهل ويسجل الزبائن — الاستلام البشري من صندوق Kapso", c: "Kapso Pro ‏25 $/شهر + محادثات حسب الاستعمال", r: "24/24", p: "200 زبون واتساب منذ 28 نوفمبر: 7 خلّصوا — مداخيل 759,600 دج وربح 39,091 دج (قياس 4 ديسمبر 2026)" },
+  { n: "مزامنة زبائن Kapso", s: "تخلق زبائن واتساب الجدد في المنصة (بركة غير المعينين — أول تواصل يأخذ الزبون)", c: "0 دج", r: "كل 30 دقيقة", p: "زبائن جدد يتخلقوا آليا كل نصف ساعة (آخرهم صباح 4 ديسمبر)" },
+  { n: "روبوت تعليقات فيسبوك", s: "يرد باسم الصفحة، يلتقط أرقام الهواتف ويخلق زبائن في المنصة، يبلغ على السبام والشكاوى بلا ما يرد عليها", c: "0 دج", r: "كل 20 دقيقة", p: "مباشر منذ 4 ديسمبر 2026 — كل تعليق يتحول لمتابعة ولا لزبون" },
+  { n: "روبوت ماسنجر (الرد الفوري)", s: "ترحيب فوري 24/24 على ماسنجر وتوجيه نحو واتساب", c: "0 دج", r: "فوري", p: "الروبوت الكامل (ManyChat) يستنى تسجيل المدير من هاتفو" },
+  { n: "روبوت البث (Broadcast)", s: "حملات واتساب مجزأة محمية ضد الحظر + تحليل الردود والمداخيل واقتراح تحسين في كل دورة", c: "0 دج (قناة التطبيق المجانية)", r: "يوميا 10:00", p: "الحملة 1 — إسطنبول رأس السنة: 16 مستلما (4 ديسمبر 2026)" },
+  { n: "روبوت الاسترجاع (Win-back)", s: "رسائل استرجاع شخصية J+2 / J+5 / J+10 / J+21 للزبائن اللي ما شراوش — تتوقف عند أول دفع", c: "0 دج", r: "كل ساعة", p: "25 رسالة استرجاع في دورة 4 ديسمبر 2026" },
+  { n: "تذكيرات المتابعة ISO", s: "آجال التذكير، الزبائن الساخنين بلا اتصال، وزبائن واتساب الجدد بلا متابعة", c: "0 دج", r: "كل 30 دقيقة", p: "أول دورة (4 ديسمبر): 219 تنبيه قاعدة مرسل للمسؤولين والمدير" },
+  { n: "مولد أسئلة الجودة", s: "يخلق أسئلة متابعة ISO للموظفات من ملفات الزبائن المفتوحة", c: "0 دج", r: "كل ساعتين (08:00–20:00)", p: "40 سؤال في أول دورة (4 ديسمبر) — نسبة الأجوبة تدخل في محور الجودة في الراتب" },
+  { n: "روبوت النشر فيسبوك", s: "يجهز منشور اليوم كمسودة بالصورة — النشر يتم غير بعد «وافق» المدير", c: "0 دج", r: "يوميا 19:20 (ما عدا الجمعة)", p: "أول منشور مبرمج: السبت 5 ديسمبر 2026" },
+  { n: "مراقبة إيميلات الصفقات", s: "يكشف المناقصات والاستشارات الجديدة في الإيميل ويدخلها للمنصة بأجلها", c: "0 دج", r: "كل ساعة", p: "ملفات GWDC وSARL 2SP وجيزي 36/2026 دخلت للمنصة بهاد الطريق" },
+  { n: "استيراد حجوزات flyntrips + تنبيه الأولية", s: "يقرأ تأكيدات الحجز ويخلق الحجوزات والدفعات، وينبه قبل انتهاء مهلة الحجز الأولي", c: "0 دج", r: "كل 30 دقيقة", p: "حجوزات مؤكدة ومخلصة دخلت آليا في نوفمبر وديسمبر 2026" },
+  { n: "مرسل إشعارات Push + الحارس + البديل", s: "يوصل إشعارات المنصة لهواتف الفريق مع عداد على الأيقونة ونمط تنبيه لكل جهاز", c: "0 دج", r: "مستمر / حارس 15 د / بديل كل 5 د", p: "إشعارات الفريق تصل في الهاتف — الحارس يعاود تشغيل المرسل وحدو" },
+  { n: "التقارير الآلية وإشعارات الفريق", s: "تقارير الموظفات اليومية والأسبوعية، خلاصة المدير، وتنبيهات الرواتب وأسئلة الجودة", c: "0 دج", r: "يوميا 15:30 و19:00 / كل 30 د", p: "تقارير 3 ديسمبر: مبيعات وأرباح وعمولات محسوبة لكل موظفة" },
+  { n: "مدير الروبوتات", s: "فحص صحة الحظيرة كاملة صباحا، إعادة تشغيل أي روبوت واقف، وتقرير واحد للمدير", c: "0 دج", r: "يوميا 08:30", p: "أول فحص (4 ديسمبر): كل الروبوتات خدامة" },
+  { n: "روبوت توثيق Meta", s: "يتابع توثيق المؤسسة واسم عرض واتساب وشارة الصفحة — يبلغ غير عند التغيير", c: "0 دج", r: "يوميا ~09:15", p: "توثيق المؤسسة مرسل لـMeta وقيد المراجعة (4 ديسمبر)" },
+  { n: "تدقيق ISO الأسبوعي", s: "تدقيق خفيف: الروبوتات، الموظفين، المنصة — نقاط وعدم مطابقة وخطة تصحيح", c: "0 دج", r: "الخميس ~17:05", p: "أول تدقيق كامل: 4 ديسمبر 2026 — النقطة العامة 5,5/10" },
+  { n: "روبوت ترويج غوانزو", s: "يراقب أسعار الجزائر–غوانزو (Duffel) ويجهز ترويجات للزبائن المهتمين تحت العتبات", c: "0 دج", r: "كل 72 ساعة", p: "حوالي 84 زبون «صين» في الجمهور المستهدف" },
+  { n: "مراقبة BAOSEM (ZIAMA)", s: "تراقب فتح دور جديد لتأهيل سونلغاز S-TOS 03/2024 — تنبيه غير عند الجديد", c: "0 دج", r: "كل 14 يوم", p: "حتى جديد حتى درك — الملف واجد للإيداع" },
+  { n: "المساعد الصوتي (Gemini Live)", s: "يرد صوتيا بالدارجة على المكالمات", c: "قيد التحضير (≈30 دج/مكالمة 4 دقائق — تقدير الدراسة)", r: "عند التفعيل", p: "اختبار الدارجة ناجح (4 ديسمبر) — التفعيل محبوس: تعايش الرقم مع التطبيق + توثيق Meta" }
+];
+function renderDirAssistants() {
+  const box = document.querySelector("#dir-assistants");
+  if (!box) return;
+  box.innerHTML = "<div class=\"card\" style=\"overflow-x:auto\"><table style=\"width:100%;border-collapse:collapse;font-size:13.5px\">" +
+    "<tr><th style=\"text-align:right;padding:6px;border-bottom:1px solid #ddd\">المساعد</th><th style=\"text-align:right;padding:6px;border-bottom:1px solid #ddd\">الخدمة والدور</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">«الراتب» (التكلفة)</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">الإيقاع</th><th style=\"text-align:right;padding:6px;border-bottom:1px solid #ddd\">الإنتاج — أدلة مؤرخة</th></tr>" +
+    DIR_ASSISTANTS.map(a => "<tr><td style=\"padding:6px;border-bottom:1px solid #eee\"><strong>" + esc(a.n) + "</strong></td><td style=\"padding:6px;border-bottom:1px solid #eee\">" + esc(a.s) + "</td><td style=\"padding:6px;border-bottom:1px solid #eee;text-align:center\">" + esc(a.c) + "</td><td style=\"padding:6px;border-bottom:1px solid #eee;text-align:center\">" + esc(a.r) + "</td><td style=\"padding:6px;border-bottom:1px solid #eee\">" + esc(a.p) + "</td></tr>").join("") +
+    "</table><p class=\"muted\" style=\"font-size:13px;margin-bottom:0\">مجموع «رواتب» المساعدين: Kapso Pro ‏25 $/شهر + اشتراك Muse عند المدير — الباقي كامل 0 دج. المصدر: مخطط الوكالة الشامل (قسم حديقة الروبوتات والمساعدين) وتقييم ISO — 4 ديسمبر 2026.</p></div>";
+}
+async function renderDirComms() {
+  const box = document.querySelector("#dir-comms");
+  if (!box || !isManager()) return;
+  const now = new Date();
+  const dow = (now.getDay() + 6) % 7;
+  const mon = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dow);
+  const dstr = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const wk = dstr(mon), mo = dstr(new Date(now.getFullYear(), now.getMonth(), 1));
+  async function cnt(table, from) { try { const r = await apiGet(table + "?select=id&created_by_id=eq.1&created_at=gte." + from + "&limit=1000") || []; return r.length; } catch (e) { return 0; } }
+  let wSum = 0, mSum = 0;
+  const tables = ["clients", "bookings", "offers"];
+  for (const t of tables) { wSum += await cnt(t, wk); mSum += await cnt(t, mo); }
+  box.innerHTML = "<div class=\"card\">" +
+    "<p style=\"margin-top:0\">المدير يوجه الوكالة على مدار الساعة: التعليمات والقرارات توصل للمساعدين والفريق في كل الأوقات — النهار، الليل، والصباح الباكر — بالصوت والكتابة، وكل توجيه يتحول لخدمة منجزة في المنصة ولا في الميدان. هاد التواصل الدائم يُحتسب كمدخل نوعي في محور «التعليمات والقرارات» في شبكة تقييم المدير (بلا تغيير في المجموع 76/100).</p>" +
+    "<div class=\"kpis\">" +
+    "<div class=\"kpi\"><div class=\"num\">" + wSum + "</div><div class=\"lbl\">سجلات خلقها المدير هاد الأسبوع</div><div class=\"sub\">من الاثنين " + wk + " — زبائن + حجوزات + عروض باسمو (created_by)</div></div>" +
+    "<div class=\"kpi\"><div class=\"num\">" + mSum + "</div><div class=\"lbl\">سجلات خلقها المدير هاد الشهر</div><div class=\"sub\">من " + mo + " — نفس الحساب</div></div>" +
+    "</div></div>";
 }
 </script>
 </body>
