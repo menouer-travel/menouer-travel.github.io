@@ -1831,7 +1831,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1230";
+const BUILD_ID = "20261204-1240";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7367,6 +7367,59 @@ async function renderQualityMine(body) {
   bindQualityFuture();
   renderQualityFutureNext();
 }
+/* ===== 📜 سجل الردود — للمدير والمالك فقط (بناء 1240) ===== */
+let qAnsLogRows = [];
+let qAnsLogFilter = 0;
+let qAnsLogShown = 50;
+function qAnsKindLabel(kind) {
+  if (kind === "suivi" || kind === "suivi_pool") return "متابعة زبون";
+  if (kind === "role") return "دور المنصب";
+  if (kind === "certif") return "مصادقة";
+  if (kind === "programme" || kind === "planif") return "برمجة";
+  return "أسئلة عامة";
+}
+function qAnsLogSectionHtml(all) {
+  qAnsLogRows = (all || []).filter(q => q.answer).slice().sort((a, b) => String(b.answered_at || "").localeCompare(String(a.answered_at || "")));
+  qAnsLogFilter = 0;
+  qAnsLogShown = 50;
+  let h = "<div class=\"card\" style=\"margin-top:12px\"><h3 style=\"margin-top:0\">📜 سجل الردود <span class=\"muted\" style=\"font-size:13px\">(" + qAnsLogRows.length + " رد مسجل)</span></h3>";
+  h += "<div id=\"qans-chips\" style=\"display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px\"></div>";
+  h += "<div id=\"qans-rows\"></div>";
+  h += "<div id=\"qans-more\"></div>";
+  h += "</div>";
+  return h;
+}
+function qAnsRenderChips() {
+  const box = document.querySelector("#qans-chips");
+  if (!box) return;
+  const counts = {};
+  qAnsLogRows.forEach(q => { counts[q.employee_id] = (counts[q.employee_id] || 0) + 1; });
+  const ids = Object.keys(counts).map(Number).sort((a, b) => a - b);
+  let h = "<button type=\"button\" class=\"btn small" + (qAnsLogFilter === 0 ? "" : " secondary") + "\" onclick=\"qAnsSetFilter(0)\">الكل (" + qAnsLogRows.length + ")</button>";
+  ids.forEach(id => { h += "<button type=\"button\" class=\"btn small" + (qAnsLogFilter === id ? "" : " secondary") + "\" onclick=\"qAnsSetFilter(" + id + ")\">" + esc(staffName(id)) + " (" + counts[id] + ")</button>"; });
+  box.innerHTML = h;
+}
+function qAnsRenderRows() {
+  const box = document.querySelector("#qans-rows");
+  const more = document.querySelector("#qans-more");
+  if (!box) return;
+  if (!qAnsLogRows.length) { box.innerHTML = "<p class=\"muted\" style=\"margin:0\">لا ردود مسجلة بعد — الردود تظهر هنا فور إجابة الموظفين</p>"; if (more) more.innerHTML = ""; return; }
+  const list = qAnsLogFilter ? qAnsLogRows.filter(q => q.employee_id === qAnsLogFilter) : qAnsLogRows;
+  if (!list.length) { box.innerHTML = "<p class=\"muted\" style=\"margin:0\">لا ردود لهذا الموظف بعد</p>"; if (more) more.innerHTML = ""; return; }
+  const shown = list.slice(0, qAnsLogShown);
+  box.innerHTML = shown.map(q => {
+    const qtxt = String(q.question || "");
+    const short = qtxt.length > 110 ? qtxt.slice(0, 110) + "…" : qtxt;
+    return "<div style=\"padding:8px 4px;border-bottom:1px solid #eee\">"
+      + "<div><strong>" + esc(staffName(q.employee_id)) + "</strong> <span class=\"muted\" style=\"font-size:12px;border:1px solid #ddd;border-radius:10px;padding:1px 8px\">" + qAnsKindLabel(q.kind) + "</span></div>"
+      + "<div style=\"margin-top:2px\">" + esc(short) + "</div>"
+      + "<div style=\"margin-top:3px\">✅ الجواب: <strong style=\"color:#0e5f66\">" + esc(q.answer) + "</strong> <span class=\"muted\">· " + fmtDate(q.answered_at) + "</span></div>"
+      + "</div>";
+  }).join("");
+  if (more) more.innerHTML = list.length > qAnsLogShown ? "<div style=\"text-align:center;margin:12px 0 4px\"><button class=\"btn secondary\" type=\"button\" onclick=\"qAnsMore()\">عرض المزيد — باقي " + (list.length - qAnsLogShown) + " من " + list.length + "</button></div>" : "";
+}
+function qAnsSetFilter(id) { qAnsLogFilter = id; qAnsLogShown = 50; qAnsRenderChips(); qAnsRenderRows(); }
+function qAnsMore() { qAnsLogShown += 50; qAnsRenderRows(); }
 async function renderQualityManager(body) {
   const now = new Date();
   const first = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-01";
@@ -7382,6 +7435,7 @@ async function renderQualityManager(body) {
   const qMineTopHtml = "<div id=\"quality-mine-top\" class=\"card\" style=\"border:2px solid #d97706;margin-bottom:12px\"><h3 style=\"margin-top:0\">❓ أسئلتي — بلا جواب (" + myOpenQ.length + ")</h3>" + (myOpenQ.length ? myOpenQ.map(q => qualityCardHtml(q, cmap[q.client_id], true)).join("") : "<p class=\"muted\" style=\"margin:0\">ما كاش أسئلة مفتوحة عندك — يعطيك الصحة ✅</p>") + "</div>";
   staff.forEach(e => { const pp = per[e.id] || { asked: 0, answered: 0 }; const rate = pp.asked ? Math.round(100 * pp.answered / pp.asked) + "%" : "—"; const oc = (openByEmp[e.id] || []).length; h += "<tr><td style=\"padding:6px;border-bottom:1px solid #eee\">" + esc(e.name) + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.asked + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.answered + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + rate + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + (e.id === me.id ? (oc ? "<span class=\"muted\">⬆️ أسئلتي في الأعلى</span>" : "—") : (oc ? qualityToggleHtml(e.id, oc) : "—")) + "</td></tr>"; });
   h += "</table></div>";
+  h += qAnsLogSectionHtml(all);
   const empRows = staff.map(e => ({ id: e.id, name: e.name }));
   Object.keys(openByEmp).map(Number).filter(id => !empRows.some(r => r.id === id)).forEach(id => empRows.push({ id: id, name: staffName(id) }));
   let anyOpen = false;
@@ -7401,6 +7455,8 @@ async function renderQualityManager(body) {
   applyQualityOpenStates();
   bindQualityFuture();
   renderQualityFutureNext();
+  qAnsRenderChips();
+  qAnsRenderRows();
 }
 const hqBtn = document.querySelector("#home-goto-quality");
 if (hqBtn) hqBtn.addEventListener("click", () => switchTab("quality"));
