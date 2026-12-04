@@ -1825,7 +1825,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1170";
+const BUILD_ID = "20261204-1180";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7151,16 +7151,33 @@ function qualityToggleHtml(empId, openCount) {
   const closedLabel = "📋 القائمة (" + openCount + ")";
   return "<button type=\"button\" class=\"btn small secondary\" data-qtoggle=\"" + empId + "\" data-qlabel=\"" + closedLabel + "\">" + (open ? "📋 إخفاء القائمة" : closedLabel) + "</button>";
 }
-function bindQualityToggles() {
-  document.querySelectorAll("#quality-body [data-qtoggle]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const box = document.querySelector("#quality-list-" + btn.dataset.qtoggle);
-      if (!box) return;
-      const willOpen = box.classList.contains("hidden");
-      box.classList.toggle("hidden", !willOpen);
-      if (willOpen) { qualityOpenSet.add(Number(btn.dataset.qtoggle)); btn.textContent = "📋 إخفاء القائمة"; }
-      else { qualityOpenSet.delete(Number(btn.dataset.qtoggle)); btn.textContent = btn.dataset.qlabel || "📋 القائمة"; }
-    });
+function qualityApplyState(empId) {
+  const open = qualityOpenSet.has(empId);
+  const box = document.querySelector("#quality-list-" + empId);
+  if (box) {
+    box.hidden = !open;
+    box.style.display = open ? "block" : "none";
+    box.classList.toggle("hidden", !open);
+  }
+  document.querySelectorAll("#quality-body [data-qtoggle=\"" + empId + "\"]").forEach(btn => {
+    btn.textContent = open ? "📋 إخفاء القائمة" : (btn.dataset.qlabel || "📋 القائمة");
+  });
+}
+function toggleQualityList(empId) {
+  if (qualityOpenSet.has(empId)) qualityOpenSet.delete(empId);
+  else qualityOpenSet.add(empId);
+  qualityApplyState(empId);
+}
+function applyQualityOpenStates() {
+  document.querySelectorAll("#quality-body [data-qtoggle]").forEach(btn => qualityApplyState(Number(btn.dataset.qtoggle)));
+}
+function bindQualityToggleDelegation() {
+  const body = document.querySelector("#quality-body");
+  if (!body || body.dataset.qToggleBound === "1") return;
+  body.dataset.qToggleBound = "1";
+  body.addEventListener("click", ev => {
+    const btn = ev.target.closest ? ev.target.closest("[data-qtoggle]") : null;
+    if (btn && body.contains(btn)) toggleQualityList(Number(btn.dataset.qtoggle));
   });
 }
 function qualityFutureHtml() {
@@ -7287,14 +7304,15 @@ async function renderQualityMine(body) {
   const open = qs.filter(q => !q.answer), done = qs.filter(q => q.answer);
   const rate = qs.length ? Math.round(100 * done.length / qs.length) + "%" : "—";
   let h = "<div class=\"card\" style=\"margin-bottom:10px\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap\"><div><strong>" + esc(me.name) + "</strong> <span class=\"muted\">· مطروحة " + qs.length + " · مجابة " + done.length + " · نسبة الرد " + rate + " · مفتوحة " + open.length + "</span></div>" + ((open.length || done.length) ? qualityToggleHtml(me.id, open.length) : "") + "</div></div>";
-  h += "<div id=\"quality-list-" + me.id + "\"" + (qualityOpenSet.has(me.id) ? "" : " class=\"hidden\"") + ">";
+  h += "<div id=\"quality-list-" + me.id + "\"" + (qualityOpenSet.has(me.id) ? " style=\"display:block\"" : " class=\"hidden\" style=\"display:none\"") + ">";
   h += open.length ? open.map(q => qualityCardHtml(q, cmap[q.client_id], true)).join("") : "<p class=\"muted\">ما كاش أسئلة مفتوحة — يعطيك الصحة ✅</p>";
   if (done.length) { h += "<h3>أجوبتي الأخيرة (" + done.length + ")</h3>" + done.slice(0, 20).map(q => qualityCardHtml(q, cmap[q.client_id], false)).join(""); }
   h += "</div>";
   h += qualityFutureHtml();
   body.innerHTML = h;
   bindQualityButtons();
-  bindQualityToggles();
+  bindQualityToggleDelegation();
+  applyQualityOpenStates();
   bindQualityFuture();
   renderQualityFutureNext();
 }
@@ -7318,7 +7336,7 @@ async function renderQualityManager(body) {
     const list = openByEmp[r.id] || [];
     if (!list.length) return;
     anyOpen = true;
-    h += "<div id=\"quality-list-" + r.id + "\"" + (qualityOpenSet.has(r.id) ? "" : " class=\"hidden\"") + "><h3>" + (r.id === me.id ? "أسئلتي المفتوحة" : "أسئلة " + esc(r.name) + " المفتوحة") + " (" + list.length + ")</h3>" + list.map(q => qualityCardHtml(q, cmap[q.client_id], r.id === me.id)).join("") + "</div>";
+    h += "<div id=\"quality-list-" + r.id + "\"" + (qualityOpenSet.has(r.id) ? " style=\"display:block\"" : " class=\"hidden\" style=\"display:none\"") + "><h3>" + (r.id === me.id ? "أسئلتي المفتوحة" : "أسئلة " + esc(r.name) + " المفتوحة") + " (" + list.length + ")</h3>" + list.map(q => qualityCardHtml(q, cmap[q.client_id], r.id === me.id)).join("") + "</div>";
   });
   if (!anyOpen) h += "<p class=\"muted\">ما كاش أسئلة مفتوحة عند الفريق ✅</p>";
   body.innerHTML = h;
@@ -7326,7 +7344,8 @@ async function renderQualityManager(body) {
   if (myQBox) myQBox.insertAdjacentHTML("afterend", qualityFutureHtml());
   else body.insertAdjacentHTML("beforeend", qualityFutureHtml());
   bindQualityButtons();
-  bindQualityToggles();
+  bindQualityToggleDelegation();
+  applyQualityOpenStates();
   bindQualityFuture();
   renderQualityFutureNext();
 }
