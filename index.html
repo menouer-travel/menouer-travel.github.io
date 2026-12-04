@@ -1825,7 +1825,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1150";
+const BUILD_ID = "20261204-1160";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6401,8 +6401,9 @@ async function renderHome() {
   renderHomeLink();
   renderHomeCommand();
   const nav = $("#home-nav");
-  nav.innerHTML = TABS.filter(t => t.show() && t.id !== "home").map(t => `<button class="btn secondary" type="button" data-goto="${t.id}" style="padding:14px 8px;position:relative">${t.label}${t.id === "notifications" ? '<span class="nbadge js-notif-badge hidden">0</span>' : ""}</button>`).join("");
+  nav.innerHTML = TABS.filter(t => t.show() && t.id !== "home").map(t => `<button class="btn secondary" type="button" data-goto="${t.id}" style="padding:14px 8px;position:relative">${t.id === "quality" ? "❓ أسئلة الجودة" : t.label}${t.id === "notifications" ? '<span class="nbadge js-notif-badge hidden">0</span>' : ""}${t.id === "quality" ? '<span class="nbadge js-quality-badge hidden">0</span>' : ""}</button>`).join("");
   $$("#home-nav [data-goto]").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.goto)));
+  renderQualityBadge();
   const rb = $("#home-radar-body");
   if (rb) {
     try { await renderMissions(rb); }
@@ -7100,13 +7101,10 @@ function qualityChoices(q) {
   return (Array.isArray(ch) && ch.length) ? ch : QUALITY_DEFAULT_CHOICES;
 }
 async function renderQualityBadge() {
-  const b = document.querySelector("#home-quality-badge");
-  if (!b || !me) return;
+  if (!me) return;
   try {
-    const url = "followup_questions?select=id&answer=is.null" + (isManager() ? "" : "&employee_id=eq." + me.id) + "&limit=1000";
-    const rows = await apiGet(url) || [];
-    b.textContent = rows.length;
-    b.classList.toggle("hidden", rows.length === 0);
+    const rows = await apiGet("followup_questions?select=id&answer=is.null&employee_id=eq." + me.id + "&limit=1000") || [];
+    $$("#home-quality-badge, .js-quality-badge").forEach(b => { b.textContent = rows.length; b.classList.toggle("hidden", rows.length === 0); });
   } catch (e) {}
 }
 async function qualityClientsMap(qs) {
@@ -7147,6 +7145,24 @@ function bindQualityButtons() {
     btn.addEventListener("click", () => answerQuality(Number(btn.dataset.qans), btn.dataset.choice, btn.dataset.client ? Number(btn.dataset.client) : null));
   });
 }
+const qualityOpenSet = new Set();
+function qualityToggleHtml(empId, openCount) {
+  const open = qualityOpenSet.has(empId);
+  const closedLabel = "📋 القائمة (" + openCount + ")";
+  return "<button type=\"button\" class=\"btn small secondary\" data-qtoggle=\"" + empId + "\" data-qlabel=\"" + closedLabel + "\">" + (open ? "📋 إخفاء القائمة" : closedLabel) + "</button>";
+}
+function bindQualityToggles() {
+  document.querySelectorAll("#quality-body [data-qtoggle]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const box = document.querySelector("#quality-list-" + btn.dataset.qtoggle);
+      if (!box) return;
+      const willOpen = box.classList.contains("hidden");
+      box.classList.toggle("hidden", !willOpen);
+      if (willOpen) { qualityOpenSet.add(Number(btn.dataset.qtoggle)); btn.textContent = "📋 إخفاء القائمة"; }
+      else { qualityOpenSet.delete(Number(btn.dataset.qtoggle)); btn.textContent = btn.dataset.qlabel || "📋 القائمة"; }
+    });
+  });
+}
 async function answerQuality(qid, choice, clientId) {
   try {
     await apiPatch("followup_questions?id=eq." + qid, { answer: choice, answered_at: new Date().toISOString() });
@@ -7175,11 +7191,15 @@ async function renderQualityMine(body) {
   const qs = await apiGet("followup_questions?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=200") || [];
   const cmap = await qualityClientsMap(qs);
   const open = qs.filter(q => !q.answer), done = qs.filter(q => q.answer);
-  let h = "<h3 style=\"margin-top:0\">أسئلتي المفتوحة (" + open.length + ")</h3>";
+  const rate = qs.length ? Math.round(100 * done.length / qs.length) + "%" : "—";
+  let h = "<div class=\"card\" style=\"margin-bottom:10px\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap\"><div><strong>" + esc(me.name) + "</strong> <span class=\"muted\">· مطروحة " + qs.length + " · مجابة " + done.length + " · نسبة الرد " + rate + " · مفتوحة " + open.length + "</span></div>" + ((open.length || done.length) ? qualityToggleHtml(me.id, open.length) : "") + "</div></div>";
+  h += "<div id=\"quality-list-" + me.id + "\"" + (qualityOpenSet.has(me.id) ? "" : " class=\"hidden\"") + ">";
   h += open.length ? open.map(q => qualityCardHtml(q, cmap[q.client_id], true)).join("") : "<p class=\"muted\">ما كاش أسئلة مفتوحة — يعطيك الصحة ✅</p>";
   if (done.length) { h += "<h3>أجوبتي الأخيرة (" + done.length + ")</h3>" + done.slice(0, 20).map(q => qualityCardHtml(q, cmap[q.client_id], false)).join(""); }
+  h += "</div>";
   body.innerHTML = h;
   bindQualityButtons();
+  bindQualityToggles();
 }
 async function renderQualityManager(body) {
   const now = new Date();
@@ -7189,17 +7209,24 @@ async function renderQualityManager(body) {
   const per = {};
   all.forEach(q => { if (String(q.created_at).slice(0, 10) >= first) { const pp = per[q.employee_id] = per[q.employee_id] || { asked: 0, answered: 0 }; pp.asked++; if (q.answer) pp.answered++; } });
   let h = "<h3 style=\"margin-top:0\">ملخص الشهر — الرد على أسئلة الجودة حسب الموظف</h3>";
-  h += "<div class=\"card\"><table style=\"width:100%;border-collapse:collapse;font-size:14px\"><tr><th style=\"text-align:right;padding:6px;border-bottom:1px solid #ddd\">الموظف</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">مطروحة</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">مجابة</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">نسبة الرد</th></tr>";
-  staff.forEach(e => { const pp = per[e.id] || { asked: 0, answered: 0 }; const rate = pp.asked ? Math.round(100 * pp.answered / pp.asked) + "%" : "—"; h += "<tr><td style=\"padding:6px;border-bottom:1px solid #eee\">" + esc(e.name) + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.asked + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.answered + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + rate + "</td></tr>"; });
+  h += "<div class=\"card\"><table style=\"width:100%;border-collapse:collapse;font-size:14px\"><tr><th style=\"text-align:right;padding:6px;border-bottom:1px solid #ddd\">الموظف</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">مطروحة</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">مجابة</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">نسبة الرد</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">الأسئلة المفتوحة</th></tr>";
+  const openByEmp = {};
+  all.filter(q => !q.answer).forEach(q => { (openByEmp[q.employee_id] = openByEmp[q.employee_id] || []).push(q); });
+  staff.forEach(e => { const pp = per[e.id] || { asked: 0, answered: 0 }; const rate = pp.asked ? Math.round(100 * pp.answered / pp.asked) + "%" : "—"; const oc = (openByEmp[e.id] || []).length; h += "<tr><td style=\"padding:6px;border-bottom:1px solid #eee\">" + esc(e.name) + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.asked + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.answered + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + rate + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + (oc ? qualityToggleHtml(e.id, oc) : "—") + "</td></tr>"; });
   h += "</table></div>";
-  const open = all.filter(q => !q.answer);
-  const mine = open.filter(q => q.employee_id === me.id);
-  const others = open.filter(q => q.employee_id !== me.id);
-  if (mine.length) { h += "<h3>أسئلتي المفتوحة (" + mine.length + ")</h3>" + mine.map(q => qualityCardHtml(q, cmap[q.client_id], true)).join(""); }
-  h += "<h3>الأسئلة بلا جواب عند الفريق (" + others.length + ")</h3>";
-  h += others.length ? others.map(q => qualityCardHtml(q, cmap[q.client_id], false, staffName(q.employee_id))).join("") : "<p class=\"muted\">ما كاش أسئلة مفتوحة عند الفريق ✅</p>";
+  const empRows = staff.map(e => ({ id: e.id, name: e.name }));
+  Object.keys(openByEmp).map(Number).filter(id => !empRows.some(r => r.id === id)).forEach(id => empRows.push({ id: id, name: staffName(id) }));
+  let anyOpen = false;
+  empRows.forEach(r => {
+    const list = openByEmp[r.id] || [];
+    if (!list.length) return;
+    anyOpen = true;
+    h += "<div id=\"quality-list-" + r.id + "\"" + (qualityOpenSet.has(r.id) ? "" : " class=\"hidden\"") + "><h3>" + (r.id === me.id ? "أسئلتي المفتوحة" : "أسئلة " + esc(r.name) + " المفتوحة") + " (" + list.length + ")</h3>" + list.map(q => qualityCardHtml(q, cmap[q.client_id], r.id === me.id)).join("") + "</div>";
+  });
+  if (!anyOpen) h += "<p class=\"muted\">ما كاش أسئلة مفتوحة عند الفريق ✅</p>";
   body.innerHTML = h;
   bindQualityButtons();
+  bindQualityToggles();
 }
 const hqBtn = document.querySelector("#home-goto-quality");
 if (hqBtn) hqBtn.addEventListener("click", () => switchTab("quality"));
