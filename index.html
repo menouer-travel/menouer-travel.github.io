@@ -1825,7 +1825,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261204-1160";
+const BUILD_ID = "20261204-1170";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7163,6 +7163,100 @@ function bindQualityToggles() {
     });
   });
 }
+function qualityFutureHtml() {
+  const tomorrow = finDateStr(new Date(Date.now() + 864e5));
+  let h = "<div class=\"card\" id=\"qf-card\" style=\"margin-top:12px\">";
+  h += "<h3 style=\"margin-top:0\">🗓️ تسجيل شغل مستقبلي</h3>";
+  h += "<p class=\"muted\" style=\"margin-top:0\">برمج شغلك الجاي هنا — يتسجل في أشغالك المبرمجة ويخرج لك في الرادار نهارو.</p>";
+  h += "<input class=\"finput\" type=\"text\" id=\"qf-title\" placeholder=\"مثال: مكالمة الزبون فلان، اجتماع، زيارة...\" style=\"width:100%\">";
+  h += "<div class=\"rowline\" style=\"margin-top:6px;gap:6px;flex-wrap:wrap\">";
+  h += "<select class=\"finput\" id=\"qf-type\" style=\"max-width:250px\"><option value=\"\">مهمة عادية</option><option value=\"تنقل إداري\">🚗 تنقل إداري</option><option value=\"مهمة تتطلب حضوري الشخصي\">🏛️ مهمة تتطلب حضوري الشخصي</option></select>";
+  h += "<button class=\"btn small secondary\" type=\"button\" id=\"qf-voice\">🎙️ تسجيل صوتي</button>";
+  h += "<span class=\"muted\" id=\"qf-voice-status\" style=\"font-size:12px\"></span></div>";
+  h += "<div class=\"rowline\" style=\"margin-top:6px;gap:6px\"><input class=\"finput\" type=\"date\" id=\"qf-date\" value=\"" + tomorrow + "\" style=\"max-width:160px\">";
+  h += "<button class=\"btn small\" type=\"button\" id=\"qf-add\">+ إضافة الشغل</button></div>";
+  h += "<div id=\"qf-next\" style=\"margin-top:10px\"><p class=\"muted\">جارٍ التحميل…</p></div>";
+  h += "</div>";
+  return h;
+}
+async function renderQualityFutureNext() {
+  const box = document.querySelector("#qf-next");
+  if (!box || !me) return;
+  try {
+    const today = finDateStr(new Date());
+    const rows = await apiGet("planned_tasks?select=*&employee_id=eq." + me.id + "&done=eq.false&task_date=gte." + today + "&order=task_date.asc&limit=5") || [];
+    if (!rows.length) { box.innerHTML = "<p class=\"muted\" style=\"margin:0\">ما كاش أشغال مستقبلية مبرمجة — برمج أول شغل من فوق.</p>"; return; }
+    box.innerHTML = "<div class=\"muted\" style=\"margin-bottom:2px\">أشغالي الجاية:</div>" + rows.map(t =>
+      "<div class=\"rowline\" style=\"padding:8px 0;border-bottom:1px solid var(--border)\"><span class=\"grow\"><strong>" + esc(t.title) + "</strong> <span class=\"muted\">" + esc(t.task_date) + (t.task_time ? " — " + esc(String(t.task_time).slice(0, 5)) : "") + (t.note ? " — " + esc(t.note) : "") + "</span></span><span><button class=\"btn small green\" type=\"button\" data-qf-done=\"" + t.id + "\">تم</button></span></div>"
+    ).join("");
+    box.querySelectorAll("[data-qf-done]").forEach(btn => btn.addEventListener("click", async () => {
+      try { await apiPatch("planned_tasks?id=eq." + btn.dataset.qfDone, { done: true, done_at: new Date().toISOString() }); toast("تعلّم الشغل كمنجز ✅"); renderQualityFutureNext(); }
+      catch (e) { toast(e.message); }
+    }));
+  } catch (e) { box.innerHTML = "<p class=\"muted\">تعذر تحميل الأشغال الجاية.</p>"; }
+}
+function bindQualityFuture() {
+  const card = document.querySelector("#qf-card");
+  if (!card || !me) return;
+  const titleInput = card.querySelector("#qf-title");
+  const dateInput = card.querySelector("#qf-date");
+  const typeSel = card.querySelector("#qf-type");
+  card.querySelector("#qf-add").addEventListener("click", async () => {
+    let title = titleInput.value.trim();
+    const date = dateInput.value || finDateStr(new Date(Date.now() + 864e5));
+    if (!title) { toast("اكتب الشغل المبرمج أولا"); return; }
+    const noteParts = [];
+    if (typeSel && typeSel.value) noteParts.push("النوع: " + typeSel.value);
+    if (card._qfVoiceUsed) {
+      noteParts.push("🎙️ سجل صوتيا");
+      if (title.length > 90) { noteParts.push("النص الكامل: " + title); title = title.slice(0, 90) + "…"; }
+    }
+    const note = noteParts.length ? noteParts.join(" — ") : null;
+    try {
+      await apiPost("planned_tasks", { employee_id: me.id, title, task_date: date, task_time: null, note });
+      toast("تزاد الشغل المستقبلي — يخرج لك في الرادار");
+      titleInput.value = "";
+      card._qfVoiceUsed = false;
+      renderQualityFutureNext();
+    } catch (e) { toast(e.message); }
+  });
+  const voiceBtn = card.querySelector("#qf-voice");
+  const voiceStatus = card.querySelector("#qf-voice-status");
+  if (voiceBtn && titleInput) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      voiceBtn.disabled = true;
+      if (voiceStatus) voiceStatus.textContent = "المتصفح لا يدعم الإملاء الصوتي — اكتب المهمة";
+    } else {
+      let recog = null, listening = false;
+      voiceBtn.addEventListener("click", () => {
+        if (listening && recog) { try { recog.stop(); } catch (e) {} return; }
+        try {
+          recog = new SR();
+          recog.lang = "ar-DZ";
+          recog.interimResults = true;
+          recog.continuous = false;
+          let finalText = titleInput.value.trim();
+          recog.onresult = ev => {
+            let interim = "", fin = "";
+            for (let i = ev.resultIndex; i < ev.results.length; i++) {
+              const r = ev.results[i];
+              if (r.isFinal) fin += r[0].transcript; else interim += r[0].transcript;
+            }
+            if (fin) { finalText = (finalText ? finalText + " " : "") + fin.trim(); card._qfVoiceUsed = true; }
+            titleInput.value = (finalText + (interim ? " " + interim : "")).trim();
+          };
+          recog.onend = () => { listening = false; voiceBtn.textContent = "🎙️ تسجيل صوتي"; if (voiceStatus) voiceStatus.textContent = card._qfVoiceUsed ? "تسجل النص — راجعو وعدلو ثم اضغط «+ إضافة الشغل»" : ""; };
+          recog.onerror = () => { listening = false; voiceBtn.textContent = "🎙️ تسجيل صوتي"; if (voiceStatus) voiceStatus.textContent = "تعذر الإملاء الصوتي — اكتب المهمة"; };
+          recog.start();
+          listening = true;
+          voiceBtn.textContent = "⏺️ جارٍ الاستماع… اضغط للإيقاف";
+          if (voiceStatus) voiceStatus.textContent = "تكلم دروك… النص يظهر مباشرة في خانة الشغل وتقدر تعدلو";
+        } catch (e) { if (voiceStatus) voiceStatus.textContent = "المتصفح لا يدعم الإملاء الصوتي — اكتب المهمة"; }
+      });
+    }
+  }
+}
 async function answerQuality(qid, choice, clientId) {
   try {
     await apiPatch("followup_questions?id=eq." + qid, { answer: choice, answered_at: new Date().toISOString() });
@@ -7197,9 +7291,12 @@ async function renderQualityMine(body) {
   h += open.length ? open.map(q => qualityCardHtml(q, cmap[q.client_id], true)).join("") : "<p class=\"muted\">ما كاش أسئلة مفتوحة — يعطيك الصحة ✅</p>";
   if (done.length) { h += "<h3>أجوبتي الأخيرة (" + done.length + ")</h3>" + done.slice(0, 20).map(q => qualityCardHtml(q, cmap[q.client_id], false)).join(""); }
   h += "</div>";
+  h += qualityFutureHtml();
   body.innerHTML = h;
   bindQualityButtons();
   bindQualityToggles();
+  bindQualityFuture();
+  renderQualityFutureNext();
 }
 async function renderQualityManager(body) {
   const now = new Date();
@@ -7225,8 +7322,13 @@ async function renderQualityManager(body) {
   });
   if (!anyOpen) h += "<p class=\"muted\">ما كاش أسئلة مفتوحة عند الفريق ✅</p>";
   body.innerHTML = h;
+  const myQBox = document.querySelector("#quality-list-" + me.id);
+  if (myQBox) myQBox.insertAdjacentHTML("afterend", qualityFutureHtml());
+  else body.insertAdjacentHTML("beforeend", qualityFutureHtml());
   bindQualityButtons();
   bindQualityToggles();
+  bindQualityFuture();
+  renderQualityFutureNext();
 }
 const hqBtn = document.querySelector("#home-goto-quality");
 if (hqBtn) hqBtn.addEventListener("click", () => switchTab("quality"));
