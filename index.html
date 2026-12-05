@@ -1050,6 +1050,25 @@ nav.tabs button.active{
         <div id="hr-approvals"></div>
       </div>
       <div class="card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">تسجيل الحضور والغياب يدويا — الموارد البشرية</h3>
+        <p class="muted">سجل أي حالة حضور ولا غياب لأي موظف من حساب الموارد البشرية (نفس السجل اللي يجي أوتوماتيكيا من ملف إكسل البصمة). القاعدة: الغياب بلا عذر (الفجائي) يخصم من الراتب وينحّي منحة الجودة تاع الشهر كاملة في وصل الراتب أوتوماتيكيا؛ الغياب بعذر يخصم بلا ما ينحّي المنحة؛ والعطلة المبرمجة تتسجل «عطلة». كل تسجيل يرتبط مباشرة بوصل الراتب وتقييم الجودة.</p>
+        <form id="form-hr-attendance" style="margin-top:8px">
+          <label class="flabel">الموظف</label><select id="hratt-emp" class="finput"></select>
+          <label class="flabel">التاريخ</label><input id="hratt-date" class="finput" type="date">
+          <label class="flabel">الحالة</label>
+          <select id="hratt-status" class="finput">
+            <option value="present">حاضر</option>
+            <option value="late">حاضر — متأخر</option>
+            <option value="absent_justified">غياب بعذر (مبرر)</option>
+            <option value="absent_unjustified">غياب بلا عذر (فجائي)</option>
+            <option value="leave">عطلة مبرمجة</option>
+          </select>
+          <label class="flabel">دقائق التأخر (إذا متأخر)</label><input id="hratt-late" class="finput" type="number" min="0" value="0">
+          <label class="flabel">ملاحظة</label><input id="hratt-note" class="finput" type="text">
+          <div class="form-btns"><button class="btn small" type="submit">حفظ التسجيل</button></div>
+        </form>
+      </div>
+      <div class="card" style="border:1.5px solid var(--violet)">
         <h3 style="margin-top:0">الاستجوابات والتبريرات — متابعة الموظفين</h3>
         <p class="muted">ابعث استجواب لموظف على غياب ولا خروج مبكر ولا سلوك: يجاوب كتابيا في المنصة، وانت تصادق على التبرير ولا ترفضو — الرفض يتسجل خطأ جودة وينحي منحة الجودة تاع الشهر أوتوماتيكيا. التبريرات اللي يقدمها الموظفون من عندهم تظهر هنا ثاني للمصادقة.</p>
         <div class="rowline" style="flex-wrap:wrap;gap:6px;align-items:flex-end">
@@ -3747,6 +3766,26 @@ $("#form-attendance").addEventListener("submit", async ev => {
     if (existing && existing.length) await apiPatch("attendance?id=eq." + existing[0].id, body);
     else await apiPost("attendance", body);
     toast("تحفظت حالة الحضور"); renderKpi(); renderPayroll();
+  } catch (err) { toast(err.message); }
+});
+function fillHrAttForm() {
+  const sel = $("#hratt-emp"); if (!sel || sel.options.length) return;
+  sel.innerHTML = staff.filter(e => e.id !== me.id && e.role !== "manager" && e.active !== false).map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("");
+}
+$("#form-hr-attendance").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  try {
+    const empId = Number($("#hratt-emp").value), date = $("#hratt-date").value;
+    if (!date) throw new Error("اختر التاريخ");
+    const body = {
+      employee_id: empId, work_date: date, late_minutes: Number($("#hratt-late").value || 0),
+      status: $("#hratt-status").value, note: $("#hratt-note").value.trim(), recorded_by_id: me.id
+    };
+    const existing = await apiGet("attendance?select=id&employee_id=eq." + empId + "&work_date=eq." + date);
+    if (existing && existing.length) await apiPatch("attendance?id=eq." + existing[0].id, body);
+    else await apiPost("attendance", body);
+    toast("تحفظت حالة الحضور — ولات مربوطة بوصل الراتب");
+    ev.target.reset();
   } catch (err) { toast(err.message); }
 });
 $("#form-incident").addEventListener("submit", async ev => {
@@ -6571,6 +6610,7 @@ async function renderDashboard() {
 const HR_STATUS = { pending: "بانتظار المصادقة", approved: "تمت المصادقة", returned: "مرجع بملاحظة" };
 async function renderHR() {
   renderJobCardsList();
+  fillHrAttForm();
   renderHRQuestionnaires();
   renderHRRequests();
   renderHRReplacements();
