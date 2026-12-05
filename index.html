@@ -1302,8 +1302,10 @@ nav.tabs button.active{
 <!-- ================= النوافذ ================= -->
 <div id="modal-emp-card" class="modal hidden">
   <div class="box">
-    <h3>بطاقة موظف جديد — التسجيل الكامل</h3>
+    <h3 id="emp-card-title">بطاقة موظف جديد — التسجيل الكامل</h3>
     <form id="form-emp-card">
+      <input type="hidden" id="ne-emp-id" value="">
+      <input type="hidden" id="ne-sal-id" value="">
       <label class="flabel">الاسم واللقب</label>
       <input id="ne-name" class="finput" type="text" required>
       <label class="flabel">الدور</label>
@@ -1901,7 +1903,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261205-1500";
+const BUILD_ID = "20261205-1515";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3253,7 +3255,7 @@ async function renderSalaryRequests() {
     cacheSalary = await apiGet("salary_schedule?select=*&order=pay_day.asc&limit=100") || [];
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const total = cacheSalary.filter(r => r.active).reduce((s, r) => s + Number(r.amount), 0);
-    el.innerHTML = `<p class="muted">المجموع الشهري للرواتب: <strong>${fmt(total)}</strong> — الراتب المستحق يظهر <strong style="color:#dc2626">بالأحمر كل يوم</strong> حتى يتسجل «تم الاستلام»، ويبقى ظاهر حتى «تم التسليم».</p>` +
+    el.innerHTML = `<p class="muted">المجموع الشهري للرواتب: <strong>${window.__salShowTotal ? fmt(total) : "••••••"}</strong> <button class="btn small secondary" type="button" id="sal-eye-total">${window.__salShowTotal ? "🙈 إخفاء" : "👁 إظهار"}</button> — مبالغ الرواتب مخفية بالعين باش ما تبانش لأي واحد يفتح الشاشة؛ الراتب المستحق يظهر <strong style="color:#dc2626">بالأحمر كل يوم</strong> حتى يتسجل «تم الاستلام»، ويبقى ظاهر حتى «تم التسليم».</p>` +
       (cacheSalary.length ? cacheSalary.map(r => {
         const cyc = salaryCycle(r, today);
         const daysLeft = Math.round((cyc.due - today) / 864e5);
@@ -3265,7 +3267,8 @@ async function renderSalaryRequests() {
           : daysLeft === 0 ? '<span class="badge b-canc">يستحق اليوم</span>'
           : daysLeft <= 5 ? `<span class="badge b-pre">باقي ${daysLeft} يوم</span>`
           : `<span class="muted">باقي ${daysLeft} يوم</span>`;
-        return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)${dueNow && !received ? ";background:rgba(220,38,38,.10);border:1px solid #dc2626;border-radius:8px;padding:6px 8px" : ""}"><span class="grow"><strong>${esc(r.full_name)}</strong> — اليوم ${Number(r.pay_day)} من الشهر — <strong>${fmt(Number(r.amount))}</strong> — الاستحقاق الجاي <span class="ltr">${finDateStr(cyc.due)}</span> ${badge}</span><span>${cyc.paidThisCycle ? "" : (received ? `<button class="btn small green" type="button" data-saldeliver="${r.id}">تم التسليم</button> ` : `<button class="btn small" type="button" data-salreceive="${r.id}">تم الاستلام</button> <button class="btn small green" type="button" data-saldeliver="${r.id}">تم التسليم</button> `)}<button class="btn small secondary" type="button" data-salbulletin="${r.id}">وصل الراتب</button> <button class="btn small red" type="button" data-saldel="${r.id}">حذف</button></span></div>`;
+        const shown = window.__salShown && window.__salShown.has(r.id);
+        return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)${dueNow && !received ? ";background:rgba(220,38,38,.10);border:1px solid #dc2626;border-radius:8px;padding:6px 8px" : ""}"><span class="grow"><strong>${esc(r.full_name)}</strong> — اليوم ${Number(r.pay_day)} من الشهر — <strong>${shown ? fmt(Number(r.amount)) : "••••••"}</strong> <button class="btn small secondary" type="button" data-saleye="${r.id}">${shown ? "🙈" : "👁"}</button> — الاستحقاق الجاي <span class="ltr">${finDateStr(cyc.due)}</span> ${badge}</span><span>${cyc.paidThisCycle ? "" : (received ? `<button class="btn small green" type="button" data-saldeliver="${r.id}">تم التسليم</button> ` : `<button class="btn small" type="button" data-salreceive="${r.id}">تم الاستلام</button> <button class="btn small green" type="button" data-saldeliver="${r.id}">تم التسليم</button> `)}<button class="btn small secondary" type="button" data-salbulletin="${r.id}">وصل الراتب</button> <button class="btn small" type="button" data-salcard="${r.id}">🪪 بطاقة الموظف</button> <button class="btn small red" type="button" data-saldel="${r.id}">حذف</button></span></div>`;
       }).join("") : "<p class='muted'>لا توجد رواتب مسجلة بعد — زيديهم من الاستمارة تحت.</p>");
     $$("#salary-req-body [data-salreceive]").forEach(btn => btn.addEventListener("click", async () => {
       const r = cacheSalary.find(x => x.id === Number(btn.dataset.salreceive));
@@ -3295,6 +3298,13 @@ async function renderSalaryRequests() {
     $$("#salary-req-body [data-salbulletin]").forEach(btn => btn.addEventListener("click", () => {
       const r = cacheSalary.find(x => x.id === Number(btn.dataset.salbulletin));
       if (r) openBulletin(r);
+    }));
+    const eyeT = $("#sal-eye-total"); if (eyeT) eyeT.addEventListener("click", () => { window.__salShowTotal = !window.__salShowTotal; renderSalaryRequests(); });
+    if (!window.__salShown) window.__salShown = new Set();
+    $$("#salary-req-body [data-saleye]").forEach(btn => btn.addEventListener("click", () => { const id = Number(btn.dataset.saleye); window.__salShown.has(id) ? window.__salShown.delete(id) : window.__salShown.add(id); renderSalaryRequests(); }));
+    $$("#salary-req-body [data-salcard]").forEach(btn => btn.addEventListener("click", () => {
+      const r = cacheSalary.find(x => x.id === Number(btn.dataset.salcard)); if (!r) return;
+      openEmpCardFor(r);
     }));
     initBulletin();
   } catch (e) { el.innerHTML = "<p class='muted'>طلبات الرواتب تتفعل بعد ترحيل قاعدة البيانات.</p>"; }
@@ -7249,10 +7259,47 @@ $("#form-add-employee").addEventListener("submit", async ev => {
 
 /* ---------- بطاقة موظف جديد من بوابة الرواتب (قرار صابر 05/12/2026) ---------- */
 $("#btn-pay-add-emp") && $("#btn-pay-add-emp").addEventListener("click", () => { $("#btn-sal-add-emp") && $("#btn-sal-add-emp").click(); });
-$("#btn-sal-add-emp") && $("#btn-sal-add-emp").addEventListener("click", () => { $("#form-emp-card").reset(); $("#ne-days").value = 26; $("#ne-start").value = "08:00"; $("#ne-end").value = "16:00"; $("#ne-payday").value = 1; $("#ne-comm").checked = true; $("#ne-prime").checked = true; openModal("#modal-emp-card"); });
+$("#btn-sal-add-emp") && $("#btn-sal-add-emp").addEventListener("click", () => { $("#form-emp-card").reset(); $("#ne-emp-id").value = ""; $("#ne-sal-id").value = ""; $("#emp-card-title").textContent = "بطاقة موظف جديد — التسجيل الكامل"; $("#ne-days").value = 26; $("#ne-start").value = "08:00"; $("#ne-end").value = "16:00"; $("#ne-payday").value = 1; $("#ne-comm").checked = true; $("#ne-prime").checked = true; openModal("#modal-emp-card"); });
+function openEmpCardFor(r) {
+  const emp = empForSalaryName(r.full_name);
+  $("#form-emp-card").reset();
+  $("#ne-emp-id").value = emp ? emp.id : "";
+  $("#ne-sal-id").value = r.id;
+  $("#ne-name").value = r.full_name;
+  $("#ne-salary").value = Number(r.amount) || 0;
+  $("#ne-payday").value = Number(r.pay_day) || 1;
+  if (emp) {
+    const p = empPerms(emp);
+    $("#ne-role").value = emp.role || "archive";
+    $("#ne-title").value = emp.job_title || "";
+    $("#ne-days").value = p.sched_days || 26;
+    $("#ne-start").value = p.work_start || "08:00";
+    $("#ne-end").value = p.work_end || "16:00";
+    $("#ne-rest").value = String(p.rest_day != null ? p.rest_day : 5);
+    $("#ne-comm").checked = p.has_commission !== false;
+    $("#ne-prime").checked = p.has_prime !== false;
+    $("#emp-card-title").textContent = "بطاقة الموظف — " + emp.name + " (عرض وتعديل)";
+  } else {
+    $("#ne-days").value = 26; $("#ne-start").value = "08:00"; $("#ne-end").value = "16:00";
+    $("#ne-comm").checked = true; $("#ne-prime").checked = true;
+    $("#emp-card-title").textContent = "بطاقة الموظف — " + r.full_name + " (إنشاء البطاقة الكاملة)";
+  }
+  openModal("#modal-emp-card");
+}
 $("#form-emp-card") && $("#form-emp-card").addEventListener("submit", async ev => {
   ev.preventDefault();
   try {
+    const editId = Number($("#ne-emp-id").value) || 0;
+    if (editId) {
+      const emp0 = staff.find(e => e.id === editId) || {};
+      const perms = Object.assign({}, emp0.permissions || {}, { sched_days: Number($("#ne-days").value) || 26, work_start: $("#ne-start").value || "08:00", work_end: $("#ne-end").value || "16:00", rest_day: Number($("#ne-rest").value), has_commission: $("#ne-comm").checked, has_prime: $("#ne-prime").checked });
+      await apiPatch("employees?id=eq." + editId, { name: $("#ne-name").value.trim(), role: $("#ne-role").value, job_title: $("#ne-title").value.trim(), can_sell: $("#ne-comm").checked, monthly_salary: Number($("#ne-salary").value) || null, permissions: perms });
+      const salId = Number($("#ne-sal-id").value) || 0;
+      if (salId) { try { await apiPatch("salary_schedule?id=eq." + salId, { full_name: $("#ne-name").value.trim(), amount: Number($("#ne-salary").value) || 0, pay_day: Number($("#ne-payday").value) || 1 }); } catch (e2) {} }
+      await loadStaff(); toast("تعدلت بطاقة الموظف");
+      closeModal($("#form-emp-card")); renderSalaryRequests();
+      return;
+    }
     const all = await apiGet("employees?select=id&order=id.desc&limit=1");
     const newId = (all && all[0] ? all[0].id : 0) + 1;
     const role = $("#ne-role").value;
