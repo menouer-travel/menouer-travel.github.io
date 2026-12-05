@@ -1272,10 +1272,12 @@ nav.tabs button.active{
           <input id="emp-name" class="finput" type="text" required>
           <label class="flabel">الدور</label>
           <select id="emp-role" class="finput">
-            <option value="reception">استقبال وتسويق ومبيعات</option>
+            <option value="reception">الاستقبال</option>
+            <option value="sales">التسويق والمبيعات</option>
             <option value="accounting">محاسبة</option>
             <option value="hr">موارد بشرية</option>
             <option value="tenders">صفقات ومناقصات</option>
+            <option value="admin">إداري / مسيّر</option>
             <option value="manager">مدير</option>
           </select>
           <label class="flabel">المنصب</label>
@@ -1310,11 +1312,13 @@ nav.tabs button.active{
       <input id="ne-name" class="finput" type="text" required>
       <label class="flabel">الدور</label>
       <select id="ne-role" class="finput">
-        <option value="reception">استقبال وتسويق ومبيعات</option>
+        <option value="reception">الاستقبال</option>
+            <option value="sales">التسويق والمبيعات</option>
         <option value="accounting">محاسبة</option>
         <option value="hr">موارد بشرية</option>
         <option value="tenders">صفقات ومناقصات</option>
         <option value="archive">أرشيف / عام (زيامة…)</option>
+        <option value="admin">إداري / مسيّر</option>
         <option value="manager">مدير</option>
       </select>
       <label class="flabel">المنصب</label>
@@ -1896,14 +1900,14 @@ const CLIENT_TYPE_LABEL = { individual: "فردي", group: "مجموعة", org: 
 const STAGE_LABEL = { preliminary: "حجز أولي — بانتظار الدفع", paid: "مدفوع — بانتظار تأكيد البيع", confirmed: "بيع مؤكد", cancelled: "ملغي" };
 const STAGE_CLASS = { preliminary: "b-pre", paid: "b-paid", confirmed: "b-conf", cancelled: "b-canc" };
 const FOLLOW_LABEL = { new: "جديد", following: "قيد المتابعة", converted: "تحوّل لمشتري" };
-const ROLE_LABEL = { manager: "المدير العام", reception: "الاستقبال والتسويق والمبيعات", accounting: "المحاسبة", hr: "مدير الموارد البشرية", tenders: "الصفقات والمناقصات" };
+const ROLE_LABEL = { manager: "المدير العام", reception: "الاستقبال", sales: "التسويق والمبيعات", accounting: "المحاسبة", hr: "مدير الموارد البشرية", tenders: "الصفقات والمناقصات", archive: "أرشيف / عام", admin: "إداري / مسيّر", owner: "المالك" };
 const PERIOD_LABEL = { daily: "يومي", weekly: "أسبوعي", half_monthly: "نصف شهري", monthly: "شهري", yearly: "سنوي", custom: "فترة مخصصة" };
 const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل جانت", "وكيل الصين", "وكيل الشركات", "وكيل الفريق", "وكيل المدير المشرف"];
 
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261205-1515";
+const BUILD_ID = "20261205-1545";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1952,7 +1956,7 @@ async function sha256(str) {
 function fullName(c) { return ((c.first_name || "") + " " + (c.last_name || "")).trim(); }
 function staffName(id) { const e = staff.find(x => x.id === id); return e ? e.name : "—"; }
 function isManager() { return me && me.role === "manager"; }
-function canSell() { return !!me && (me.role === "manager" || me.role === "reception" || me.can_sell === true); }
+function canSell() { return !!me && (me.role === "manager" || me.role === "reception" || me.role === "sales" || me.can_sell === true); }
 function isCancelled(p) { return !!(p && p.bookings && p.bookings.stage === "cancelled"); }
 /* تصنيف رابع: «تم تأكيد الحجز» — يتنقل ليه الزبون آليا عند تأكيد أي حجز تاعو */
 async function markClientBooked(clientId) { if (!clientId) return; try { await apiPatch("clients?id=eq." + clientId, { priority: "booked", updated_at: new Date().toISOString() }); } catch (e) {} }
@@ -2103,21 +2107,21 @@ function permTab(emp, id) {
     case "quality": return true;
     case "social": return !!(emp.permissions && emp.permissions.system_account === "media_content_robot");
     case "evalquality": return true;
-    case "marketing": return emp.role === "reception";
+    case "marketing": return emp.role === "reception" || emp.role === "sales";
     case "director": return false;
     case "owner": return emp.role === "owner" || !!(emp.permissions && emp.permissions.owner_view);
-    case "blueprint": return emp.role === "reception";
-    case "clients": return emp.role === "accounting";
+    case "blueprint": return emp.role === "reception" || emp.role === "sales";
+    case "clients": return emp.role === "accounting" || emp.role === "sales" || emp.role === "admin";
     case "bookings": case "offers": case "reports": return true;
     case "payments": return emp.role === "accounting";
     case "cashbox": return emp.role === "accounting";
     case "salaries": return emp.role === "accounting" || emp.role === "hr";
-    case "commissions": return emp.role === "reception" || emp.can_sell === true;
+    case "commissions": return emp.role === "reception" || emp.role === "sales" || emp.can_sell === true;
     case "hr": return emp.role === "hr";
     case "tenders": return emp.role === "tenders" || emp.role === "accounting";
     case "tendersfeed": return emp.role === "tenders" || emp.role === "accounting";
     case "cahiers": return emp.role === "tenders" || emp.role === "accounting";
-    case "archive": return emp.role === "archive" || emp.role === "accounting";
+    case "archive": return emp.role === "archive" || emp.role === "accounting" || emp.role === "admin";
     default: return false;
   }
 }
@@ -2396,7 +2400,7 @@ async function renderSellerIcons() {
   if (!card || !body) return;
   if (clientsScope() !== "all") { card.classList.add("hidden"); return; }
   card.classList.remove("hidden");
-  const sellers = (staff || []).filter(e => e.role === "reception");
+  const sellers = (staff || []).filter(e => e.role === "reception" || e.role === "sales");
   if (!sellers.length) { body.innerHTML = "<p class='muted'>لا توجد بائعات.</p>"; return; }
   try { await loadSettings(); } catch (e) {}
   const rate = settings && settings.commission_rate != null ? Number(settings.commission_rate) : 10;
@@ -3327,7 +3331,7 @@ function empRestDay(emp) { const r = Number(empPerms(emp).rest_day); return (r >
 function empWorkStart(emp) { const m = /^(\d{1,2}):(\d{2})/.exec(String(empPerms(emp).work_start || "")); return m ? Number(m[1]) * 60 + Number(m[2]) : 480; }
 function empWorkEnd(emp) { const m = /^(\d{1,2}):(\d{2})/.exec(String(empPerms(emp).work_end || "")); return m ? Number(m[1]) * 60 + Number(m[2]) : 960; }
 /* تركيبة الراتب الرسمية (من وصل الراتب): الأساسي + منحة المردودية — تطبق غير إذا مجموع الجدول يساوي الأساسي + المنحة */
-const POSTE_FR = { manager: "Direction Générale", reception: "Réception, Marketing et Ventes", accounting: "Comptabilité", hr: "Ressources Humaines", tenders: "Bureau des Marchés et Appels d'Offres" };
+const POSTE_FR = { manager: "Direction Générale", reception: "Réception", sales: "Marketing et Ventes", accounting: "Comptabilité", hr: "Ressources Humaines", tenders: "Bureau des Marchés et Appels d'Offres", archive: "Archives / Général", admin: "Administration / Gestion", owner: "Propriétaire" };
 function posteFr(emp) {
   if (!emp) return "";
   const jt = emp.job_title || "";
@@ -3708,7 +3712,7 @@ function evalFigures(emp, ctx) {
   const deduction = ctx.agreement ? 0 : (hourly == null ? null : Math.round(hourly * ((ctx.lateMin + (ctx.earlyMin || 0)) / 60) + hourly * 7 * (ctx.justAbs + ctx.unjustAbs)));
   const bonusBase = settings && settings.quality_bonus != null ? Number(settings.quality_bonus) : null;
   const bonusLost = (ctx.light + ctx.medium + ctx.serious) > 0 || ctx.unjustAbs > 0;
-  const bonus = ctx.agreement ? 0 : (bonusBase == null ? null : (bonusLost ? 0 : bonusBase));
+  const bonus = salary == null ? null : (ctx.agreement ? 0 : (bonusBase == null ? null : (bonusLost ? 0 : bonusBase)));
   const target = settings && settings.monthly_target != null ? Number(settings.monthly_target) : null;
   let salesScore = 0;
   if (target && target > 0) salesScore = 30 * Math.min(1, ctx.salesAmount / target);
@@ -4197,14 +4201,21 @@ async function renderPayroll() {
     const { emps, ctxBy, bounds } = await collectMonthCtx(ym);
     const commBy = {};
     try { const dash = await collectStaffDash(ym); Object.entries(dash.per).forEach(([id, g]) => { commBy[id] = g.dueComm || 0; }); } catch (e) {}
-    payrollCache = { emps, ctxBy, commBy, ym };
-    bodyEl.innerHTML = emps.length ? `<table class="btable"><tr><th>الموظفة</th><th>الأساسي</th><th>ساعات لازمة</th><th>ساعات فعلية</th><th>الفرق</th><th>الخصم</th><th>البريما</th><th>العمولات</th><th>الصافي</th><th></th></tr>` +
-      emps.map(e => {
+    let paidEmps = emps.filter(e => e.monthly_salary != null);
+    if (!paidEmps.length || paidEmps.length < emps.length) {
+      try { const sched = cacheSalary && cacheSalary.length ? cacheSalary : (await apiGet("salary_schedule?select=*&limit=100") || []);
+        const extra = emps.filter(e => e.monthly_salary == null && sched.some(r => { const m = empForSalaryName(r.full_name); return m && m.id === e.id; }));
+        paidEmps = paidEmps.concat(extra);
+      } catch (e) {}
+    }
+    payrollCache = { emps: paidEmps, ctxBy, commBy, ym };
+    bodyEl.innerHTML = paidEmps.length ? `<table class="btable"><tr><th>الموظفة</th><th>الأساسي</th><th>ساعات لازمة</th><th>ساعات فعلية</th><th>الفرق</th><th>الخصم</th><th>البريما</th><th>العمولات</th><th>الصافي</th><th></th></tr>` +
+      paidEmps.map(e => {
         const c = ctxBy[e.id], f = evalFigures(e, c), comm = commBy[e.id] || 0, hc = hoursCompare(c);
         const net = f.salary == null ? null : (f.salary || 0) + (f.bonus || 0) + comm - (f.deduction || 0);
         const diffTxt = hc.diffH < -0.01 ? "ناقصة " + fmtH(-hc.diffH) : hc.diffH > 0.01 ? "زايدة " + fmtH(hc.diffH) : "كاملة";
         return `<tr><td>${esc(e.name)}</td><td class="money">${f.salary == null ? "غير مضبوط" : fmt(f.salary)}</td><td>${fmtH(hc.reqH)}</td><td>${fmtH(hc.actH)}</td><td>${diffTxt}</td><td class="money">${f.deduction == null ? "—" : fmt(f.deduction)}</td><td class="money">${f.bonus == null ? "—" : fmt(f.bonus)}</td><td class="money">${fmt(comm)}</td><td class="money"><strong>${net == null ? "—" : fmt(net)}</strong></td><td>${net == null ? "" : `<button class="btn small secondary" type="button" data-payslip="${e.id}">وصل الراتب</button>`}</td></tr>`;
-      }).join("") + "</table><p class='muted'>الساعات اللازمة = أيام العمل في بطاقة الوظيفة × 7 ساعات. الفعلية = اللازمة − (التأخر + الخروج المبكر + الغياب) + الساعات الإضافية. الناقص يتخصم والزايد يخرج كساعات إضافية.</p>" : "<p class='muted'>لا توجد موظفات.</p>";
+      }).join("") + "</table><p class='muted'>يظهر هنا غير الموظفين اللي عندهم راتب مسجل في بوابة الرواتب — المالك والحسابات التقنية (الروبوتات) والمتعاونون بالاتفاق ما يدخلوش في حساب الرواتب الشهري. الساعات اللازمة = أيام العمل في بطاقة الوظيفة × 7 ساعات. الفعلية = اللازمة − (التأخر + الخروج المبكر + الغياب) + الساعات الإضافية. الناقص يتخصم والزايد يخرج كساعات إضافية.</p>" : "<p class='muted'>لا توجد موظفات.</p>";
     $$("#payroll-body [data-payslip]").forEach(btn => btn.addEventListener("click", () => {
       const e = payrollCache.emps.find(x => x.id === Number(btn.dataset.payslip));
       if (!e) return;
@@ -4220,7 +4231,7 @@ $("#btn-pay-refresh") && $("#btn-pay-refresh").addEventListener("click", () => r
    ============================================================ */
 
 /* رادار متابعة المحاسبة — شامل للوكالة كاملة باش مروة تتبع مع التسويق */
-function marketingIds() { return staff.filter(e => e.role === "reception").map(e => e.id); }
+function marketingIds() { return staff.filter(e => e.role === "reception" || e.role === "sales").map(e => e.id); }
 /* ===== أقسام قابلة للطي — فتح/غلق بـonclick مباشر + حفظ حالة الفتح عبر إعادة الرسم (بناء 20261204-1230) ===== */
 const secOpenKeys = new Set();
 function secBoxHtml(title, items) {
@@ -4672,7 +4683,7 @@ async function renderMyDash() {
       $$("#mydash-body [data-md-client]").forEach(btn => btn.addEventListener("click", () => openClientDetail(myc[Number(btn.dataset.mdClient)])));
     } catch (e) {}
     try {
-      if (me.role === "reception" || me.can_sell === true) {
+      if (me.role === "reception" || me.role === "sales" || me.can_sell === true) {
         const pool = await apiGet("clients?select=*&assigned_employee_id=is.null&channel=eq.whatsapp&order=created_at.desc&limit=100") || [];
         if (pool.length) {
           const phEl = $("#mydash-pool"); if (phEl) phEl.innerHTML = `<div class="card" style="border:1.5px solid var(--violet)"><h3>زبائن واتساب جدد — بلا مسند (${pool.length})</h3><p class="muted">هاذو زبائن تكلموا مع الروبوت. أول وحدة تضغط «واتساب» وتتواصل مع الزبون يولي الزبون تاعها آليا ويختفي من عند الباقي.</p>${pool.map((c, i) => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — ${esc(c.interest || "")} <span class="muted">${esc(c.phone || "")}</span></span><span class="badge">${PRIORITY_LABEL[c.priority] || ""}</span><button class="btn small green" type="button" data-pool-wa="${i}">واتساب</button><button class="btn small secondary" type="button" data-pool-file="${i}">الملف</button></div>`).join("")}</div>`;
@@ -4693,7 +4704,7 @@ async function renderMyDash() {
         const ids = [...new Set(chats.map(x => x.client_id).filter(Boolean))];
         const cmap = {};
         if (ids.length) { const cls = await apiGet("clients?select=id,first_name,last_name,phone,interest,priority,assigned_employee_id&id=in.(" + ids.join(",") + ")&limit=200") || []; cls.forEach(x => cmap[x.id] = x); }
-        const visible = (me.role === "reception" || isManager()) ? chats : chats.filter(x => { const cl = cmap[x.client_id]; return cl && cl.assigned_employee_id === me.id; });
+        const visible = (me.role === "reception" || me.role === "sales" || isManager()) ? chats : chats.filter(x => { const cl = cmap[x.client_id]; return cl && cl.assigned_employee_id === me.id; });
         if (visible.length) {
           body.innerHTML += `<div class="card"><h3>محادثات الواتساب — الروبوت</h3><p class="muted">آخر الرسائل اللي استلمها الروبوت واللي بعثها. اضغط «واتساب» باش تكمل مع الزبون بنفسك — أول تواصل يحجز الزبون ليك.</p>${visible.map((x, i) => { const cl = cmap[x.client_id]; const owner = cl ? cl.assigned_employee_id : null; const lastTxt = (x.last_in_at && (!x.last_out_at || x.last_in_at >= x.last_out_at)) ? ("وارد: " + (x.last_in_text || "")) : ("صادر: " + (x.last_out_text || "")); return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(x.client_name || (cl ? fullName(cl) : ""))}</strong> <span class="muted">${esc(x.phone || "")}</span><div class="muted">${esc(String(lastTxt).slice(0, 90))}</div></span><span class="badge">${cl ? (PRIORITY_LABEL[cl.priority] || "") : ""}</span>${owner && owner !== me.id ? `<span class="muted">عند ${esc(staffName(owner))}</span>` : `<button class="btn small green" type="button" data-chat-wa="${i}">واتساب</button>`}</div>`; }).join("")}</div>`;
           $$("#mydash-body [data-chat-wa]").forEach(btn => btn.addEventListener("click", async () => {
@@ -5264,7 +5275,9 @@ function exportIncomeCsv() {
 
 /* ---------- بطاقات الوظيفة (Fiches de poste) ---------- */
 const FICHE_POSTE = {
-  reception: { title: "الاستقبال والتسويق والمبيعات", text: "## المهمة\nاستقبال الزبائن (حضوريا وواتساب) وتحويل الطلبات إلى مبيعات مؤكدة، ومتابعة الزبون حتى يوم السفر.\n## إجراءات العمل\n1. استقبال الزبون وتسجيلو في المنصة: الاسم واللقب، رقم الهاتف/واتساب، الاهتمام، وتصنيفو (مهتم / مهتم جدا / الأكثر أهمية).\n2. تقديم العرض بالسعر النهائي من عروض المنصة — ممنوع إعطاء سعر المورد كما هو للزبون.\n3. إنشاء الحجز الأولي في المنصة وربطو بالزبون.\n4. توجيه الزبون للدفع عند المحاسبة والتأكد من استلام الوصل.\n5. تأكيد البيع النهائي في المنصة بعد الدفع.\n6. متابعة الزبون حتى المغادرة: تذكير بالوثائق وبموعد المطار (3 ساعات قبل الإقلاع).\n## المهام اليومية\n- الرد على رسائل واتساب والمكالمات وتسجيل كل تواصل في ملف الزبون.\n- متابعة الزبائن في حالة «في انتظار المتابعة».\n- تحديث تصنيفات الزبائن وحالات البيع.\n- تسجيل الحضور وكتابة التقرير اليومي في المنصة قبل نهاية الدوام.\n## قواعد\n- اسم المورد (فلاين تريبس أو غيره) ما يظهر في حتى وثيقة ولا رسالة للزبون — كل شيء باسم منور ترافل.\n- العمولة 10% من الربح على مبيعات زبائنك وتدخل في راتب الشهر.\n- أيام العمل المبرمجة: انصاف 26 يوم في الشهر، نور الهدى 24 يوم (السبت بالتناوب) — الرواتب تتحسب عليهم." },
+  sales: { title: "التسويق والمبيعات", text: "## المهمة\nجلب الزبائن وتحويل الاهتمام إلى مبيعات مؤكدة: التسويق الرقمي، الحملات، والبيع المباشر.\n## إجراءات العمل\n1. متابعة زبائنك في المنصة وتسجيل كل تواصل (مكالمة/واتساب) في ملف الزبون.\n2. تقديم العروض بالأسعار النهائية من عروض المنصة — ممنوع إعطاء سعر المورد كما هو.\n3. إنشاء الحجز الأولي وتوجيه الزبون للدفع عند المحاسبة، ثم تأكيد البيع بعد استلام الوصل.\n4. التنقيب اليومي: زبائن جدد من المنصات والإعلانات والشركاء، وتسجيلهم في المنصة.\n5. اقتراح محتوى وحملات تسويقية وتنسيقها مع روبوت الإعلام والمحتوى.\n## المهام اليومية\n- الرد على الاستفسارات وتحويلها لزبائن مسجلين.\n- متابعة الزبائن المهتمين حتى الحجز أو الإغلاق.\n- تقرير يومي في المنصة قبل نهاية الدوام.\n## قواعد\n- اسم المورد ما يظهر في حتى وثيقة للزبون — كل شيء باسم منور ترافل.\n- العمولة 10% من الربح على مبيعاتك وتدخل في راتب الشهر." },
+  admin: { title: "إداري / مسيّر", text: "## المهمة\nالتسيير الإداري اليومي: تنسيق الملفات والوثائق، متابعة المهام بين الأقسام، وضمان انسياب العمل.\n## إجراءات العمل\n1. متابعة الملفات الإدارية والمراسلات الرسمية وأرشفتها في المنصة.\n2. تنسيق المهام المبرمجة وتذكير أصحابها بالآجال.\n3. تحضير الوثائق والتقارير الإدارية المطلوبة من الإدارة.\n4. استقبال وتوجيه المراسلات والزوار الإداريين.\n## المهام اليومية\n- مراجعة المهام المبرمجة لليوم ومتابعة المتأخرة منها.\n- تحديث الأرشيف والوثائق في المنصة.\n- تقرير يومي في المنصة قبل نهاية الدوام." },
+  reception: { title: "الاستقبال", text: "## المهمة\nاستقبال الزبائن (حضوريا وواتساب) وتحويل الطلبات إلى مبيعات مؤكدة، ومتابعة الزبون حتى يوم السفر.\n## إجراءات العمل\n1. استقبال الزبون وتسجيلو في المنصة: الاسم واللقب، رقم الهاتف/واتساب، الاهتمام، وتصنيفو (مهتم / مهتم جدا / الأكثر أهمية).\n2. تقديم العرض بالسعر النهائي من عروض المنصة — ممنوع إعطاء سعر المورد كما هو للزبون.\n3. إنشاء الحجز الأولي في المنصة وربطو بالزبون.\n4. توجيه الزبون للدفع عند المحاسبة والتأكد من استلام الوصل.\n5. تأكيد البيع النهائي في المنصة بعد الدفع.\n6. متابعة الزبون حتى المغادرة: تذكير بالوثائق وبموعد المطار (3 ساعات قبل الإقلاع).\n## المهام اليومية\n- الرد على رسائل واتساب والمكالمات وتسجيل كل تواصل في ملف الزبون.\n- متابعة الزبائن في حالة «في انتظار المتابعة».\n- تحديث تصنيفات الزبائن وحالات البيع.\n- تسجيل الحضور وكتابة التقرير اليومي في المنصة قبل نهاية الدوام.\n## قواعد\n- اسم المورد (فلاين تريبس أو غيره) ما يظهر في حتى وثيقة ولا رسالة للزبون — كل شيء باسم منور ترافل.\n- العمولة 10% من الربح على مبيعات زبائنك وتدخل في راتب الشهر.\n- أيام العمل المبرمجة: انصاف 26 يوم في الشهر، نور الهدى 24 يوم (السبت بالتناوب) — الرواتب تتحسب عليهم." },
   accounting: { title: "المحاسبة", text: "## المهمة\nتحصيل المدفوعات وإصدار الوصولات، ومتابعة مالية الوكالة (الصندوق، البنك، الديون)، وتجهيز الرواتب وملفات الصفقات.\n## إجراءات العمل\n1. استلام الدفع من الزبون (نقدا أو بنكيا) وتسجيلو في ملف الزبون في المنصة وإصدار وصل مرقم — الدفع النقدي يدخل الصندوق والبنكي يدخل البنك آليا.\n2. البيع يبقى «في انتظار التسوية» حتى تأكيد البيع النهائي من الاستقبال.\n3. متابعة الديون والمبالغ المتبقية وتنبيه البائعين.\n4. آخر الشهر: تجهيز ملخص الرواتب (الأساسي، الخصومات، البريما، العمولات) وإرسالو لمصادقة الموارد البشرية.\n5. متابعة إيميلات الوكالة والصفقات ودفاتر الشروط وآجالها.\n## المهام اليومية\n- تسجيل كل دفعة في نفس النهار ومراجعة الصندوق.\n- متابعة الحجوزات الأولية اللي قربت مهلتها.\n- الرد على إيميلات الشركاء والإدارات.\n- تسجيل الحضور والتقرير في المنصة.\n## قواعد\n- حتى دفعة ما تتسجلش بلا وصل.\n- أسماء الموردين تبقى داخلية وما تظهرش في وصولات الزبائن.\n- أيام العمل المبرمجة تاع المحاسبة: 24 يوم في الشهر — كشف الراتب يتحسب عليها (اليومي = الأساسي ÷ 24)." },
   hr: { title: "مدير الموارد البشرية", text: "## المهمة\nمتابعة الحضور والانضباط والرواتب والاستخلافات، وتقييم الموظفين ومرافقة الإدارة في تنظيم الفريق.\n## إجراءات العمل\n1. مراجعة سجلات الحضور (البوانتاج): التأخر بعد سماح 10 دقائق والخروج المبكر يتحسبو بالدقائق.\n2. إرسال الاستجوابات عند الغياب أو الخروج المبكر أو السلوك، ومراجعة التبريرات: المقبول «مبرر»، والمرفوض يتسجل خطأ جودة وينحي منحة الجودة (3,000 دج) تاع الشهر كاملة.\n3. المصادقة على ملخص الرواتب الشهري اللي تجهزو المحاسبة، ولا إرجاعو بملاحظة.\n4. معالجة طلبات إذن الخروج والعطلات (قبول/رفض) وإشعار الموظف بالقرار.\n5. عند غياب أو عطلة أي موظف: تجهيز مخطط الاستخلاف وتعيين المعوّض وإرسالو لمصادقة المدير.\n## المهام اليومية\n- مراجعة حضور النهار والطلبات المعلقة.\n- متابعة الاستجوابات بلا جواب.\n- تقرير موارد بشرية دوري للإدارة.\n## قواعد\n- كل قرار (مصادقة/رفض) يتوثق في المنصة مع السبب.\n## أيام العمل المبرمجة (تضبطها الموارد البشرية في بطاقة الوظيفة — الرواتب تتحسب عليها عند المحاسبة)\n- انصاف: 26 يوم — مروة (المحاسبة): 24 يوم — نور الهدى: 24 يوم (السبت بالتناوب).\n- سيد علي: 26 يوم — عبد المؤمن: 26 يوم — هاجر: 24 يوم — شهرزاد: 24 يوم — عمي كريم: 20 يوم.\n- صبرينة (محاسبة خارجية): مبلغ متفق مسبقا (اتفاقية) على الخدمة المنجزة — بلا بوانتاج، وإذا ما خدمتش ما تخلصش.\n- عادل (الموارد البشرية): مبلغ متفق (اتفاقية) — بلا خصم بوانتاج." },
   tenders: { title: "مكتب الصفقات والمناقصات", text: "## المهمة\nرصد المناقصات والاستشارات (السياحة للوكالة، والطاقة والأشغال لـ ZIAMA) وتجهيز ملفات الترشح وإيداعها في الآجال.\n## إجراءات العمل\n1. متابعة BAOSEM وبوابات الصفقات والإيميلات، وتسجيل كل صفقة في المنصة بمعلومات كاملة (الجهة، المرجع، الولاية، الآجال، ثمن دفتر الشروط ومكان سحبو).\n2. سحب دفتر الشروط في الأجل وتصفيح النسخة الورقية كاملة.\n3. تجهيز الملف من خزنة وثائق الشركة والتأكد من صلاحية كل وثيقة (تنبيه قبل 10 أيام من انتهائها).\n4. إيداع العرض قبل الأجل القانوني ومتابعة النتائج (ناجحة/خاسرة) وأرباحها ومصاريفها.\n## المهام اليومية\n- فحص الإعلانات الجديدة وتنبيه الإدارة والمحاسبة.\n- تحديث حالات الصفقات في المنصة.\n- تسجيل الحضور والتقرير اليومي.\n## قواعد\n- ما كان حتى إيداع بلا مراجعة دفتر الشروط والآجال." },
@@ -6647,7 +6660,7 @@ async function renderDashboard() {
     return `<div class="rowline" style="padding:6px 0; border-bottom:2px solid var(--border)">
       <span class="badge ${STAGE_CLASS[s]}">${STAGE_LABEL[s]}</span><strong class="grow" style="text-align:left">${n}</strong></div>`;
   }).join("");
-  const sellers = staff.filter(e => e.role === "reception" || e.can_sell);
+  const sellers = staff.filter(e => e.role === "reception" || e.role === "sales" || e.can_sell);
   const target = settings && settings.monthly_target ? Number(settings.monthly_target) : null;
   $("#dash-perf").innerHTML = sellers.length ? sellers.map(e => {
     const mine = cacheBookings.filter(b => b.created_by_id === e.id && b.stage === "confirmed");
@@ -7249,7 +7262,7 @@ $("#form-add-employee").addEventListener("submit", async ev => {
       id: newId, name: $("#emp-name").value.trim(), role: $("#emp-role").value,
       job_title: $("#emp-title").value.trim(), can_sell: true,
       pin_hash: await sha256("1234"), must_change_pin: true, active: true,
-      permissions: Object.assign($("#emp-role").value === "reception" ? { clients_scope: "own" } : {}, { sched_days: Number($("#emp-days").value) || 26, work_start: $("#emp-start").value || "08:00", work_end: $("#emp-end").value || "16:00", rest_day: Number($("#emp-rest").value), has_commission: $("#emp-comm").checked, has_prime: $("#emp-prime").checked })
+      permissions: Object.assign(($("#emp-role").value === "reception" || $("#emp-role").value === "sales") ? { clients_scope: "own" } : {}, { sched_days: Number($("#emp-days").value) || 26, work_start: $("#emp-start").value || "08:00", work_end: $("#emp-end").value || "16:00", rest_day: Number($("#emp-rest").value), has_commission: $("#emp-comm").checked, has_prime: $("#emp-prime").checked })
     });
     await loadStaff(); toast("تزاد الحساب — الرقم السري الأولي 1234");
     ev.target.reset(); renderAdmin();
@@ -7303,7 +7316,7 @@ $("#form-emp-card") && $("#form-emp-card").addEventListener("submit", async ev =
     const all = await apiGet("employees?select=id&order=id.desc&limit=1");
     const newId = (all && all[0] ? all[0].id : 0) + 1;
     const role = $("#ne-role").value;
-    const perms = Object.assign(role === "reception" ? { clients_scope: "own" } : {}, { sched_days: Number($("#ne-days").value) || 26, work_start: $("#ne-start").value || "08:00", work_end: $("#ne-end").value || "16:00", rest_day: Number($("#ne-rest").value), has_commission: $("#ne-comm").checked, has_prime: $("#ne-prime").checked });
+    const perms = Object.assign((role === "reception" || role === "sales") ? { clients_scope: "own" } : {}, { sched_days: Number($("#ne-days").value) || 26, work_start: $("#ne-start").value || "08:00", work_end: $("#ne-end").value || "16:00", rest_day: Number($("#ne-rest").value), has_commission: $("#ne-comm").checked, has_prime: $("#ne-prime").checked });
     await apiPost("employees", { id: newId, name: $("#ne-name").value.trim(), role, job_title: $("#ne-title").value.trim(), can_sell: $("#ne-comm").checked, pin_hash: await sha256("1234"), must_change_pin: true, active: true, monthly_salary: Number($("#ne-salary").value) || null, permissions: perms });
     const amt = Number($("#ne-salary").value) || 0;
     if (amt > 0) { try { await apiPost("salary_schedule", { full_name: $("#ne-name").value.trim(), amount: amt, pay_day: Number($("#ne-payday").value) || 1 }); } catch (e2) {} }
