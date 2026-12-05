@@ -8391,6 +8391,12 @@ async function renderOwner() {
   } catch (e) {}
   let salRows = [], salTotal = 0;
   try { salRows = await apiGet("salary_schedule?select=*&active=eq.true&order=pay_day.asc&limit=100") || []; salTotal = salRows.reduce((s, r) => s + Number(r.amount || 0), 0); } catch (e) {}
+  let totalClients = "—", monthClients = 0;
+  try {
+    const allC = await apiGet("clients?select=id,created_at&limit=5000") || [];
+    totalClients = allC.length;
+    monthClients = allC.filter(c => String(c.created_at || "").slice(0, 7) === ym).length;
+  } catch (e) {}
   let newUncontacted = "—";
   try {
     const news = await apiGet("clients?select=id&follow_status=eq.new&limit=1000") || [];
@@ -8417,6 +8423,7 @@ async function renderOwner() {
     (cashBal != null ? finCard("cash", "رصيد الصندوق (دج)", Math.round(cashBal), "النقدي الحالي") : "") +
     (bankBal != null ? finCard("bank", "رصيد البنك (دج)", Math.round(bankBal), "الحساب البنكي الحالي") : "") +
     finCard("receipt", "رواتب الشهر (دج)", salTotal, salRows.length + " راتب نشط في الجدول") +
+    cntCard(totalClients, "مجموع الزبائن", "من بداية الخدمة حتى اليوم — منهم " + monthClients + " هاد الشهر") +
     cntCard(newUncontacted, "زبائن جدد بلا اتصال", "مسجلين وما زال ما تواصل معاهم حتى واحد") +
     cntCard(dirUnread, "تنبيهات غير مقروءة عند المدير", "إشعارات تستنى متابعة المدير") +
     (isoGlobal != null ? cntCard(isoGlobal + " / 100", "مؤشر الجودة العام (ISO)", "متوسط تقييمات الفريق هاد الشهر — نظام الجودة") : "");
