@@ -835,6 +835,7 @@ nav.tabs button.active{
       <h2 class="viewtitle">الرواتب</h2>
       <div class="card">
         <h3>الرواتب والبوانتاج — آلة البصمة</h3>
+        <div class="form-btns" style="margin:0 0 10px"><button class="btn" type="button" id="btn-pay-add-emp">+ إضافة موظف (بطاقة كاملة)</button></div>
         <label class="flabel">تحميل ملف إكسال آلة البوانتاج بالبصمة (.xlsx / .xls)</label>
         <input id="pay-file" class="finput" type="file" accept=".xlsx,.xls">
         <div id="pointage-preview" style="margin-top:8px"></div>
@@ -1900,7 +1901,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261205-1445";
+const BUILD_ID = "20261205-1500";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7247,6 +7248,7 @@ $("#form-add-employee").addEventListener("submit", async ev => {
 
 
 /* ---------- بطاقة موظف جديد من بوابة الرواتب (قرار صابر 05/12/2026) ---------- */
+$("#btn-pay-add-emp") && $("#btn-pay-add-emp").addEventListener("click", () => { $("#btn-sal-add-emp") && $("#btn-sal-add-emp").click(); });
 $("#btn-sal-add-emp") && $("#btn-sal-add-emp").addEventListener("click", () => { $("#form-emp-card").reset(); $("#ne-days").value = 26; $("#ne-start").value = "08:00"; $("#ne-end").value = "16:00"; $("#ne-payday").value = 1; $("#ne-comm").checked = true; $("#ne-prime").checked = true; openModal("#modal-emp-card"); });
 $("#form-emp-card") && $("#form-emp-card").addEventListener("submit", async ev => {
   ev.preventDefault();
