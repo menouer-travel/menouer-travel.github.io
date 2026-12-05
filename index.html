@@ -861,9 +861,6 @@ nav.tabs button.active{
           <div id="manatt-result" style="margin-top:8px"></div>
           <p class="muted" style="margin:6px 0 0">التسجيل اليدوي يأثر مباشرة في كشف الراتب تاع الشهر المعني. الساعات الإضافية تتحفظ غير إذا تحديث قاعدة البيانات مفعل.</p>
         </div>
-        <div class="rowline" style="margin-top:12px"><label class="flabel" style="margin:0">شهر الرواتب</label><input id="pay-month" class="finput" type="month" style="max-width:200px"><button class="btn small" type="button" id="btn-pay-refresh">حساب الرواتب</button><button class="btn small secondary" type="button" id="btn-pay-send-hr">إرسال للمصادقة عند عادل (الموارد البشرية)</button></div>
-        <div id="payroll-body" style="margin-top:8px"></div>
-        <p class="muted">الصافي هنا داخلي ومبسط: الراتب الأساسي + البريما الخاصة + عمولات الشهر − خصم التأخر والغياب (بالنظام العادل). البيلتان الرسمي (CNAS/IRG) يبقى عند المحاسبة.</p>
       </div>
       <div class="card">
         <h3>طلبات الرواتب — أيام الاستحقاق</h3>
@@ -1907,7 +1904,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261205-1545";
+const BUILD_ID = "20261205-1600";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
