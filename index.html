@@ -1278,6 +1278,12 @@ nav.tabs button.active{
           </select>
           <label class="flabel">المنصب</label>
           <input id="emp-title" class="finput" type="text">
+          <label class="flabel">أيام العمل في الشهر (عادة الدوام)</label>
+          <input id="emp-days" class="finput" type="number" min="1" max="31" value="26">
+          <label class="flabel">ساعة الدخول</label>
+          <input id="emp-start" class="finput" type="time" value="08:00">
+          <label class="flabel">ساعة الخروج</label>
+          <input id="emp-end" class="finput" type="time" value="16:00">
           <div class="form-btns"><button class="btn secondary" type="submit">+ إضافة حساب (رقمو السري الأولي 1234)</button></div>
         </form>
       </div>
@@ -1850,7 +1856,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261205-1410";
+const BUILD_ID = "20261205-1425";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -1932,7 +1938,7 @@ const apiPatch = (p, body) => api(p, { method: "PATCH", body, headers: { "Prefer
 const apiDelete = p => api(p, { method: "DELETE" });
 
 async function loadStaff() {
-  staff = await apiGet("employees?active=eq.true&select=id,name,role,job_title,can_sell,active&order=id.asc");
+  staff = await apiGet("employees?active=eq.true&select=id,name,role,job_title,can_sell,active,permissions&order=id.asc");
 }
 async function loadSettings() {
   const rows = await apiGet("settings?select=*&id=eq.1");
@@ -3257,6 +3263,13 @@ function fmtFR(n) { return Number(n || 0).toLocaleString("fr-FR", { minimumFract
 const BUL_MONTHS_FR = ["JANVIER", "FÉVRIER", "MARS", "AVRIL", "MAI", "JUIN", "JUILLET", "AOÛT", "SEPTEMBRE", "OCTOBRE", "NOVEMBRE", "DÉCEMBRE"];
 const SCHED_DAYS_BY_NAME = { "INSAF": 26, "MAROUA": 22, "MARWA": 22, "NOUR": 24, "SIDALI": 26, "ABDELMOUMEN": 26, "HADJER": 24, "CHAHRA": 24, "KARIM": 20 };
 const SCHED_DAYS_BY_EMP = { 2: 26, 3: 24, 4: 22 };
+/* دوام كل موظف (قرار صابر 05/12/2026): أيام العمل في الشهر + ساعة الدخول والخروج
+   يتسجلو في permissions تاع الحساب (من تبويب الإدارة: إضافة موظف ولا تعديل دوامو)،
+   والراتب والبوانتاج يتحسبو بناءً عليهم. القيم الافتراضية: 26 يوم، 08:00–16:00. */
+function empPerms(e) { return (e && e.permissions && typeof e.permissions === "object") ? e.permissions : {}; }
+function empSchedDays(emp, name) { const p = empPerms(emp); if (Number(p.sched_days) > 0) return Number(p.sched_days); if (emp && SCHED_DAYS_BY_EMP[emp.id]) return SCHED_DAYS_BY_EMP[emp.id]; return schedDaysForName(name || (emp && emp.name) || ""); }
+function empWorkStart(emp) { const m = /^(\d{1,2}):(\d{2})/.exec(String(empPerms(emp).work_start || "")); return m ? Number(m[1]) * 60 + Number(m[2]) : 480; }
+function empWorkEnd(emp) { const m = /^(\d{1,2}):(\d{2})/.exec(String(empPerms(emp).work_end || "")); return m ? Number(m[1]) * 60 + Number(m[2]) : 960; }
 /* تركيبة الراتب الرسمية (من وصل الراتب): الأساسي + منحة المردودية — تطبق غير إذا مجموع الجدول يساوي الأساسي + المنحة */
 const POSTE_FR = { manager: "Direction Générale", reception: "Réception, Marketing et Ventes", accounting: "Comptabilité", hr: "Ressources Humaines", tenders: "Bureau des Marchés et Appels d'Offres" };
 function posteFr(emp) {
@@ -3295,7 +3308,7 @@ function bulletinFigures() {
   /* الساعات الإضافية (قرار صابر 03/12/2026 — تحديث): تتستخرج من البوانتاج وتتدفع في الصافي.
      السعر = (الأساسي + ظرف البريم) ÷ الأيام المبرمجة ÷ 8. خصم التأخر/الغياب يبقى على الأساسي وحده كيما كان. */
   let sdB = 26;
-  try { const eB = empForSalaryName($("#bul-name").value); sdB = (eB && SCHED_DAYS_BY_EMP[eB.id]) || schedDaysForName($("#bul-name").value); } catch (err) {}
+  try { const eB = empForSalaryName($("#bul-name").value); sdB = eB ? empSchedDays(eB, $("#bul-name").value) : schedDaysForName($("#bul-name").value); } catch (err) {}
   const extraRate = (base + primeInput) / sdB / 8;
   const extraPay = Math.round(extraRate * (extraMin / 60) * 100) / 100;
   return { base, days, daily, hourly, lateMin, extraMin, lateRetenue, retenue, prime, primeInput, primeActive, sdB, extraRate, extraPay, extraValue: extraPay, autre, comm, net: base - retenue + prime + autre + comm + extraPay };
@@ -3360,7 +3373,7 @@ async function fillBulletinAttendance() {
     if (!extraEff) { let m = 0; rows.forEach(x => { const mm = /\[extraMin:(\d+)\]/.exec(x.note || ""); if (mm) m += Number(mm[1]); }); extraEff = m; }
     const absDays = rows.filter(x => x.status === "absent_unjustified" || x.status === "absent_justified").length;
     const present = rows.filter(x => x.status === "present" || x.status === "late").length;
-    bulletinCtx = { schedDays: (SCHED_DAYS_BY_EMP[emp.id] || schedDaysForName(nameEl.value)), presentDays: present, absDays: absDays };
+    bulletinCtx = { schedDays: empSchedDays(emp, nameEl.value), presentDays: present, absDays: absDays };
     const lm = $("#bul-late-min"); if (lm) lm.value = late + early;
     const em = $("#bul-extra-min"); if (em) em.value = extraEff;
     if (absDays) $("#bul-abs").value = absDays;
@@ -3461,7 +3474,7 @@ async function fillBulletinPrime() {
     let envelope = salarySplitForName(nameEl.value, totalAmt).prime;
     if (!envelope) envelope = Number($("#bul-prime").value || 0);
     if (!envelope) { bulletinPrime = null; if (noteEl) noteEl.textContent = ""; bulletinRefresh(); return; }
-    const sched = (SCHED_DAYS_BY_EMP[emp.id] || schedDaysForName(nameEl.value)) || 26;
+    const sched = empSchedDays(emp, nameEl.value) || 26;
     const schedEff = elapsedSchedDays(emp, b, sched);
     let arows = [];
     try { arows = await apiGet("attendance?select=late_minutes,early_minutes,status,work_date,check_in&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500") || []; }
@@ -3892,14 +3905,16 @@ async function importPointage() {
     const toMin = t => { const [a, b] = t.split(":").map(Number); return a * 60 + b; };
     /* الساعات الإضافية (قاعدة صابر 03/12/2026): الدخول قبل 08:00 + الخروج بعد 16:00، كل نهار على حدة */
     const spanExtraByEmp = {};
-    Object.entries(span).forEach(([k2, sp2]) => { const eid2 = Number(k2.split("|")[0]); const ex2 = sp2.last > sp2.first ? Math.max(0, 480 - toMin(sp2.first)) + Math.max(0, toMin(sp2.last) - 960) : 0; spanExtraByEmp[eid2] = (spanExtraByEmp[eid2] || 0) + ex2; });
+    Object.entries(span).forEach(([k2, sp2]) => { const eid2 = Number(k2.split("|")[0]); const e2 = staff.find(x => x.id === eid2); const ws2 = empWorkStart(e2), we2 = empWorkEnd(e2); const ex2 = sp2.last > sp2.first ? Math.max(0, ws2 - toMin(sp2.first)) + Math.max(0, toMin(sp2.last) - we2) : 0; spanExtraByEmp[eid2] = (spanExtraByEmp[eid2] || 0) + ex2; });
     let inserted = 0, updated = 0, skipped = 0, sumLate = 0, sumEarly = 0, sumExtra = 0;
     for (const [key, sp] of Object.entries(span)) {
       const [empId, date] = key.split("|");
-      const late = Math.max(0, toMin(sp.first) - 8 * 60 - 10);
+      const empP = staff.find(x => x.id === Number(empId));
+      const wStart = empWorkStart(empP), wEnd = empWorkEnd(empP);
+      const late = Math.max(0, toMin(sp.first) - wStart - 10);
       const hasOut = sp.last > sp.first;
-      const early = hasOut ? Math.max(0, 16 * 60 - toMin(sp.last)) : 0;
-      const extra = hasOut ? Math.max(0, 480 - toMin(sp.first)) + Math.max(0, toMin(sp.last) - 960) : 0;
+      const early = hasOut ? Math.max(0, wEnd - toMin(sp.last)) : 0;
+      const extra = hasOut ? Math.max(0, wStart - toMin(sp.first)) + Math.max(0, toMin(sp.last) - wEnd) : 0;
       sumLate += late; sumEarly += early; sumExtra += extra;
       const full = {
         check_in: date + "T" + sp.first + ":00", check_out: hasOut ? date + "T" + sp.last + ":00" : null,
@@ -7051,6 +7066,7 @@ async function renderAdmin() {
       ${e.role !== "manager" ? `<button class="btn small secondary" data-perm="${e.id}">الصلاحيات</button>` : ""}
       ${e.role !== "manager" ? `<button class="btn small secondary" data-pinreset="${e.id}">إعادة تعيين الرقم السري</button>` : ""}
       <button class="btn small ${e.active ? "red" : "green"}" data-active="${e.id}" data-val="${e.active ? "0" : "1"}">${e.active ? "توقيف" : "تفعيل"}</button>
+      <span class="muted">الدوام:</span><input type="number" class="finput" style="max-width:70px" id="sd-${e.id}" value="${empPerms(e).sched_days || ""}" placeholder="26 يوم"><input type="time" class="finput" style="max-width:110px" id="ss-${e.id}" value="${esc(empPerms(e).work_start || "08:00")}"><input type="time" class="finput" style="max-width:110px" id="se-${e.id}" value="${esc(empPerms(e).work_end || "16:00")}"><button class="btn small secondary" type="button" data-sched="${e.id}">حفظ الدوام</button>
       <span class="muted">الراتب الشهري:</span><input type="number" class="finput" style="max-width:120px" id="sal-${e.id}" value="${e.monthly_salary == null ? "" : e.monthly_salary}" placeholder="دج"><button class="btn small secondary" type="button" data-salary="${e.id}">حفظ الراتب</button>
       <span class="muted">واتساب:</span><input class="finput" style="max-width:130px" id="wa-${e.id}" value="${esc(e.whatsapp || "")}" placeholder="06xxxxxxxx"><button class="btn small secondary" type="button" data-wa="${e.id}">حفظ</button>
       ${e.whatsapp ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(e.whatsapp)}?text=${encodeURIComponent("السلام، رسالة من إدارة منور ترافل: ")}">📲 واتساب</a>` : '<span class="badge b-canc">واتساب غير مرتبط</span>'}
@@ -7059,6 +7075,14 @@ async function renderAdmin() {
       <span class="muted">فلاين تريبس:</span><input class="finput" style="max-width:150px" id="fly-${e.id}" value="${esc(e.flyntrips_user || "")}" placeholder="username"><button class="btn small secondary" type="button" data-fly="${e.id}">حفظ</button>
       ${e.flyntrips_user ? '<span class="badge b-paid">فلاين تريبس مرتبط</span>' : '<span class="badge b-canc">فلاين تريبس غير مرتبط</span>'}
     </div>`).join("");
+  $$("#accounts-list [data-sched]").forEach(btn => btn.addEventListener("click", async () => {
+    try {
+      const e = adminEmps.find(x => x.id === Number(btn.dataset.sched)); if (!e) return;
+      const perms = Object.assign({}, empPerms(e), { sched_days: Number($("#sd-" + e.id).value) || 26, work_start: $("#ss-" + e.id).value || "08:00", work_end: $("#se-" + e.id).value || "16:00" });
+      await apiPatch("employees?id=eq." + e.id, { permissions: perms });
+      e.permissions = perms; await loadStaff(); toast("تحفظ الدوام — الراتب والبوانتاج يتحسبو بيه");
+    } catch (err) { toast(err.message); }
+  }));
   $$("#accounts-list [data-sell]").forEach(btn => btn.addEventListener("click", async () => {
     try {
       const val = btn.dataset.val === "1";
@@ -7165,7 +7189,7 @@ $("#form-add-employee").addEventListener("submit", async ev => {
       id: newId, name: $("#emp-name").value.trim(), role: $("#emp-role").value,
       job_title: $("#emp-title").value.trim(), can_sell: true,
       pin_hash: await sha256("1234"), must_change_pin: true, active: true,
-      permissions: $("#emp-role").value === "reception" ? { clients_scope: "own" } : {}
+      permissions: Object.assign($("#emp-role").value === "reception" ? { clients_scope: "own" } : {}, { sched_days: Number($("#emp-days").value) || 26, work_start: $("#emp-start").value || "08:00", work_end: $("#emp-end").value || "16:00" })
     });
     await loadStaff(); toast("تزاد الحساب — الرقم السري الأولي 1234");
     ev.target.reset(); renderAdmin();
@@ -8022,7 +8046,7 @@ async function renderDirector() {
 <script>
 /* ===== ⭐ تقييم حسب نظام الجودة — نفس صيغ علاوة المردودية (fillBulletinPrime) محسوبة مباشرة ===== */
 async function evalqCompute(emp, b, pays) {
-  const sched = (SCHED_DAYS_BY_EMP[emp.id] || schedDaysForName(emp.name)) || 26;
+  const sched = empSchedDays(emp, emp.name) || 26;
   const schedEff = elapsedSchedDays(emp, b, sched);
   let arows = [];
   try { arows = await apiGet("attendance?select=late_minutes,early_minutes,status,work_date,check_in&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500") || []; }
