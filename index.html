@@ -7222,12 +7222,38 @@ async function renderSuppliers() {
           <p style="margin:4px 0">المورد: <strong>${esc(supName(best.supplier_id))}</strong> · السعر: <strong>${rep ? supPrice(rep.price_extracted) : "— (السعر غير مستخرج من الرد — راجع نص الرد)"}</strong>${rep ? " · رد بتاريخ " + fmtDate(rep.received_at) : ""}</p>
           <p style="margin:4px 0">${remaining.length ? "يبقى لإكمال الملف المالي — وثائق مالية ناقصة: " + remaining.map(esc).join("، ") : "وثائق الملف المالي: كلها موجودة ✓"}</p>
           <p class="muted" style="margin:2px 0">يبقى إدخال هذا السعر في العرض المالي للصفقة ومراجعته من المحاسبة قبل الإيداع.</p>
+          <p style="margin:6px 0"><button class="btn small" type="button" data-sup-printfin="" + best.id + "">🖨 طباعة الملف المالي</button></p>
         </div>`;
       } else finEl.innerHTML = "";
+      $$("#tab-tenders [data-sup-printfin]").forEach(b => b.addEventListener("click", () => supPrintFinancial(Number(b.dataset.supPrintfin))));
     }
   } else {
     if (cmpEl) cmpEl.innerHTML = ""; if (repEl) repEl.innerHTML = ""; if (finEl) finEl.innerHTML = "";
   }
+}
+function supPrintFinancial(requestId) {
+  const t = supTendersCache.find(x => x.id === supTenderId);
+  const req = supRequestsCache.find(r => r.id === requestId);
+  if (!t || !req) { toast("البيانات ناقصة للطباعة"); return; }
+  const rep = supLatestReply(req.id);
+  const rows = supRequestsCache.filter(r => r.tender_id === t.id).map(r => {
+    const rp = supLatestReply(r.id);
+    return "<tr><td>" + esc(supName(r.supplier_id)) + "</td><td>" + (SUP_STATUS[r.status] || r.status) + "</td><td>" + (rp && rp.price_extracted != null ? supPrice(rp.price_extracted) : "—") + "</td><td>" + (rp ? fmtDate(rp.received_at) : "—") + "</td></tr>";
+  }).join("");
+  const body = "<h2>بيانات المناقصة</h2><table>"
+    + "<tr><th style='width:190px'>المناقصة</th><td>" + esc(t.title || "") + "</td></tr>"
+    + (t.client_org ? "<tr><th>الجهة</th><td>" + esc(t.client_org) + "</td></tr>" : "")
+    + (t.reference ? "<tr><th>المرجع</th><td>" + esc(t.reference) + "</td></tr>" : "")
+    + (t.deposit_deadline ? "<tr><th>آخر أجل للإيداع</th><td>" + esc(t.deposit_deadline) + "</td></tr>" : "")
+    + "</table>"
+    + "<h2>أحسن عرض مختار</h2><table>"
+    + "<tr><th style='width:190px'>المورد</th><td>" + esc(supName(req.supplier_id)) + "</td></tr>"
+    + "<tr><th>السعر</th><td>" + (rep && rep.price_extracted != null ? supPrice(rep.price_extracted) : "— (السعر غير مستخرج — راجع نص الرد)") + "</td></tr>"
+    + (rep ? "<tr><th>تاريخ الرد</th><td>" + fmtDate(rep.received_at) + "</td></tr>" : "")
+    + "</table>"
+    + "<h2>مقارنة العروض الواصلة</h2><table><tr><th>المورد</th><th>الحالة</th><th>السعر</th><th>تاريخ الرد</th></tr>" + rows + "</table>"
+    + "<p class='muted'>يبقى إدخال هذا السعر في العرض المالي للصفقة ومراجعته من المحاسبة قبل الإيداع. وُثّق من مساحة الموردين في منصة منور ترافل.</p>";
+  printWin("الملف المالي — " + (t.title || "مناقصة"), body);
 }
 async function supSaveRequests() {
   const t = supTendersCache.find(x => x.id === supTenderId);
