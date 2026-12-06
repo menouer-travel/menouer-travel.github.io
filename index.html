@@ -6333,8 +6333,34 @@ async function renderNotifications() {
       <div>${esc(n.message)}</div>
       <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
       ${n.type === "quality_question" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-notif-quality="${n.id}">❓ فتح أسئلتي والرد عليها</button></div>` : ""}
+      ${n.type === "hr_proposal" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-hr-reply="${n.id}">↩️ الرد على الاقتراح</button> <button class="btn small green" type="button" data-hr-approve="${n.id}">✅ موافق — ابدأ التوظيف</button><div id="hrreplybox-${n.id}" class="hidden" style="margin-top:8px"><textarea class="finput" id="hrreplytext-${n.id}" rows="2" placeholder="اكتب ردك لمدير الموارد البشرية..."></textarea><button class="btn small green" type="button" data-hr-replysend="${n.id}" style="margin-top:6px">إرسال الرد</button></div></div>` : ""}
     </div>`).join("") : "<div class='empty'>لا توجد إشعارات.</div>";
   $$("#notifications-list [data-notif-quality]").forEach(b => b.addEventListener("click", () => openMyQuality(Number(b.dataset.notifQuality))));
+  $$("[data-hr-reply]").forEach(b => b.addEventListener("click", () => { const wrap = b.closest("div"); const box = wrap ? wrap.querySelector('[id^="hrreplybox-"]') : null; if (box) box.classList.toggle("hidden"); }));
+  $$("[data-hr-replysend]").forEach(b => b.addEventListener("click", async () => {
+    const nid = b.dataset.hrReplysend;
+    const boxEl = b.closest('[id^="hrreplybox-"]');
+    const ta = boxEl ? boxEl.querySelector("textarea") : document.getElementById("hrreplytext-" + nid);
+    const txt = ta ? ta.value.trim() : "";
+    if (!txt) { toast("اكتب الرد أولا"); return; }
+    try {
+      await notify([5], "message", "✉️ رسالة من " + me.name + " (رد على اقتراح التوظيف): " + txt, null, null);
+      try { await notify([me.id], "message_sent", "📤 ردي على اقتراح التوظيف: " + txt, null, null); } catch (e) {}
+      await apiPatch("notifications?id=eq." + nid, { is_read: true });
+      toast("تبعت الرد لمدير الموارد البشرية");
+      renderNotifications(); if (typeof renderHome === "function") renderHome();
+    } catch (e) { toast(e.message); }
+  }));
+  $$("[data-hr-approve]").forEach(b => b.addEventListener("click", async () => {
+    const nid = b.dataset.hrApprove;
+    try {
+      await notify([5], "message", "✉️ رسالة من " + me.name + ": ✅ وافقت على اقتراح التوظيف — ابدأ إجراءات التوظيف (الإعلان + استقبال السير الذاتية + برمجة المقابلات).", null, null);
+      try { await notify([me.id], "message_sent", "📤 وافقت على اقتراح التوظيف وبلغت مدير الموارد البشرية بالبدء.", null, null); } catch (e) {}
+      await apiPatch("notifications?id=eq." + nid, { is_read: true });
+      toast("تبلغ مدير الموارد البشرية بالبدء في التوظيف");
+      renderNotifications(); if (typeof renderHome === "function") renderHome();
+    } catch (e) { toast(e.message); }
+  }));
 }
 $("#btn-read-all").addEventListener("click", async () => {
   try {
@@ -6733,9 +6759,35 @@ async function renderHome() {
         <div>${esc(n.message)}</div>
         <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
         ${n.type === "quality_question" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-notif-quality="${n.id}">❓ فتح أسئلتي والرد عليها</button></div>` : ""}
+        ${n.type === "hr_proposal" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-hr-reply="${n.id}">↩️ الرد على الاقتراح</button> <button class="btn small green" type="button" data-hr-approve="${n.id}">✅ موافق — ابدأ التوظيف</button><div id="hrreplybox-${n.id}" class="hidden" style="margin-top:8px"><textarea class="finput" id="hrreplytext-${n.id}" rows="2" placeholder="اكتب ردك لمدير الموارد البشرية..."></textarea><button class="btn small green" type="button" data-hr-replysend="${n.id}" style="margin-top:6px">إرسال الرد</button></div></div>` : ""}
       </div>`).join("") : "<p class='muted'>لا توجد إشعارات.</p>";
   } catch (e) { $("#home-notifs").innerHTML = ""; }
   $$("#home-notifs [data-notif-quality]").forEach(b => b.addEventListener("click", () => openMyQuality(Number(b.dataset.notifQuality))));
+  $$("[data-hr-reply]").forEach(b => b.addEventListener("click", () => { const wrap = b.closest("div"); const box = wrap ? wrap.querySelector('[id^="hrreplybox-"]') : null; if (box) box.classList.toggle("hidden"); }));
+  $$("[data-hr-replysend]").forEach(b => b.addEventListener("click", async () => {
+    const nid = b.dataset.hrReplysend;
+    const boxEl = b.closest('[id^="hrreplybox-"]');
+    const ta = boxEl ? boxEl.querySelector("textarea") : document.getElementById("hrreplytext-" + nid);
+    const txt = ta ? ta.value.trim() : "";
+    if (!txt) { toast("اكتب الرد أولا"); return; }
+    try {
+      await notify([5], "message", "✉️ رسالة من " + me.name + " (رد على اقتراح التوظيف): " + txt, null, null);
+      try { await notify([me.id], "message_sent", "📤 ردي على اقتراح التوظيف: " + txt, null, null); } catch (e) {}
+      await apiPatch("notifications?id=eq." + nid, { is_read: true });
+      toast("تبعت الرد لمدير الموارد البشرية");
+      renderNotifications(); if (typeof renderHome === "function") renderHome();
+    } catch (e) { toast(e.message); }
+  }));
+  $$("[data-hr-approve]").forEach(b => b.addEventListener("click", async () => {
+    const nid = b.dataset.hrApprove;
+    try {
+      await notify([5], "message", "✉️ رسالة من " + me.name + ": ✅ وافقت على اقتراح التوظيف — ابدأ إجراءات التوظيف (الإعلان + استقبال السير الذاتية + برمجة المقابلات).", null, null);
+      try { await notify([me.id], "message_sent", "📤 وافقت على اقتراح التوظيف وبلغت مدير الموارد البشرية بالبدء.", null, null); } catch (e) {}
+      await apiPatch("notifications?id=eq." + nid, { is_read: true });
+      toast("تبلغ مدير الموارد البشرية بالبدء في التوظيف");
+      renderNotifications(); if (typeof renderHome === "function") renderHome();
+    } catch (e) { toast(e.message); }
+  }));
   renderHomeLink();
   renderHomeCommand();
   const nav = $("#home-nav");
