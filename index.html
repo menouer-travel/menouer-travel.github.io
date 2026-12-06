@@ -485,6 +485,7 @@ nav.tabs button.active{
       <div class="card" id="home-hot-card">
         <h3 style="margin-top:0">🔥 الزبائن الأكثر اهتماماً — قائمة مشتركة للفريق كامل</h3>
         <p class="muted" style="margin:0 0 8px">أول ما يردّ أي واحد من الفريق على زبون، يختفي من عند الجميع ويتسجل شكون ردّ عليه.</p>
+        <p style="margin:0 0 8px"><button class="btn" type="button" id="home-add-client">➕ إضافة زبون جديد — زبون من عندي</button></p>
         <div id="home-hot"><p class="muted">جارٍ التحميل…</p></div>
         <div id="home-hot-last" class="muted" style="margin-top:8px"></div>
       </div>
@@ -3773,7 +3774,7 @@ function bulletinHtml() {
       <div style="flex:1"><p style="font-weight:700;margin:0 0 26px">Préparé par — أُعدّ من طرف : ........................</p><p style="font-weight:700;margin:0">Signature — الإمضاء :</p></div>
       <div style="flex:1;text-align:right"><p style="font-weight:700;margin:0 0 6px">Visa du Directeur — مصادقة المدير</p><p style="margin:0 0 26px">Nom — الاسم : ........................ &nbsp; Date — التاريخ : ............</p><p style="font-weight:700;margin:0">Signature — الإمضاء :</p></div>
     </div>
-    <p style="text-align:right;font-style:italic;font-weight:700;margin-top:30px">Signature de l'employeur</p>
+
   </div>`;
 }
 ["bul-base", "bul-abs", "bul-late-min", "bul-extra-min", "bul-prime", "bul-autre", "bul-comm", "bul-name", "bul-poste", "bul-period", "bul-company"].forEach(id => {
@@ -7520,6 +7521,8 @@ async function supMarkBest(requestId) {
 async function renderHotClients() {
   const box = $("#home-hot"), last = $("#home-hot-last");
   if (!box) return;
+  const addBtn = $("#home-add-client");
+  if (addBtn && !addBtn.dataset.bound) { addBtn.dataset.bound = "1"; addBtn.addEventListener("click", () => openClientModal(null)); }
   try {
     const hot = await apiGet("clients?select=id,first_name,last_name,phone,interest,priority,created_at&priority=in.(very_interested,top)&order=created_at.desc&limit=60") || [];
     const answered = await apiGet("followup_questions?select=client_id,employee_id,answered_at&client_id=not.is.null&answered_at=not.is.null&order=answered_at.desc&limit=300") || [];
