@@ -508,6 +508,12 @@ nav.tabs button.active{
       <p class="muted">نظام الجودة (ISO): كل سؤال يخص متابعة زبون. الجواب يتسجل ويتحسب في محور «الجودة» في كشف الراتب، ويحدّث ملف الزبون آلياً: «حجز» = تحويل الزبون، «لم يرد» = تذكير غداً، وباقي الأجوبة = تذكير بعد 3 أيام.</p>
       <div id="quality-body"><p class="muted">جارٍ التحميل…</p></div>
     </section>
+    <section id="tab-procedures" class="tabview hidden">
+      <h2 class="viewtitle">📘 إجراءات منصبي — دليل الإجراءات والعمليات</h2>
+      <p class="muted">نظام الجودة (ISO): كل منصب عندو إجراءاته وعملياته الموثقة هنا — اضغط على منصبك واتبع الخطوات. هاد الدليل هو المرجع الرسمي للعمل اليومي، ويتحدث بقرارات المدير.</p>
+      <div id="proc-picker" style="margin-bottom:10px"></div>
+      <div id="proc-body"><p class="muted">جارٍ التحميل…</p></div>
+    </section>
     <section id="tab-evalquality" class="tabview hidden">
       <h2 class="viewtitle">⭐ تقييم حسب نظام الجودة</h2>
       <p class="muted">نفس شبكة علاوة المردودية اللي في وصل الراتب (نظام الجودة ISO): الحضور 40 · الإنتاج 30 · الجودة 20 · التقارير 10 — محسوبة مباشرة من بيانات المنصة لشهر درك، بنفس الصيغ بالضبط، وتتحدث مع كل فتح. النقطة هنا للمتابعة اليومية؛ الحساب الرسمي للبريم يبقى في وصل الراتب.</p>
@@ -2186,6 +2192,7 @@ function permTab(emp, id) {
     case "home": case "notifications": case "requests": return true;
     case "mydash": return true;
     case "quality": return true;
+    case "procedures": return true;
     case "social": return !!(emp.permissions && emp.permissions.system_account === "media_content_robot");
     case "evalquality": return true;
     case "marketing": return emp.role === "reception" || emp.role === "sales";
@@ -2215,6 +2222,7 @@ function clientsScope() {
 const TABS = [
   { id: "home",          label: "الرئيسية",     show: () => canTab("home") },
   { id: "quality",       label: "أسئلة الجودة", show: () => canTab("quality") },
+  { id: "procedures",    label: "📘 إجراءات منصبي", show: () => canTab("procedures") },
   { id: "evalquality",   label: "تقييم نظام الجودة", show: () => canTab("evalquality") },
   { id: "marketing",     label: "مديرية التسويق", show: () => canTab("marketing") },
   { id: "social",        label: "السوشيال ميديا", show: () => canTab("social") },
@@ -2253,7 +2261,7 @@ function switchTab(id) {
   $$(".tabview").forEach(v => v.classList.add("hidden"));
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
-  ({ home: renderHome, quality: renderQuality, evalquality: renderEvalQuality, marketing: renderMarketing, social: renderSocial, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
+  ({ home: renderHome, quality: renderQuality, procedures: renderProcedures, evalquality: renderEvalQuality, marketing: renderMarketing, social: renderSocial, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
      payments: renderPayments, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
      notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
@@ -8786,6 +8794,73 @@ async function actlogAdd() {
   try { await apiPost("activity_log", body); toast("تسجل في السجل ✅"); ["#actlog-axis", "#actlog-activity", "#actlog-party", "#actlog-result", "#actlog-next"].forEach(id => { const el = document.querySelector(id); if (el) el.value = ""; }); await renderActLog(); }
   catch (e) { toast(e.message); }
 }
+
+/* ===== 📘 إجراءات المناصب — دليل الإجراءات والعمليات (ISO) ===== */
+const PROCEDURES = {
+  reception: { title: "موظفة الاستقبال ومتابعة الزبائن", blocks: [
+    ["🎯 مهمة المنصب", ["استقبال الزبائن (واتساب، هاتف، حضور) والرد الأولي في أقل من ساعة خلال أوقات العمل.", "متابعة كل زبون حتى الحجز أو الإغلاق — حتى زبون ما يبقى بلا رد.", "تحويل الاهتمام إلى حجز مؤكد بالتنسيق مع المحاسبة."]],
+    ["🕗 العمليات اليومية", ["افتحي «الرئيسية»: رادار المهام + القائمة الساخنة المشتركة — أول رد على زبون يخرجو من عند الجميع.", "الزبائن الجدد في القائمة المشتركة (Pool): أول وحدة تتصل تاخد الزبون لحسابها.", "جاوبي على أسئلة الجودة (المتابعة) في نفس اليوم — النسبة تدخل في علاوة الجودة.", "راجعي إشعاراتك كاملة قبل نهاية الدوام."]],
+    ["🧾 إجراء البيع (بالترتيب)", ["اجمعي: الاسم الكامل + الهاتف + صورة الجواز + الوجهة والتاريخ.", "أنشئي حجزاً أولياً (Préliminaire) في المنصة.", "عند طلب الدفع: أخبري الزبون بوسيلة الدفع — إشعار الدفع يخرج للفريق كامل وأول وحدة تتعامل معاه يتسجل اسمها.", "بعد تأكيد المحاسبة للدفع: البيع يولي مؤكد، وابعتي للزبون التأكيد والوثائق."]],
+    ["⚖️ قواعد الجودة", ["الردود قصيرة وواضحة — المعلومة المطلوبة برك.", "ممنوع ذكر اسم أي مورد أو سعر الشراء للزبون.", "أي شكوى أو حالة مستعجلة: حوّليها للمدير فوراً في المنصة.", "سجّلي كل اتصال في ملف الزبون (متابعة) — اللي ما يتسجلش كأنه ما صارش."]]
+  ]},
+  accounting: { title: "المحاسبة والمالية", blocks: [
+    ["🎯 مهمة المنصب", ["تأكيد الدفعات وتحويل الحجوزات الأولية إلى مبيعات مؤكدة.", "مسك الصندوق والبنك والأرصدة الافتتاحية محدثة.", "تحضير الرواتب وكشوف الأجور في آجالها."]],
+    ["🕗 العمليات اليومية", ["راجعي إشعارات مرحلة الدفع أولاً — هي الأولوية القصوى.", "سجّلي كل دفعة: المبلغ + التكلفة = الربح يتحسب آلياً.", "أصدري وصل الاستلام للزبون بعد كل دفعة مؤكدة.", "طابقي الصندوق في نهاية اليوم مع المنصة."]],
+    ["🧾 إجراءات دورية", ["أسبوعياً: كشف حسابات الموردين (flyntrips وغيره) والمصادقات قبل أجل الدفع.", "شهرياً: الرواتب من جدول الأجور + الحضور (البصمة) + علاوات الجودة والمردودية، وتُعرض على المدير للاعتماد قبل الصرف.", "ملفات الصفقات المالية: تُبنى من عروض الموردين المسجلة في فضاء الموردين."]],
+    ["⚖️ قواعد الجودة", ["حتى دفعة ما تتأكد بلا دليل (وصل/تحويل).", "أي فرق في الصندوق يُبلّغ للمدير في نفس اليوم.", "الأرقام السرية (تكاليف، عمولات) ما تخرجش خارج المنصة."]]
+  ]},
+  tenders: { title: "مسؤولة الصفقات والمناقصات", blocks: [
+    ["🎯 مهمة المنصب", ["متابعة كل صفقة من الاستلام حتى الإيداع: دفتر الشروط، التحليل، العرض، الآجال."]],
+    ["🕗 العمليات اليومية", ["راجعي بريد الصفقات والإشعارات: أي صفقة جديدة تُسجل في المنصة في نفس اليوم.", "لكل صفقة: ارفعي دفتر الشروط في ملفها وحدّثي قائمة الوثائق الناقصة.", "تابعي ردود الموردين في فضاء الموردين — الردود تقارن والملف المالي يولي جاهز للطباعة."]],
+    ["🧾 إجراء تحضير ملف (بالترتيب)", ["قراءة دفتر الشروط واستخراج: الآجال، الوثائق، معايير التقييم.", "الملف الإداري: الاعتماد + السجل التجاري + دفتر الشروط موقع ومؤشر على كل صفحة + تعهدات حماية البيانات.", "الملف التقني: البرنامج المفصل + الإثباتات (فنادق، تذاكر، أدلاء).", "الملف المالي: من أسعار الموردين المؤكدة كتابياً — بلا أي سعر شفهي.", "الإيداع قبل الأجل بـ 24 ساعة على الأقل، مع تسجيل الإرسال في سجل النشاطات."]],
+    ["⚖️ قواعد الجودة", ["حتى إيداع بلا مراجعة القائمة (Checklist) كاملة.", "أي طلب وديعة أو دفع من مورد: يتوقف عند المدير — حتى دفع بلا موافقته الصريحة."]]
+  ]},
+  hr: { title: "الموارد البشرية", blocks: [
+    ["🎯 مهمة المنصب", ["التوظيف والمتابعة الإدارية للفريق: ملفات، حضور، عقود، تكوين."]],
+    ["🕗 العمليات اليومية", ["راجعي تنبيهات الحضور (09:05): كل غياب بلا بصمة يتابَع مع الموظف في نفس اليوم.", "السير الذاتية الواردة لبريد التوظيف: تُقترح عليك جلسات المقابلات حسب القرب من براقي.", "تابعي عدم المطابقات (NC) المفتوحة وسلّم التصعيد: 24 ساعة = NC بسيطة، 48 ساعة = تصعيد للمدير."]],
+    ["🧾 إجراءات دورية", ["عند كل توظيف: عقد + اتفاقية سرية + النظام الداخلي يُسلَّم ويُوقَّع.", "برنامج تدريب 15 يوماً لكل منصب جديد مع تقييم في النهاية.", "شهرياً: تقرير الحضور والانضباط يُعرض على المدير قبل حساب الرواتب."]],
+    ["⚖️ قواعد الجودة", ["ملفات الموظفين سرية — ما تخرجش من المنصة.", "كل قرار تأديبي يوثَّق كتابياً حسب النظام الداخلي."]]
+  ]},
+  archive: { title: "الأرشيف والوثائق", blocks: [
+    ["🎯 مهمة المنصب", ["رقمنة وتصنيف وحفظ كل وثائق الشركة، ومراقبة تواريخ انتهاء الصلاحيات."]],
+    ["🕗 العمليات اليومية", ["امسحي وصنّفي الوثائق الواردة في نفس اليوم (عقود، فواتير، مراسلات رسمية).", "سمّي الملفات بالصيغة الموحدة: التاريخ + النوع + الجهة.", "راجعي تنبيهات انتهاء الوثائق: أي وثيقة تنتهي خلال 60 يوماً تُبلَّغ للمدير."]],
+    ["🧾 إجراءات", ["الوثائق الناقصة في قائمة الجودة (NC) تُستكمل بالأولوية للصفقات الجارية.", "نسخة ورقية أصلية + نسخة رقمية في المنصة لكل وثيقة رسمية."]],
+    ["⚖️ قواعد الجودة", ["حتى وثيقة تخرج من الأرشيف بلا تسجيل (من، متى، لماذا).", "الوثائق السرية (رواتب، عقود) في قسم مقيد الصلاحيات."]]
+  ]},
+  manager: { title: "المدير", blocks: [
+    ["🎯 مهمة المنصب", ["القيادة والاعتماد: الأسعار، الصفقات، الرواتب، والقرارات الاستراتيجية."]],
+    ["🕗 العمليات اليومية", ["الموجز اليومي: موجز خبير الجودة (ISO) + تقرير الروبوتات + رادار المهام.", "اعتماد: عروض الصفقات قبل الإيداع، الرواتب قبل الصرف، المنشورات قبل النشر.", "سجل النشاطات والاتصالات: كل قرار واتصال خارجي يتسجل في تبويب «نشاط المدير»."]],
+    ["🧾 إجراءات", ["مراجعة أسبوعية: المبيعات والربح والتراكم (زبائن بلا متابعة).", "مراجعة شهرية للجودة (Revue de direction ISO): عدم المطابقات والإجراءات التصحيحية."]],
+    ["⚖️ قواعد الجودة", ["حتى دفع لمورد بلا موافقة صريحة موثقة.", "الأهداف والقرارات تُكتب في المنصة — لا قرارات شفهية."]]
+  ]},
+  sales: { title: "المبيعات", blocks: [
+    ["🎯 مهمة المنصب", ["بيع عروض الوكالة لزبائنك ومتابعتهم حتى التأكيد."]],
+    ["🕗 العمليات اليومية", ["تابعي زبائنك في «زبائني» وجاوبي على أسئلة المتابعة في نفس اليوم.", "العروض المعتمدة برك اللي تنباع — من لوحة عروض الوكالة."]],
+    ["🧾 إجراء البيع", ["نفس إجراء الاستقبال: جمع المعلومات → حجز أولي → دفع عبر المحاسبة → تأكيد."]],
+    ["⚖️ قواعد الجودة", ["ممنوع ذكر الموردين أو أسعار الشراء.", "العمولة 10% من ربح البيع المؤكد والمقبوض."]]
+  ]}
+};
+let procRole = null;
+async function renderProcedures() {
+  const pick = document.querySelector("#proc-picker");
+  const body = document.querySelector("#proc-body");
+  if (!body) return;
+  const myRole = me ? me.role : "reception";
+  const roles = Object.keys(PROCEDURES);
+  if (me && me.role === "manager") {
+    if (!procRole) procRole = "manager";
+    pick.innerHTML = roles.map(r => `<button type="button" class="btn small ${procRole === r ? "" : "secondary"}" data-proc="${r}" style="margin:2px">${PROCEDURES[r].title}</button>`).join("");
+    pick.querySelectorAll("[data-proc]").forEach(b => b.addEventListener("click", () => { procRole = b.dataset.proc; renderProcedures(); }));
+  } else {
+    procRole = PROCEDURES[myRole] ? myRole : (myRole === "admin" ? "manager" : "reception");
+    pick.innerHTML = "";
+  }
+  const P = PROCEDURES[procRole];
+  body.innerHTML = `<div class="card" style="border:1.5px solid var(--violet)"><h3 style="margin-top:0">📘 ${P.title}</h3>` +
+    P.blocks.map(([h, items]) => `<h4 style="margin:12px 0 6px">${h}</h4><ul style="margin:0;padding-inline-start:20px;line-height:1.9">` + items.map(i => `<li>${i}</li>`).join("") + "</ul>").join("") +
+    `<p class="muted" style="margin-top:12px">المرجع: نظام الجودة ISO 9001 — هاد الإجراءات جزء من الوثائق المضبوطة للوكالة.</p></div>`;
+}
+
 async function renderDirector() {
   renderDirScores();
   renderDirCreations();
