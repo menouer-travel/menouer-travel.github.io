@@ -6293,13 +6293,37 @@ async function renderNotifications() {
         const full = String(n.message || "");
         const short = full.length > 80 ? full.slice(0, 80) + "…" : full;
         return `<div data-msgtoggle="${n.id}" style="padding:11px 0;border-bottom:2px solid var(--border);cursor:pointer">
-          <div class="rowline"><span class="grow" style="${n.is_read ? "" : "font-weight:700"}">${sent ? "📤" : "📥"} ${esc(short)}</span><span class="muted">${fmtDate(n.created_at)}</span></div>
+          <div class="rowline"><span class="grow" style="${n.is_read ? "" : "font-weight:700"}">${sent ? "📤" : "📥"} ${esc(short)}</span><span class="muted">${fmtDate(n.created_at)}</span>${sent ? "" : `<button class="btn small" type="button" data-msgreply="${n.id}" style="margin-inline-start:8px">↩️ رد</button>`}</div>
           <div id="msgfull-${n.id}" class="hidden" style="margin-top:5px;white-space:pre-wrap">${esc(full)}</div>
+          ${sent ? "" : `<div id="msgreplybox-${n.id}" class="hidden" style="margin-top:8px;cursor:default"><textarea class="finput" id="msgreplytext-${n.id}" rows="2" placeholder="اكتب ردك هنا..."></textarea><button class="btn small green" type="button" data-msgreplysend="${n.id}" style="margin-top:6px">إرسال الرد</button></div>`}
         </div>`;
       }).join("") : "<p class='muted'>لا توجد رسائل بعد — الرسائل اللي تبعثها وتوصلك تتحفظ هنا.</p>";
       ml.querySelectorAll("[data-msgtoggle]").forEach(el => el.addEventListener("click", () => {
         const f = document.getElementById("msgfull-" + el.dataset.msgtoggle);
         if (f) f.classList.toggle("hidden");
+      }));
+      ml.querySelectorAll("[data-msgreply]").forEach(b => b.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const box = document.getElementById("msgreplybox-" + b.dataset.msgreply);
+        if (box) { box.classList.toggle("hidden"); const ta = document.getElementById("msgreplytext-" + b.dataset.msgreply); if (ta && !box.classList.contains("hidden")) ta.focus(); }
+      }));
+      ml.querySelectorAll("[data-msgreplysend]").forEach(b => b.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        const nid = b.dataset.msgreplysend;
+        const ta = document.getElementById("msgreplytext-" + nid);
+        const txt = ta ? ta.value.trim() : "";
+        if (!txt) { toast("اكتب الرد أولا"); return; }
+        const orig = mrows.find(x => String(x.id) === String(nid));
+        const m = orig ? String(orig.message || "").match(/رسالة من\s+([^:]+):/) : null;
+        const senderName = m ? m[1].trim() : "";
+        const sender = (typeof staff !== "undefined" ? staff : []).find(e => e.name === senderName);
+        if (!sender) { toast("ما تعرفش على مرسل الرسالة — رد من بطاقة إرسال رسالة في الرئيسية"); return; }
+        try {
+          await notify([sender.id], "message", "✉️ رسالة من " + me.name + ": " + txt, null, null);
+          try { await notify([me.id], "message_sent", "📤 ردي على " + senderName + ": " + txt, null, null); } catch (e) {}
+          toast("تبعت الرد إلى " + senderName);
+          renderNotifications();
+        } catch (e) { toast(e.message); }
       }));
     }
   } catch (e) {}
