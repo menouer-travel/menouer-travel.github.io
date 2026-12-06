@@ -1174,6 +1174,39 @@ nav.tabs button.active{
           <button class="btn" type="submit" id="td-submit" style="margin-top:8px">إضافة صفقة</button>
         </form>
       </div>
+
+      <div class="card">
+        <h3>🤝 مساحة الموردين — سجل الموردين</h3>
+        <p class="muted">الموردون اللي تتعامل معاهم الوكالة في الصفقات (تذاكر VIP، فنادق، نقل، تأمين...). الإيميل ضروري باش يقدر روبوت الإيميل يرسل الطلبات ويستقبل الردود.</p>
+        <div id="suppliers-list"></div>
+        <form id="form-supplier" style="margin-top:10px">
+          <label class="flabel">اسم المورد</label><input id="sup-name" class="finput" required>
+          <label class="flabel">التخصص / النوع</label><input id="sup-specialty" class="finput" placeholder="مثال: تذاكر مباريات VIP / فنادق / نقل / تأمين سفر">
+          <label class="flabel">الإيميل</label><input id="sup-email" class="finput" type="email" dir="ltr">
+          <label class="flabel">الهاتف</label><input id="sup-phone" class="finput" dir="ltr">
+          <label class="flabel">واتساب</label><input id="sup-whatsapp" class="finput" dir="ltr">
+          <label class="flabel">التقييم</label><select id="sup-rating" class="finput"><option value="">— بلا تقييم —</option><option value="5">★★★★★ ممتاز</option><option value="4">★★★★ جيد جدا</option><option value="3">★★★ متوسط</option><option value="2">★★ ضعيف</option><option value="1">★ ضعيف جدا</option></select>
+          <label class="flabel">ملاحظات</label><input id="sup-notes" class="finput">
+          <button class="btn" type="submit" style="margin-top:8px">إضافة مورد</button>
+        </form>
+      </div>
+      <div class="card">
+        <h3>📨 طلبات الموردين والمقارنة — حسب الصفقة</h3>
+        <label class="flabel">الصفقة</label><select id="sup-tender-select" class="finput"></select>
+        <div id="sup-fin-summary" style="margin-top:10px"></div>
+        <label class="flabel">ملخص الاحتياج (من دفتر الشروط / ملاحظات الصفقة — قابل للتعديل)</label><textarea id="sup-needs" class="finput" rows="4"></textarea>
+        <label class="flabel">الموردون المستلمون (اللي عندهم إيميل مسجل)</label><div id="sup-supplier-checks"></div>
+        <button class="btn small secondary" type="button" id="sup-gen" style="margin-top:8px">🔄 توليد نص الطلب</button>
+        <label class="flabel">موضوع الإيميل</label><input id="sup-subject" class="finput" dir="ltr">
+        <label class="flabel">نص الطلب (فرنسي رسمي — قابل للتعديل قبل الحفظ)</label><textarea id="sup-body" class="finput" rows="10" dir="ltr" style="text-align:left"></textarea>
+        <button class="btn" type="button" id="sup-save-requests" style="margin-top:8px">💾 حفظ الطلبات — بانتظار الإرسال</button>
+        <p class="muted">الحفظ يسجل الطلب في المنصة بحالة «بانتظار الإرسال»؛ روبوت الإيميل هو اللي يرسلو فعليا ويبدل الحالة لـ«تم الإرسال» مع تاريخ الإرسال. حتى طلب ما يتحسب «مرسل» قبل ما يترسل صح.</p>
+        <h4 style="margin:14px 0 4px">الطلبات المسجلة لهذه الصفقة</h4>
+        <div id="sup-requests-list"></div>
+        <h4 style="margin:14px 0 4px">📥 ردود الموردين — جدول المقارنة</h4>
+        <div id="sup-compare"></div>
+        <div id="sup-replies-list"></div>
+      </div>
       <div class="card hidden" id="tender-docs-card">
         <h3 id="tender-docs-title">قائمة الوثائق المطلوبة</h3>
         <div id="tender-analysis" style="margin-bottom:12px"></div>
@@ -3902,6 +3935,7 @@ $("#btn-dash-notify") && $("#btn-dash-notify").addEventListener("click", async (
   $("#dash-notify-text").value = "";
   toast("تبعث الإشعار لـ " + targets.length + " موظف");
 });
+$("#form-supplier") && $("#form-supplier").addEventListener("submit", async ev => { ev.preventDefault(); try { const body = { name: $("#sup-name").value.trim(), specialty: $("#sup-specialty").value.trim() || null, email: $("#sup-email").value.trim() || null, phone: $("#sup-phone").value.trim() || null, whatsapp: $("#sup-whatsapp").value.trim() || null, rating: $("#sup-rating").value === "" ? null : Number($("#sup-rating").value), notes: $("#sup-notes").value.trim() || null }; if (!body.name) { toast("اسم المورد ضروري"); return; } await apiPost("suppliers", body); toast("تزاد المورد"); ev.target.reset(); renderSuppliers(); } catch (e) { toast(e.message); } });
 $("#form-attendance").addEventListener("submit", async ev => {
   ev.preventDefault();
   try {
@@ -6988,6 +7022,7 @@ async function renderTenders() {
   $$("#tenders-list [data-td-cahier]").forEach(b => b.addEventListener("click", () => pickCahierFile(Number(b.dataset.tdCahier), () => renderTenders())));
   $$("#tenders-list [data-td-analysis]").forEach(b => b.addEventListener("click", () => { selectedTenderId = Number(b.dataset.tdAnalysis); renderTenderDocs(tenders).catch(e => toast(e.message)); const c = $("#tender-docs-card"); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" }); }));
   if (selectedTenderId) renderTenderDocs(tenders).catch(() => {});
+  renderSuppliers().catch(() => {});
 }
 const TENDER_SOURCE = { manual: "يدوي", email: "الإيميل", algeriemarches: "Algérie Marchés", dztenders: "DZtenders", baosem: "BAOSEM" };
 const TENDER_PAYMETHOD = { office: "مباشرة عند الصندوق", bank: "الدفع بالبنك" };
@@ -7031,6 +7066,200 @@ function cahierMailto(t) {
 function tenderActions(t) {
   return (t.contact_email ? `<a class="btn small" href="${cahierMailto(t)}" style="text-decoration:none">📧 طلب الدفتر</a>` : "")
     + (t.cahier_url ? `<a class="btn small" href="${esc(t.cahier_url)}" target="_blank" rel="noopener" style="text-decoration:none">📄 دفتر الشروط</a>` : "");
+}
+
+/* ============================================================
+   مساحة الموردين — داخل قسم الصفقات (أمر صابر 06/12/2026)
+   سجل موردين + طلبات جاهزة للإرسال + ردود ومقارنة + اختيار أحسن عرض.
+   الإرسال الفعلي بالإيميل وجلب الردود يقوم بيهم روبوت خارجي
+   (supplier_mail_robot.py) — المنصة تسجل الطلب بحالة «بانتظار الإرسال»
+   وما تتحول لـ«تم الإرسال» إلا بعد ما يرسلو الروبوت فعليا.
+   ============================================================ */
+const SUP_STATUS = { to_send: "🕐 بانتظار الإرسال", sent: "✉️ تم الإرسال", send_unknown: "❓ الإرسال غير مؤكد — تحقق يدوي", replied: "📥 وصل رد", best: "⭐ أحسن عرض", closed: "🔒 مغلق" };
+let supTendersCache = [], supSuppliersCache = [], supRequestsCache = [], supRepliesCache = [];
+let supTenderId = null, supNeedsDraft = null, supNeedsFor = null, supGenFor = null;
+const supPicked = new Set();
+
+function supStars(n) { n = Number(n) || 0; return n ? "★".repeat(n) + "☆".repeat(Math.max(0, 5 - n)) : "—"; }
+function supPrice(x) { return x == null || isNaN(Number(x)) ? "—" : Number(x).toLocaleString("fr-FR"); }
+function supDefaultNeeds(t) {
+  if (!t) return "";
+  const parts = ["Objet : " + (t.title || "")];
+  if (t.client_org) parts.push("Organisme : " + t.client_org);
+  if (t.notes) parts.push("Détails (cahier des charges / notes) : " + t.notes);
+  return parts.join("\n");
+}
+function supTemplate(t, needs) {
+  const ref = t.reference || ("SUP-" + t.id);
+  const subject = "Demande de devis — " + (t.title || "") + (t.reference ? " (Réf. " + t.reference + ")" : "") + " — Menouer Travel";
+  const lines = [
+    "Madame, Monsieur,", "",
+    "Nous sommes l'agence MENOUER TRAVEL, sise à Ben Ghazi, Baraki, Alger.", "",
+    "Dans le cadre de la préparation de notre offre pour " + (t.kind === "consultation" ? "la consultation" : "l'appel d'offres") + " « " + (t.title || "") + " »" + (t.client_org ? " lancé par " + t.client_org : "") + (t.reference ? " (réf. " + t.reference + ")" : "") + ", nous vous prions de bien vouloir nous transmettre votre meilleure offre écrite pour les prestations suivantes :",
+    "", needs || "(à préciser)", ""
+  ];
+  if (t.deposit_deadline) lines.push("Notre dossier doit être déposé avant le " + t.deposit_deadline + " ; nous vous serions reconnaissants de nous répondre avant cette date.", "");
+  lines.push(
+    "Merci de préciser : le prix détaillé, les conditions de paiement, les délais, ainsi que la durée de validité de votre offre.",
+    "Merci de conserver la référence « " + ref + " » dans l'objet de votre réponse.", "",
+    "Dans l'attente de votre retour, veuillez agréer, Madame, Monsieur, l'expression de nos salutations distinguées.",
+    "", "MENOUER TRAVEL",
+    "Contact : menouertravel@gmail.com — Tél : +213 799 99 02 07"
+  );
+  return { subject, body: lines.join("\n") };
+}
+function supLatestReply(requestId) {
+  const rs = supRepliesCache.filter(r => r.request_id === requestId);
+  return rs.length ? rs[0] : null;
+}
+async function renderSuppliers() {
+  const listEl = $("#suppliers-list"); if (!listEl) return;
+  let suppliers, requests, replies, tenders;
+  try {
+    suppliers = await apiGet("suppliers?select=*&order=name.asc&limit=500") || [];
+    requests = await apiGet("supplier_requests?select=*&order=created_at.desc&limit=500") || [];
+    replies = await apiGet("supplier_replies?select=*&order=received_at.desc&limit=200") || [];
+    tenders = await apiGet("tenders?select=id,title,client_org,reference,kind,deposit_deadline,notes,status&order=created_at.desc&limit=100") || [];
+  } catch (e) {
+    listEl.innerHTML = "<p class='muted'>مساحة الموردين ما زالت ما تفعّلتش في قاعدة البيانات — لازم يتنفذ ملف migration_suppliers.sql في Supabase أولا.</p>";
+    const rq = $("#sup-requests-list"); if (rq) rq.innerHTML = "";
+    const rp = $("#sup-replies-list"); if (rp) rp.innerHTML = "";
+    return;
+  }
+  supSuppliersCache = suppliers; supRequestsCache = requests; supRepliesCache = replies; supTendersCache = tenders;
+  const supName = id => { const s = suppliers.find(x => x.id === id); return s ? s.name : ("#" + id); };
+
+  listEl.innerHTML = suppliers.length ? suppliers.map(s => `
+    <div class="rowline" style="padding:8px 0;border-bottom:1px solid var(--border)">
+      <span class="grow"><strong>${esc(s.name)}</strong>${s.specialty ? ` <span class="badge">${esc(s.specialty)}</span>` : ""} <span style="color:#d97706">${supStars(s.rating)}</span>
+      <br><span class="muted">${s.email ? "✉️ " + esc(s.email) : "⚠️ بلا إيميل"}${s.phone ? " · 📞 " + esc(s.phone) : ""}${s.whatsapp ? " · 💬 " + esc(s.whatsapp) : ""}${s.notes ? " — " + esc(s.notes) : ""}</span></span>
+      <button class="btn small danger" type="button" data-sup-del="${s.id}">حذف</button>
+    </div>`).join("") : `<p class="muted">لا موردين مسجلين بعد — زيد أول مورد من النموذج تحت.</p>`;
+  $$("#suppliers-list [data-sup-del]").forEach(b => b.addEventListener("click", async () => { if (!confirm("حذف هذا المورد من السجل؟")) return; try { await apiDelete("suppliers?id=eq." + b.dataset.supDel); renderSuppliers(); } catch (e) { toast(e.message); } }));
+
+  const sel = $("#sup-tender-select");
+  if (sel) {
+    if (!tenders.find(t => t.id === supTenderId)) supTenderId = tenders.length ? tenders[0].id : null;
+    sel.innerHTML = tenders.length ? tenders.map(t => `<option value="${t.id}"${t.id === supTenderId ? " selected" : ""}>${esc(t.title)}${t.reference ? " — " + esc(t.reference) : ""}</option>`).join("") : `<option value="">— لا صفقات مسجلة —</option>`;
+    sel.onchange = () => { supTenderId = Number(sel.value) || null; supNeedsDraft = null; supNeedsFor = null; supGenFor = null; renderSuppliers(); };
+  }
+  const t = tenders.find(x => x.id === supTenderId) || null;
+
+  const needsEl = $("#sup-needs");
+  if (needsEl) {
+    if (supNeedsFor !== (t ? t.id : null) || supNeedsDraft === null) { supNeedsDraft = supDefaultNeeds(t); supNeedsFor = t ? t.id : null; }
+    if (document.activeElement !== needsEl) needsEl.value = supNeedsDraft;
+    needsEl.oninput = () => { supNeedsDraft = needsEl.value; };
+  }
+  const checksEl = $("#sup-supplier-checks");
+  if (checksEl) {
+    checksEl.innerHTML = suppliers.length ? suppliers.map(s => `
+      <label style="display:inline-flex;align-items:center;gap:5px;margin:3px 8px 3px 0">
+        <input type="checkbox" data-sup-pick="${s.id}" ${supPicked.has(String(s.id)) ? "checked" : ""} ${s.email ? "" : "disabled"}>
+        ${esc(s.name)}${s.email ? "" : " (بلا إيميل)"}
+      </label>`).join("") : `<span class="muted">لا موردين بعد.</span>`;
+    $$("#sup-supplier-checks [data-sup-pick]").forEach(c => c.addEventListener("change", () => { if (c.checked) supPicked.add(String(c.dataset.supPick)); else supPicked.delete(String(c.dataset.supPick)); }));
+  }
+  const genBtn = $("#sup-gen");
+  if (genBtn) genBtn.onclick = () => {
+    if (!t) { toast("اختار صفقة أولا"); return; }
+    const tpl = supTemplate(t, (needsEl ? needsEl.value : supNeedsDraft) || "");
+    $("#sup-subject").value = tpl.subject; $("#sup-body").value = tpl.body; supGenFor = t.id;
+    toast("تولّد نص الطلب — راجعو قبل الحفظ");
+  };
+  if (t && supGenFor !== t.id) { const tpl = supTemplate(t, supNeedsDraft || ""); const sj = $("#sup-subject"), bd = $("#sup-body"); if (sj && !sj.value) sj.value = tpl.subject; if (bd && !bd.value) bd.value = tpl.body; }
+  const saveBtn = $("#sup-save-requests");
+  if (saveBtn) saveBtn.onclick = supSaveRequests;
+
+  const reqEl = $("#sup-requests-list");
+  if (reqEl) {
+    const rows = t ? requests.filter(r => r.tender_id === t.id) : [];
+    reqEl.innerHTML = t ? (rows.length ? rows.map(r => `
+      <div class="rowline" style="padding:7px 0;border-bottom:1px solid var(--border)">
+        <span class="grow"><strong>${esc(supName(r.supplier_id))}</strong> — ${esc(r.subject || "")}
+        <br><span class="muted">${r.sent_at ? "أُرسل: " + fmtDate(r.sent_at) + " · " : ""}سُجل: ${fmtDate(r.created_at)}</span></span>
+        <span class="badge ${r.status === "best" ? "b-paid" : r.status === "send_unknown" ? "b-over" : "b-conf"}">${SUP_STATUS[r.status] || r.status}</span>
+        ${r.status !== "best" && r.status !== "closed" ? `<button class="btn small secondary" type="button" data-sup-close="${r.id}">إغلاق</button>` : ""}
+      </div>`).join("") : `<p class="muted">لا طلبات مسجلة لهذه الصفقة بعد.</p>`) : `<p class="muted">اختار صفقة لعرض طلباتها.</p>`;
+    $$("#sup-requests-list [data-sup-close]").forEach(b => b.addEventListener("click", async () => { try { await apiPatch("supplier_requests?id=eq." + b.dataset.supClose, { status: "closed" }); renderSuppliers(); } catch (e) { toast(e.message); } }));
+  }
+
+  const cmpEl = $("#sup-compare"), repEl = $("#sup-replies-list"), finEl = $("#sup-fin-summary");
+  if (t) {
+    const tReqs = requests.filter(r => r.tender_id === t.id);
+    const tReps = replies.filter(r => r.tender_id === t.id);
+    if (cmpEl) {
+      cmpEl.innerHTML = tReqs.length ? `<div style="overflow-x:auto"><table style="min-width:640px">
+        <tr><th>المورد</th><th>الحالة</th><th>السعر المستخرج</th><th>الشروط / مقتطف الرد</th><th>تاريخ الرد</th><th></th></tr>
+        ${tReqs.map(r => { const rep = supLatestReply(r.id); const cond = rep ? (rep.conditions || (rep.body ? rep.body.slice(0, 140) : "")) : ""; return `<tr>
+          <td><strong>${esc(supName(r.supplier_id))}</strong></td>
+          <td>${SUP_STATUS[r.status] || r.status}</td>
+          <td>${rep ? supPrice(rep.price_extracted) : "—"}</td>
+          <td style="max-width:260px">${rep ? esc(cond) : "<span class='muted'>لا رد بعد</span>"}</td>
+          <td>${rep ? fmtDate(rep.received_at) : "—"}</td>
+          <td>${r.status !== "best" && r.status !== "closed" ? `<button class="btn small green" type="button" data-sup-best="${r.id}">⭐ اختيار كأحسن عرض</button>` : r.status === "best" ? "⭐ مختار" : ""}</td>
+        </tr>`; }).join("")}
+      </table></div>` : `<p class="muted">لا طلبات لهذه الصفقة — المقارنة تظهر بعد تسجيل الطلبات ووصول الردود.</p>`;
+      $$("#sup-compare [data-sup-best]").forEach(b => b.addEventListener("click", () => supMarkBest(Number(b.dataset.supBest))));
+    }
+    if (repEl) {
+      repEl.innerHTML = tReps.length ? tReps.map(r => `
+        <div class="rowline" style="padding:8px 0;border-bottom:1px solid var(--border);display:block">
+          <strong>${esc(supName(r.supplier_id))}</strong> <span class="muted">${fmtDate(r.received_at)}${r.from_email ? " · " + esc(r.from_email) : ""}</span>
+          ${r.price_extracted != null ? `<span class="badge b-paid">السعر المستخرج: ${supPrice(r.price_extracted)}</span>` : ""}
+          <details style="margin-top:4px"><summary style="cursor:pointer">${esc(r.subject || "نص الرد")}</summary>
+          <div style="white-space:pre-wrap;margin-top:6px" dir="auto">${esc(r.body || "")}</div></details>
+        </div>`).join("") : `<p class="muted">لا ردود واصلة لهذه الصفقة بعد — الروبوت يفحص الإيميل ويسجل الردود هنا وحدو.</p>`;
+    }
+    if (finEl) {
+      const best = tReqs.find(r => r.status === "best");
+      if (best) {
+        const rep = supLatestReply(best.id);
+        let remaining = [];
+        try { const fdocs = await apiGet("tender_documents?select=name,status&file_part=eq.financier&tender_id=eq." + t.id) || []; remaining = fdocs.filter(d => d.status !== "present").map(d => d.name); } catch (e) { /* ignore */ }
+        finEl.innerHTML = `<div class="card" style="border:2px solid #0b6e4f;background:#f4faf6">
+          <h4 style="margin:2px 0">⭐ ملخص الملف المالي — أحسن عرض مختار</h4>
+          <p style="margin:4px 0">المورد: <strong>${esc(supName(best.supplier_id))}</strong> · السعر: <strong>${rep ? supPrice(rep.price_extracted) : "— (السعر غير مستخرج من الرد — راجع نص الرد)"}</strong>${rep ? " · رد بتاريخ " + fmtDate(rep.received_at) : ""}</p>
+          <p style="margin:4px 0">${remaining.length ? "يبقى لإكمال الملف المالي — وثائق مالية ناقصة: " + remaining.map(esc).join("، ") : "وثائق الملف المالي: كلها موجودة ✓"}</p>
+          <p class="muted" style="margin:2px 0">يبقى إدخال هذا السعر في العرض المالي للصفقة ومراجعته من المحاسبة قبل الإيداع.</p>
+        </div>`;
+      } else finEl.innerHTML = "";
+    }
+  } else {
+    if (cmpEl) cmpEl.innerHTML = ""; if (repEl) repEl.innerHTML = ""; if (finEl) finEl.innerHTML = "";
+  }
+}
+async function supSaveRequests() {
+  const t = supTendersCache.find(x => x.id === supTenderId);
+  if (!t) { toast("اختار صفقة أولا"); return; }
+  const picked = supSuppliersCache.filter(s => supPicked.has(String(s.id)));
+  if (!picked.length) { toast("اختار مورد واحد على الأقل"); return; }
+  const subject = ($("#sup-subject") || {}).value ? $("#sup-subject").value.trim() : "";
+  const body = ($("#sup-body") || {}).value || "";
+  if (!subject || !body.trim()) { toast("ولّد نص الطلب أولا (زر التوليد)"); return; }
+  try {
+    for (const s of picked) {
+      await apiPost("supplier_requests", { tender_id: t.id, supplier_id: s.id, subject, body, status: "to_send", created_by: me.id });
+    }
+    toast("تسجلت " + picked.length + " طلبات — بانتظار الإرسال ✉️");
+    supPicked.clear();
+    renderSuppliers();
+  } catch (e) { toast(e.message); }
+}
+async function supMarkBest(requestId) {
+  const row = supRequestsCache.find(r => r.id === requestId);
+  if (!row) return;
+  if (!confirm("اختيار عرض هذا المورد كأحسن عرض لهذه الصفقة؟")) return;
+  try {
+    const others = supRequestsCache.filter(r => r.tender_id === row.tender_id && r.status === "best" && r.id !== requestId);
+    for (const o of others) {
+      const hadReply = supRepliesCache.some(r => r.request_id === o.id);
+      await apiPatch("supplier_requests?id=eq." + o.id, { status: hadReply ? "replied" : "sent" });
+    }
+    await apiPatch("supplier_requests?id=eq." + requestId, { status: "best" });
+    toast("تم اختيار أحسن عرض ⭐ — بان ملخص الملف المالي فوق");
+    renderSuppliers();
+  } catch (e) { toast(e.message); }
 }
 async function renderHomeLink() {
   const box = $("#home-link-body"); if (!box) return;
