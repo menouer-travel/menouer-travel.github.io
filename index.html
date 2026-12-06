@@ -482,6 +482,12 @@ nav.tabs button.active{
         <h3 style="margin-top:0">ربط حسابي — واتساب وإيمايل</h3>
         <div id="home-link-body"><p class="muted">جارٍ التحميل…</p></div>
       </div>
+      <div class="card" id="home-hot-card">
+        <h3 style="margin-top:0">🔥 الزبائن الأكثر اهتماماً — قائمة مشتركة للفريق كامل</h3>
+        <p class="muted" style="margin:0 0 8px">أول ما يردّ أي واحد من الفريق على زبون، يختفي من عند الجميع ويتسجل شكون ردّ عليه.</p>
+        <div id="home-hot"><p class="muted">جارٍ التحميل…</p></div>
+        <div id="home-hot-last" class="muted" style="margin-top:8px"></div>
+      </div>
       <div class="card">
         <h3>آخر الإشعارات</h3>
         <div id="home-notifs"></div>
@@ -6780,6 +6786,7 @@ async function renderHome() {
   bindHomePeriod();
   initHomeMsg();
   renderMyQuestionnaires();
+  renderHotClients().catch(() => {});
   renderQualityBadge();
   const kpis = $("#home-kpis");
   try {
@@ -7506,6 +7513,35 @@ async function supMarkBest(requestId) {
     toast("تم اختيار أحسن عرض ⭐ — بان ملخص الملف المالي فوق");
     renderSuppliers();
   } catch (e) { toast(e.message); }
+}
+async function renderHotClients() {
+  const box = $("#home-hot"), last = $("#home-hot-last");
+  if (!box) return;
+  try {
+    const hot = await apiGet("clients?select=id,first_name,last_name,phone,interest,priority,created_at&priority=in.(very_interested,top)&order=created_at.desc&limit=60") || [];
+    const answered = await apiGet("followup_questions?select=client_id,employee_id,answered_at&client_id=not.is.null&answered_at=not.is.null&order=answered_at.desc&limit=300") || [];
+    const contacted = new Set(answered.map(a => a.client_id));
+    const waiting = hot.filter(c => !contacted.has(c.id));
+    const staffName = id => { const e = (staff || []).find(x => x.id === id); return e ? e.name : ("#" + id); };
+    const cname = c => ((c.first_name || "") + " " + (c.last_name || "")).trim() || c.phone || ("زبون " + c.id);
+    box.innerHTML = waiting.length ? waiting.slice(0, 15).map(c => `
+      <div class="card" style="margin-bottom:8px">
+        <div><strong>${esc(cname(c))}</strong> — ${esc(c.phone || "")} · ${esc(c.interest || "")} · ${c.priority === "top" ? "⭐ الأكثر أهمية" : "🔥 مهتم جداً"} · منذ ${fmtDate(c.created_at)}</div>
+        <div style="margin-top:6px"><button class="btn small green" type="button" data-hot-done="${c.id}">✋ رديت / اتصلت به — احذفوه من عند الجميع</button></div>
+      </div>`).join("") : "<p class='muted'>ما كاش زبائن مهتمين بلا رد — الفريق ردّ على الجميع. 👏</p>";
+    const byId = {}; hot.forEach(c => byId[c.id] = c);
+    const lastRows = answered.slice(0, 5);
+    if (last) last.innerHTML = lastRows.length ? ("آخر الردود: " + lastRows.map(a => { const c = byId[a.client_id]; return esc(staffName(a.employee_id)) + " ردّ على " + esc(c ? cname(c) : ("زبون " + a.client_id)) + " (" + fmtDate(a.answered_at) + ")"; }).join(" · ")) : "";
+    $$("#home-hot [data-hot-done]").forEach(b => b.addEventListener("click", async () => {
+      const cid = Number(b.dataset.hotDone);
+      b.disabled = true; b.textContent = "جارٍ التسجيل…";
+      try {
+        await apiPost("followup_questions", { employee_id: me.id, client_id: cid, question: "تم الرد على الزبون من القائمة المشتركة (الصفحة الرئيسية)", choices: [], kind: "suivi", answer: "تم الاتصال بالزبون", answered_at: new Date().toISOString() });
+        toast("تسجل الرد باسمك — الزبون اختفى من عند الجميع");
+        renderHotClients();
+      } catch (e) { b.disabled = false; b.textContent = "✋ رديت / اتصلت به"; toast("ما تسجلش — عاود المحاولة"); }
+    }));
+  } catch (e) { box.innerHTML = "<p class='muted'>تعذر تحميل القائمة.</p>"; }
 }
 async function renderHomeLink() {
   const box = $("#home-link-body"); if (!box) return;
