@@ -840,6 +840,17 @@ nav.tabs button.active{
         <input id="pay-file" class="finput" type="file" accept=".xlsx,.xls">
         <div id="pointage-preview" style="margin-top:8px"></div>
         <div style="margin-top:14px;border-top:1px dashed var(--border);padding-top:10px">
+          <h4 style="margin:0 0 6px">☁️ بصمات الجهاز أونلاين — الربط المباشر</h4>
+          <div class="frow">
+            <span><label class="flabel">الشهر</label><input id="fp-month" class="finput" type="month"></span>
+            <span style="align-self:end"><button class="btn" type="button" id="fp-load">جلب بصمات الشهر</button></span>
+            <span style="align-self:end"><button class="btn green" type="button" id="fp-import" disabled>استيراد للبوانتاج</button></span>
+          </div>
+          <div id="fp-map" style="margin-top:8px"></div>
+          <div id="fp-preview" style="margin-top:8px"></div>
+          <p class="muted" id="fp-note" style="margin-top:6px"></p>
+        </div>
+        <div style="margin-top:14px;border-top:1px dashed var(--border);padding-top:10px">
           <h4 style="margin:0 0 6px">تسجيل يدوي مبرر — يوم إضافي / غياب مبرر / إلغاء تأخر / ساعات إضافية</h4>
           <div class="frow">
             <span class="grow"><label class="flabel">الموظف</label><select id="manatt-emp" class="finput"></select></span>
@@ -3448,6 +3459,7 @@ function bulletinFigures() {
   const primeInput = Number($("#bul-prime").value || 0);
   let prime = primeInput, primeActive = false;
   if (bulletinPrime && bulletinPrime.active) { primeActive = true; prime = Math.round(primeInput * bulletinPrime.total / 100); }
+  if (bulletinPrime && bulletinPrime.vehicle && bulletinPrime.quality) prime += bulletinPrime.quality.earned;
   { const eF = empForSalaryName(($("#bul-name") || {}).value || ""); const pF = empPerms(eF); if (pF.has_prime === false) { prime = 0; primeActive = false; } if (pF.has_commission === false) { /* comm forced below */ } }
   const autre = Number($("#bul-autre").value || 0);
   let comm = Number(($("#bul-comm") || {}).value || 0);
@@ -3627,7 +3639,20 @@ async function fillBulletinPrimeVehicle(emp, b, envelope, noteEl) {
   if (!rows) { bulletinPrime = null; if (noteEl) noteEl.textContent = "سجل متابعة السيارات ما زال ما تفعّلش في قاعدة البيانات (migration_vehicle_followups.sql) — العلاوة ما تتحسبش حتى يتفعّل."; bulletinRefresh(); return; }
   const s = vehScore(rows, b);
   bulletinPrime = { active: true, vehicle: true, envelope, total: s.score, earned: Math.round(envelope * s.score / 100), scores: { att: Math.round(s.completion * 100), prod: Math.round(s.sd * 100), qual: Math.round(s.ni * 100), rep: s.score }, counters: { schedDays: 0, presentDays: 0, absDays: 0, errors: 0, salesCount: 0, fqAsked: 0, fqAnswered: 0, vehTotal: s.total, vehDone: s.done, vehSameDay: s.sameDay, vehIdle: s.idle } };
+  /* علاوة الجودة (قرار صابر 06/12/2026): السقف 1000 دج — غيابان بلا عذر في الشهر = 0،
+     والتأخر الثقيل ينقصها بنسبة دقائق التأخر+الخروج المبكر على دقائق العمل المبرمجة (اليوم = 420 د) */
+  let qAbsU = 0, qLate = 0, qFactor = 1, qEarned = 1000;
+  try {
+    const qa = await apiGet("attendance?select=late_minutes,early_minutes,status&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500") || [];
+    qAbsU = qa.filter(x => x.status === "absent_unjustified").length;
+    qLate = qa.reduce((s2, x) => s2 + Number(x.late_minutes || 0) + Number(x.early_minutes || 0), 0);
+    const qSched = elapsedSchedDays(emp, b, empSchedDays(emp, emp.name));
+    qFactor = qAbsU >= 2 ? 0 : Math.max(0, 1 - (qSched > 0 ? qLate / (qSched * 420) : 0));
+    qEarned = Math.round(1000 * qFactor);
+  } catch (e) { qFactor = 0; qEarned = 0; }
+  bulletinPrime.quality = { amount: 1000, factor: Math.round(qFactor * 100) / 100, earned: qEarned, absU: qAbsU, lateTot: qLate };
   if (noteEl) noteEl.textContent = s.total? ("علاوة النشاط والمردودية — متابعة السيارات: " + s.total + " ملف، " + s.done + " مكتمل (الإنجاز " + Math.round(s.completion * 100) + "% × 60) + التسجيل في نفس اليوم " + s.sameDay + " (" + Math.round(s.sd * 100) + "% × 25) + ملفات متعطلة أكثر من 3 أيام: " + s.idle + " (عدم التعطيل " + Math.round(s.ni * 100) + "% × 15) = النقطة " + s.score + "% — المستحق " + fmt(Math.round(envelope * s.score / 100)) + " دج من ظرف " + fmt(envelope) + " دج.") : "ما كاش ملفات سيارات مسجلة في سجل المتابعة لهذا الشهر — العلاوة 0 حتى يتسجل العمل في السجل.";
+  if (noteEl) noteEl.textContent += " علاوة الجودة (سقف 1000 دج): " + (qAbsU >= 2 ? ("ملغاة — " + qAbsU + " غيابات بلا عذر (القاعدة: غيابان = الإلغاء).") : ("المعامل " + (Math.round(qFactor * 100) / 100) + " (مجموع التأخر والخروج المبكر " + qLate + " دقيقة، غياب بلا عذر " + qAbsU + ") — المستحقة " + fmt(qEarned) + " دج."));
   bulletinRefresh();
 }
 async function fillBulletinPrime() {
@@ -3726,13 +3751,14 @@ function bulletinHtml() {
       ${row("Retenue pour absence — خصم الغياب", fmtFR(f.daily), String(f.days).replace(".", ","), "", (f.retenue - f.lateRetenue) ? fmtFR(f.retenue - f.lateRetenue) : "")}
       ${f.lateMin ? row("Retenue retard / départ anticipé — خصم التأخر / المغادرة المبكرة", fmtFR(f.hourly), fmtFR(f.lateMin / 60) + " h", "", fmtFR(f.lateRetenue)) : ""}
       ${f.extraMin ? row("Heures supplémentaires — الساعات الإضافية", fmtFR(f.extraRate) + " /h", fmtFR(f.extraMin / 60) + " h", fmtFR(f.extraPay), "") : ""}
-      ${empPerms(empForSalaryName(($("#bul-name") || {}).value || "")).has_prime === false ? "" : row("Prime de rendement — علاوة المردودية", "", "", fmtFR(f.prime), "")}
+      ${empPerms(empForSalaryName(($("#bul-name") || {}).value || "")).has_prime === false ? "" : row("Prime de rendement — علاوة المردودية", "", "", fmtFR(f.prime - ((bulletinPrime && bulletinPrime.quality) ? bulletinPrime.quality.earned : 0)), "")}
+      ${(bulletinPrime && bulletinPrime.vehicle && bulletinPrime.quality) ? row("Prime de qualité — علاوة الجودة", "1 000 DA", Math.round(bulletinPrime.quality.factor * 100) + " %", fmtFR(bulletinPrime.quality.earned), "") : ""}
       ${empPerms(empForSalaryName(($("#bul-name") || {}).value || "")).has_commission === false ? "" : row("Commissions — العمولات", "", "", fmtFR(f.comm), "")}
       ${row("Autre Prime / Indemnité — علاوة أخرى", "", "", fmtFR(f.autre), "")}
       <tr style="background:#dbeafe;font-weight:900"><td colspan="3" style="padding:8px;border:1px solid #999">NET À PAYER — الصافي للدفع</td><td colspan="2" style="padding:8px;border:1px solid #999;text-align:right">${fmtFR(f.net)}</td></tr>
     </table>
     ${(() => { try { const sd = schedDaysForName($("#bul-name").value); const reqH = sd * 7; const actH = reqH - (f.lateMin / 60) - f.days * 7 + (f.extraMin / 60); const diffH = actH - reqH; const fh2 = h => (Math.round(h * 10) / 10).toString().replace(".", ",") + " h"; return `<p style="font-size:12px;margin-top:10px;border:1px dashed #999;padding:6px 8px">Pointage du mois — بوانتاج الشهر — Heures de présence — ساعات الحضور : <b>${fh2(actH)}</b> • Heures requises — الساعات اللازمة : <b>${fh2(reqH)}</b> • Différence — الفرق : <b>${diffH > 0 ? "+" : ""}${fh2(diffH)}</b> • Jours d'absence — أيام الغياب : <b>${String(f.days).replace(".", ",")}</b> • Heures supplémentaires — الساعات الإضافية : <b>${fh2(f.extraMin / 60)}</b> • Jours programmés — الأيام المبرمجة : <b>${bulletinCtx ? bulletinCtx.schedDays : sd}</b> · Jours de présence — أيام الحضور : <b>${bulletinCtx ? bulletinCtx.presentDays : "—"}</b> · Jours d'absence — أيام الغياب : <b>${bulletinCtx ? bulletinCtx.absDays : f.days}</b></p>`; } catch (e) { return ""; } })()}
-    ${(f.primeActive && bulletinPrime && bulletinPrime.vehicle) ? `<p style="font-size:12px;margin-top:8px;border:1px solid #999;padding:6px 8px">Prime d’activité et de rendement — علاوة النشاط والمردودية (متابعة السيارات) — Enveloppe — السقف : <b>${fmtFR(bulletinPrime.envelope)} DA</b> • Score — المجموع : <b>${fmtFR(bulletinPrime.total)} / 100</b> (Achèvement des dossiers — إنجاز الملفات ${fmtFR(bulletinPrime.scores.att)} % × 60 · Enregistrement le jour même — التسجيل الفوري ${fmtFR(bulletinPrime.scores.prod)} % × 25 · Aucun véhicule immobilisé +3 jours — عدم التعطيل ${fmtFR(bulletinPrime.scores.qual)} % × 15) • Dossiers véhicules — ملفات السيارات : <b>${bulletinPrime.counters.vehTotal}</b> · Achevés — مكتملة : <b>${bulletinPrime.counters.vehDone}</b> · Immobilisés — متعطلة : <b>${bulletinPrime.counters.vehIdle}</b> • Prime acquise — العلاوة المستحقة : <b>${fmtFR(f.prime)} DA</b></p>` : (f.primeActive && bulletinPrime) ? `<p style="font-size:12px;margin-top:8px;border:1px solid #999;padding:6px 8px">Prime de rendement — علاوة المردودية — Enveloppe — السقف : <b>${fmtFR(bulletinPrime.envelope)} DA</b> • Score — المجموع : <b>${fmtFR(bulletinPrime.total)} / 100</b> (Présence — الحضور ${fmtFR(bulletinPrime.scores.att)} / 40 · Production — الإنتاج ${fmtFR(bulletinPrime.scores.prod)} / 30 · Qualité — الجودة ${fmtFR(bulletinPrime.scores.qual)} / 20 · Rapports — التقارير ${fmtFR(bulletinPrime.scores.rep)} / 10) • Prime acquise — البريم المستحقة : <b>${fmtFR(f.prime)} DA</b> • Jours programmés — الأيام المبرمجة : <b>${bulletinPrime.counters.schedDays}</b> · Jours de présence — أيام الحضور : <b>${bulletinPrime.counters.presentDays}</b> · Jours d'absence — أيام الغياب : <b>${bulletinPrime.counters.absDays}</b> · Erreurs — الأخطاء : <b>${bulletinPrime.counters.errors}</b> · Nombre de ventes — عدد المبيعات : <b>${bulletinPrime.counters.salesCount}</b> · Questions qualité — أسئلة نظام الجودة : Posées — المطروحة <b>${bulletinPrime.counters.fqAsked || 0}</b> · Répondues — المجابة <b>${bulletinPrime.counters.fqAnswered || 0}</b> · Taux de réponse — نسبة الرد <b>${bulletinPrime.counters.fqAsked ? Math.round(100 * bulletinPrime.counters.fqAnswered / bulletinPrime.counters.fqAsked) + "%" : "—"}</b></p>` : ""}
+    ${(f.primeActive && bulletinPrime && bulletinPrime.vehicle) ? `<p style="font-size:12px;margin-top:8px;border:1px solid #999;padding:6px 8px">Prime d’activité et de rendement — علاوة النشاط والمردودية (متابعة السيارات) — Enveloppe — السقف : <b>${fmtFR(bulletinPrime.envelope)} DA</b> • Score — المجموع : <b>${fmtFR(bulletinPrime.total)} / 100</b> (Achèvement des dossiers — إنجاز الملفات ${fmtFR(bulletinPrime.scores.att)} % × 60 · Enregistrement le jour même — التسجيل الفوري ${fmtFR(bulletinPrime.scores.prod)} % × 25 · Aucun véhicule immobilisé +3 jours — عدم التعطيل ${fmtFR(bulletinPrime.scores.qual)} % × 15) • Dossiers véhicules — ملفات السيارات : <b>${bulletinPrime.counters.vehTotal}</b> · Achevés — مكتملة : <b>${bulletinPrime.counters.vehDone}</b> · Immobilisés — متعطلة : <b>${bulletinPrime.counters.vehIdle}</b> • Prime acquise — العلاوة المستحقة : <b>${fmtFR(f.prime - (bulletinPrime.quality ? bulletinPrime.quality.earned : 0))} DA</b>${bulletinPrime.quality ? " • Prime de qualité — علاوة الجودة : <b>" + fmtFR(bulletinPrime.quality.earned) + " DA</b> (Plafond — السقف : 1 000 DA × Facteur — المعامل : " + bulletinPrime.quality.factor + " · Absences injustifiées — غياب بلا عذر : " + bulletinPrime.quality.absU + " · Retard total — مجموع التأخر والخروج المبكر : " + bulletinPrime.quality.lateTot + " min)" : ""}</p>` : (f.primeActive && bulletinPrime) ? `<p style="font-size:12px;margin-top:8px;border:1px solid #999;padding:6px 8px">Prime de rendement — علاوة المردودية — Enveloppe — السقف : <b>${fmtFR(bulletinPrime.envelope)} DA</b> • Score — المجموع : <b>${fmtFR(bulletinPrime.total)} / 100</b> (Présence — الحضور ${fmtFR(bulletinPrime.scores.att)} / 40 · Production — الإنتاج ${fmtFR(bulletinPrime.scores.prod)} / 30 · Qualité — الجودة ${fmtFR(bulletinPrime.scores.qual)} / 20 · Rapports — التقارير ${fmtFR(bulletinPrime.scores.rep)} / 10) • Prime acquise — البريم المستحقة : <b>${fmtFR(f.prime)} DA</b> • Jours programmés — الأيام المبرمجة : <b>${bulletinPrime.counters.schedDays}</b> · Jours de présence — أيام الحضور : <b>${bulletinPrime.counters.presentDays}</b> · Jours d'absence — أيام الغياب : <b>${bulletinPrime.counters.absDays}</b> · Erreurs — الأخطاء : <b>${bulletinPrime.counters.errors}</b> · Nombre de ventes — عدد المبيعات : <b>${bulletinPrime.counters.salesCount}</b> · Questions qualité — أسئلة نظام الجودة : Posées — المطروحة <b>${bulletinPrime.counters.fqAsked || 0}</b> · Répondues — المجابة <b>${bulletinPrime.counters.fqAnswered || 0}</b> · Taux de réponse — نسبة الرد <b>${bulletinPrime.counters.fqAsked ? Math.round(100 * bulletinPrime.counters.fqAnswered / bulletinPrime.counters.fqAsked) + "%" : "—"}</b></p>` : ""}
     <p style="text-align:right;font-style:italic;font-weight:700;margin-top:42px">Signature de l'employeur</p>
   </div>`;
 }
@@ -3982,6 +4008,93 @@ $("#form-incident").addEventListener("submit", async ev => {
     toast("تسجلت ملاحظة الجودة"); ev.target.reset(); renderKpi();
   } catch (err) { toast(err.message); }
 });
+
+/* ---------- بصمات الجهاز أونلاين (الربط المباشر ADMS -> fingerprint_punches) ---------- */
+let fpSpans = {};   // empId|date -> {first,last} "HH:MM"
+function fpEmpForDevice(devId) { return staff.find(e => String(empPerms(e).fp_user || "") === String(devId)) || null; }
+async function fpLoad() {
+  const mEl = $("#fp-month"), note = $("#fp-note"), mapEl = $("#fp-map"), prevEl = $("#fp-preview"), impBtn = $("#fp-import");
+  const mv = (mEl && mEl.value) || finDateStr(new Date()).slice(0, 7);
+  const first = mv + "-01";
+  const fp = mv.split("-").map(Number); const nm = new Date(fp[0], fp[1], 1);
+  const next = nm.getFullYear() + "-" + String(nm.getMonth() + 1).padStart(2, "0") + "-01";
+  const wide = new Date(nm.getTime() + 3 * 86400000);
+  const wideStr = wide.getFullYear() + "-" + String(wide.getMonth() + 1).padStart(2, "0") + "-" + String(wide.getDate()).padStart(2, "0");
+  if (note) note.textContent = "جاري جلب البصمات…";
+  let rows = [];
+  try { rows = await apiGet("fingerprint_punches?select=device_user_id,punch_at&punch_at=gte." + first + "&punch_at=lt." + wideStr + "&order=punch_at.asc&limit=3000") || []; }
+  catch (e) { if (note) note.textContent = "جدول بصمات الجهاز ما زال ما تفعّلش في قاعدة البيانات."; return; }
+  rows = rows.filter(r => { const d = String(r.punch_at).slice(0, 10); return d >= first && d < next; });
+  const byDev = {};
+  rows.forEach(r => { const k = String(r.device_user_id); (byDev[k] = byDev[k] || []).push(r); });
+  fpSpans = {};
+  Object.entries(byDev).forEach(([dev, list]) => {
+    const emp = fpEmpForDevice(dev); if (!emp) return;
+    list.forEach(r => {
+      const d = String(r.punch_at).slice(0, 10), t = String(r.punch_at).slice(11, 16);
+      const key = emp.id + "|" + d;
+      if (!fpSpans[key]) fpSpans[key] = { first: t, last: t };
+      if (t < fpSpans[key].first) fpSpans[key].first = t;
+      if (t > fpSpans[key].last) fpSpans[key].last = t;
+    });
+  });
+  if (mapEl) {
+    const devs = Object.keys(byDev);
+    mapEl.innerHTML = devs.length ? devs.map(dev => {
+      const emp = fpEmpForDevice(dev);
+      return `<div class="rowline" style="padding:6px 0;border-bottom:1px solid var(--border)"><span class="grow">رقم الجهاز <strong>${esc(dev)}</strong> — ${byDev[dev].length} بصمة هذا الشهر</span>
+      <select class="finput" style="max-width:220px" data-fp-map="${esc(dev)}"><option value="">— اربط بموظف —</option>${staff.map(e => `<option value="${e.id}"${emp && e.id === emp.id ? " selected" : ""}>${esc(e.name)}</option>`).join("")}</select></div>`;
+    }).join("") : `<p class="muted">ما وصلات حتى بصمة من الجهاز في هذا الشهر — تأكد بلي الجهاز مربوط ويرسل.</p>`;
+    $$("#fp-map [data-fp-map]").forEach(sel => sel.addEventListener("change", async () => {
+      const dev = sel.dataset.fpMap, empId = Number(sel.value);
+      if (!empId) return;
+      const emp = staff.find(e => e.id === empId); if (!emp) return;
+      const perms = Object.assign({}, empPerms(emp), { fp_user: dev });
+      try { await apiPatch("employees?id=eq." + empId, { permissions: perms }); emp.permissions = perms; toast("تربط رقم الجهاز " + dev + " بـ" + emp.name + " — عاود جلب البصمات"); }
+      catch (e) { toast(e.message); }
+    }));
+  }
+  if (prevEl) {
+    const keys = Object.keys(fpSpans).sort();
+    prevEl.innerHTML = keys.length ? `<div style="overflow-x:auto"><table style="min-width:560px"><tr><th>الموظف</th><th>التاريخ</th><th>الدخول</th><th>الخروج</th><th>التأخر</th><th>خروج مبكر</th><th>إضافي</th></tr>${keys.map(k => {
+      const [eid, d] = k.split("|"); const emp = staff.find(e => e.id === Number(eid)); const sp = fpSpans[k];
+      const toMin = t => { const [a, b] = t.split(":").map(Number); return a * 60 + b; };
+      const ws = empWorkStart(emp), we = empWorkEnd(emp);
+      const late = Math.max(0, toMin(sp.first) - ws - 10);
+      const hasOut = sp.last > sp.first;
+      const early = hasOut ? Math.max(0, we - toMin(sp.last)) : 0;
+      const extra = hasOut ? Math.max(0, ws - toMin(sp.first)) + Math.max(0, toMin(sp.last) - we) : 0;
+      return `<tr><td>${esc(emp ? emp.name : eid)}</td><td>${d}</td><td>${sp.first}</td><td>${hasOut ? sp.last : "—"}</td><td>${late}</td><td>${early}</td><td>${extra}</td></tr>`;
+    }).join("")}</table></div>` : `<p class="muted">اربط أرقام الجهاز بالموظفين أولا باش تظهر المعاينة.</p>`;
+  }
+  if (impBtn) impBtn.disabled = !Object.keys(fpSpans).length;
+  if (note) note.textContent = rows.length ? ("وصلت " + rows.length + " بصمة من الجهاز في " + mv + ".") : "";
+}
+async function fpImport() {
+  const toMin = t => { const [a, b] = t.split(":").map(Number); return a * 60 + b; };
+  let inserted = 0, updated = 0, skipped = 0;
+  for (const [key, sp] of Object.entries(fpSpans)) {
+    const [empId, date] = key.split("|");
+    const empP = staff.find(x => x.id === Number(empId));
+    const wStart = empWorkStart(empP), wEnd = empWorkEnd(empP);
+    const late = Math.max(0, toMin(sp.first) - wStart - 10);
+    const hasOut = sp.last > sp.first;
+    const early = hasOut ? Math.max(0, wEnd - toMin(sp.last)) : 0;
+    const extra = hasOut ? Math.max(0, wStart - toMin(sp.first)) + Math.max(0, toMin(sp.last) - wEnd) : 0;
+    const full = { check_in: date + "T" + sp.first + ":00", check_out: hasOut ? date + "T" + sp.last + ":00" : null, late_minutes: late, early_minutes: early, extra_minutes: extra, status: late > 0 ? "late" : "present", note: "بصمة أونلاين — جهاز البصمة" + (extra > 0 ? " [extraMin:" + extra + "]" : "") };
+    const existing = await apiGet("attendance?select=id,status,late_minutes&employee_id=eq." + empId + "&work_date=eq." + date);
+    if (existing && existing.length) {
+      if (["absent_justified", "absent_unjustified", "leave"].includes(existing[0].status)) { skipped++; continue; }
+      try { await apiPatch("attendance?id=eq." + existing[0].id, full); } catch (e) { const { check_out, early_minutes, extra_minutes, ...lite } = full; await apiPatch("attendance?id=eq." + existing[0].id, lite); }
+      updated++;
+    } else {
+      try { await apiPost("attendance", { employee_id: Number(empId), work_date: date, ...full, recorded_by_id: me.id }); } catch (e) { const { check_out, early_minutes, extra_minutes, ...lite } = full; await apiPost("attendance", { employee_id: Number(empId), work_date: date, ...lite, recorded_by_id: me.id }); }
+      inserted++;
+    }
+  }
+  toast("استيراد البصمات أونلاين: تزاد " + inserted + " · تحدّث " + updated + " · تخطى " + skipped + " (أيام غياب/عطلة محفوظة)");
+}
+{ const b1 = $("#fp-load"); if (b1) b1.addEventListener("click", fpLoad); const b2 = $("#fp-import"); if (b2) b2.addEventListener("click", fpImport); const mi = $("#fp-month"); if (mi && !mi.value) mi.value = finDateStr(new Date()).slice(0, 7); }
 
 /* ---------- استيراد بوانتاج آلة البصمة (Excel) ---------- */
 let pointageParsed = [];
@@ -7152,6 +7265,7 @@ function tenderActions(t) {
    وما تتحول لـ«تم الإرسال» إلا بعد ما يرسلو الروبوت فعليا.
    ============================================================ */
 const SUP_STATUS = { to_send: "🕐 بانتظار الإرسال", sent: "✉️ تم الإرسال", send_unknown: "❓ الإرسال غير مؤكد — تحقق يدوي", replied: "📥 وصل رد", best: "⭐ أحسن عرض", closed: "🔒 مغلق" };
+const SUP_CHANNEL = { email: "✉️ إيميل", whatsapp: "💬 واتساب", phone: "📞 هاتف", visit: "🏢 حضوريا" };
 let supTendersCache = [], supSuppliersCache = [], supRequestsCache = [], supRepliesCache = [];
 let supTenderId = null, supNeedsDraft = null, supNeedsFor = null, supGenFor = null;
 const supPicked = new Set();
@@ -7188,6 +7302,29 @@ function supLatestReply(requestId) {
   const rs = supRepliesCache.filter(r => r.request_id === requestId);
   return rs.length ? rs[0] : null;
 }
+function supRenderTrack(sid) {
+  const p = $("#sup-track-" + sid); if (!p) return;
+  const rows = (supRequestsCache || []).filter(r => r.supplier_id === sid).slice().sort((a, b) => String(b.sent_at || b.created_at).localeCompare(String(a.sent_at || a.created_at)));
+  const tName = id => { const t = (supTendersCache || []).find(x => x.id === id); return t ? t.title : ("#" + id); };
+  p.innerHTML = `<div style="background:var(--card2,#f7f7f7);border:1px solid var(--border);border-radius:8px;padding:10px;margin:6px 0">
+    <h4 style="margin:0 0 8px">📋 جدول تتبع الإرسالات — ${esc(supName(sid))}</h4>
+    ${rows.length ? `<div style="overflow-x:auto"><table style="min-width:600px"><tr><th>التاريخ</th><th>الصفقة</th><th>الموضوع</th><th>طريقة الإرسال</th><th>الحالة</th><th>الرد / السعر</th></tr>${rows.map(r => { const rep = supLatestReply(r.id); return `<tr><td>${fmtDate(r.sent_at || r.created_at)}</td><td>${esc(tName(r.tender_id))}</td><td>${esc(r.subject || "")}</td><td>${SUP_CHANNEL[r.channel] || "✉️ إيميل"}</td><td>${SUP_STATUS[r.status] || r.status}</td><td>${rep ? supPrice(rep.price_extracted) + " · " + fmtDate(rep.received_at) : "—"}</td></tr>`; }).join("")}</table></div>` : `<p class="muted">لا إرسالات مسجلة لهذا المورد بعد.</p>`}
+    <div class="frow" style="margin-top:8px">
+      <span class="grow"><label class="flabel">تسجيل إرسال يدوي — الصفقة</label><select id="sup-log-tender-${sid}" class="finput">${(supTendersCache || []).map(t => `<option value="${t.id}">${esc(t.title)}</option>`).join("")}</select></span>
+      <span><label class="flabel">طريقة الإرسال</label><select id="sup-log-channel-${sid}" class="finput"><option value="whatsapp">💬 واتساب</option><option value="email">✉️ إيميل</option><option value="phone">📞 هاتف</option><option value="visit">🏢 حضوريا</option></select></span>
+      <span class="grow"><label class="flabel">الموضوع / ملاحظة</label><input id="sup-log-subject-${sid}" class="finput" type="text" placeholder="مثال: طلب سعر تذاكر"></span>
+      <span style="align-self:end"><button class="btn small" type="button" data-sup-log="${sid}">تسجيل</button></span>
+    </div></div>`;
+  const lb = p.querySelector("[data-sup-log]");
+  if (lb) lb.addEventListener("click", async () => {
+    const tid = Number(($("#sup-log-tender-" + sid) || {}).value || 0);
+    const ch = ($("#sup-log-channel-" + sid) || {}).value || "whatsapp";
+    const subj = (($("#sup-log-subject-" + sid) || {}).value || "").trim();
+    if (!tid) { toast("اختار الصفقة أولا"); return; }
+    try { await apiPost("supplier_requests", { tender_id: tid, supplier_id: sid, subject: subj || "اتصال يدوي", body: "تسجيل يدوي من المنصة — طريقة الإرسال: " + (SUP_CHANNEL[ch] || ch), status: "sent", sent_at: new Date().toISOString(), channel: ch, created_by: me ? me.id : null }); toast("تسجل الإرسال في جدول التتبع"); renderSuppliers(); }
+    catch (e) { toast(e.message); }
+  });
+}
 async function renderSuppliers() {
   const listEl = $("#suppliers-list"); if (!listEl) return;
   let suppliers, requests, replies, tenders;
@@ -7209,9 +7346,11 @@ async function renderSuppliers() {
     <div class="rowline" style="padding:8px 0;border-bottom:1px solid var(--border)">
       <span class="grow"><strong>${esc(s.name)}</strong>${s.specialty ? ` <span class="badge">${esc(s.specialty)}</span>` : ""} <span style="color:#d97706">${supStars(s.rating)}</span>
       <br><span class="muted">${s.email ? "✉️ " + esc(s.email) : "⚠️ بلا إيميل"}${s.phone ? " · 📞 " + esc(s.phone) : ""}${s.whatsapp ? " · 💬 " + esc(s.whatsapp) : ""}${s.notes ? " — " + esc(s.notes) : ""}</span></span>
+      <button class="btn small secondary" type="button" data-sup-track="${s.id}">📋 جدول التتبع</button>
       <button class="btn small danger" type="button" data-sup-del="${s.id}">حذف</button>
-    </div>`).join("") : `<p class="muted">لا موردين مسجلين بعد — زيد أول مورد من النموذج تحت.</p>`;
+    </div><div id="sup-track-${s.id}" style="display:none"></div>`).join("") : `<p class="muted">لا موردين مسجلين بعد — زيد أول مورد من النموذج تحت.</p>`;
   $$("#suppliers-list [data-sup-del]").forEach(b => b.addEventListener("click", async () => { if (!confirm("حذف هذا المورد من السجل؟")) return; try { await apiDelete("suppliers?id=eq." + b.dataset.supDel); renderSuppliers(); } catch (e) { toast(e.message); } }));
+  $$("#suppliers-list [data-sup-track]").forEach(b => b.addEventListener("click", () => { const p = $("#sup-track-" + b.dataset.supTrack); if (!p) return; if (p.style.display === "none") { supRenderTrack(Number(b.dataset.supTrack)); p.style.display = "block"; } else p.style.display = "none"; }));
 
   const sel = $("#sup-tender-select");
   if (sel) {
@@ -7252,7 +7391,7 @@ async function renderSuppliers() {
     const rows = t ? requests.filter(r => r.tender_id === t.id) : [];
     reqEl.innerHTML = t ? (rows.length ? rows.map(r => `
       <div class="rowline" style="padding:7px 0;border-bottom:1px solid var(--border)">
-        <span class="grow"><strong>${esc(supName(r.supplier_id))}</strong> — ${esc(r.subject || "")}
+        <span class="grow"><strong>${esc(supName(r.supplier_id))}</strong> — ${esc(r.subject || "")} <span class="badge">${SUP_CHANNEL[r.channel] || "✉️ إيميل"}</span>
         <br><span class="muted">${r.sent_at ? "أُرسل: " + fmtDate(r.sent_at) + " · " : ""}سُجل: ${fmtDate(r.created_at)}</span></span>
         <span class="badge ${r.status === "best" ? "b-paid" : r.status === "send_unknown" ? "b-over" : "b-conf"}">${SUP_STATUS[r.status] || r.status}</span>
         ${r.status !== "best" && r.status !== "closed" ? `<button class="btn small secondary" type="button" data-sup-close="${r.id}">إغلاق</button>` : ""}
