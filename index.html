@@ -557,6 +557,21 @@ nav.tabs button.active{
       <div id="dir-assistants"></div>
       <h3 style="margin:16px 0 8px">🕐 تواصل المدير — التوجيه على مدار الساعة</h3>
       <div id="dir-comms"><p class="muted">جارٍ التحميل…</p></div>
+      <h3 style="margin:16px 0 8px">📓 سجل النشاطات والاتصالات — دفتر المدير</h3>
+      <p class="muted">كل نشاط واتصال خارجي (صفقات، شركاء، إدارات، سفارات...) يتسجل هنا بتاريخه والجهة والنتيجة والخطوة الموالية — مرجع دائم في حسابك، والروبوتات تزيد فيه الأنشطة اللي تتنفذ باسمك.</p>
+      <div class="card">
+        <div class="rowline" style="flex-wrap:wrap;gap:6px">
+          <input id="actlog-date" class="finput" type="date" style="max-width:150px">
+          <input id="actlog-axis" class="finput" type="text" placeholder="المحور (صفقة Djezzy...)" style="max-width:190px">
+          <input id="actlog-party" class="finput" type="text" placeholder="الجهة / الطرف" style="max-width:190px">
+          <select id="actlog-channel" class="finput" style="max-width:130px"><option>إيميل</option><option>هاتف</option><option>واتساب</option><option>اجتماع</option><option>المنصة</option><option>أخرى</option></select>
+        </div>
+        <label class="flabel">النشاط / الاتصال</label><textarea id="actlog-activity" class="finput" rows="2"></textarea>
+        <label class="flabel">النتيجة</label><textarea id="actlog-result" class="finput" rows="2"></textarea>
+        <label class="flabel">الخطوة الموالية</label><input id="actlog-next" class="finput" type="text">
+        <button class="btn" type="button" id="actlog-add" style="margin-top:8px">➕ تسجيل في السجل</button>
+      </div>
+      <div id="dir-actlog"><p class="muted">جارٍ التحميل…</p></div>
     </section>
     <section id="tab-owner" class="tabview hidden">
       <h2 class="viewtitle">👑 حساب المالك — مركز القيادة</h2>
@@ -8751,6 +8766,26 @@ async function renderDirActivity() {
       "<p class=\"muted\" style=\"margin-top:6px\">هاد العدادات هي <strong>مدخل تقييم المدير</strong>: أنشطته المسجلة (مهامه اليومية والأسبوعية والشهرية، تنقلاته الإدارية، والمهام اللي تتطلب حضوره الشخصي) تدخل في تقييمه الدوري اللي يغذي علاوة الإدارة — سجل كل نشاط (صوتا ولا كتابة) باش يتقيم وقتك كامل.</p>";
   } catch (e) { box.innerHTML = "<p class=\"muted\">تعذر التحميل.</p>"; }
 }
+async function renderActLog() {
+  const box = document.querySelector("#dir-actlog");
+  if (!box) return;
+  const d = document.querySelector("#actlog-date");
+  if (d && !d.value) d.value = finDateStr(new Date());
+  const btn = document.querySelector("#actlog-add");
+  if (btn) btn.onclick = actlogAdd;
+  try {
+    const rows = await apiGet("activity_log?select=*&order=log_date.desc,created_at.desc&limit=200") || [];
+    if (!rows.length) { box.innerHTML = "<p class='muted'>السجل فارغ درك — زيد أول نشاط من النموذج اللي فوق.</p>"; return; }
+    box.innerHTML = rows.map(r => "<div class='card' style='margin-bottom:8px'><div style='display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap'><strong>" + esc(r.axis || "") + "</strong><span class='muted'>" + esc(r.log_date || "") + " · " + esc(r.channel || "") + "</span></div><div style='margin-top:4px'>" + esc(r.activity || "") + "</div><div class='muted' style='margin-top:4px'>الجهة: " + esc(r.party || "—") + " · النتيجة: " + esc(r.result || "—") + (r.next_step ? " · الخطوة الموالية: " + esc(r.next_step) : "") + "</div></div>").join("");
+  } catch (e) { box.innerHTML = "<p class='muted'>السجل يتجهز — عاود الفتح بعد لحظات.</p>"; }
+}
+async function actlogAdd() {
+  const v = id => { const el = document.querySelector(id); return el ? el.value.trim() : ""; };
+  const body = { log_date: v("#actlog-date") || finDateStr(new Date()), axis: v("#actlog-axis"), activity: v("#actlog-activity"), party: v("#actlog-party"), channel: v("#actlog-channel"), result: v("#actlog-result"), next_step: v("#actlog-next"), created_by: me ? me.id : 1 };
+  if (!body.activity) { toast("كتب النشاط أولاً"); return; }
+  try { await apiPost("activity_log", body); toast("تسجل في السجل ✅"); ["#actlog-axis", "#actlog-activity", "#actlog-party", "#actlog-result", "#actlog-next"].forEach(id => { const el = document.querySelector(id); if (el) el.value = ""; }); await renderActLog(); }
+  catch (e) { toast(e.message); }
+}
 async function renderDirector() {
   renderDirScores();
   renderDirCreations();
@@ -8758,6 +8793,7 @@ async function renderDirector() {
   await renderDirNumbers();
   await renderDirActivity();
   await renderDirComms();
+  await renderActLog();
 }
 </script>
 
