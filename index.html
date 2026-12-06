@@ -3638,7 +3638,8 @@ async function fillBulletinPrimeVehicle(emp, b, envelope, noteEl) {
   catch (e) { rows = null; }
   if (!rows) { bulletinPrime = null; if (noteEl) noteEl.textContent = "سجل متابعة السيارات ما زال ما تفعّلش في قاعدة البيانات (migration_vehicle_followups.sql) — العلاوة ما تتحسبش حتى يتفعّل."; bulletinRefresh(); return; }
   const s = vehScore(rows, b);
-  bulletinPrime = { active: true, vehicle: true, envelope, total: s.score, earned: Math.round(envelope * s.score / 100), scores: { att: Math.round(s.completion * 100), prod: Math.round(s.sd * 100), qual: Math.round(s.ni * 100), rep: s.score }, counters: { schedDays: 0, presentDays: 0, absDays: 0, errors: 0, salesCount: 0, fqAsked: 0, fqAnswered: 0, vehTotal: s.total, vehDone: s.done, vehSameDay: s.sameDay, vehIdle: s.idle } };
+  const effScore = s.total ? s.score : 100; /* قرار صابر 06/12/2026: لا متابعات مسجلة = العلاوة كاملة، ما تنقصّش */
+  bulletinPrime = { active: true, vehicle: true, envelope, total: effScore, earned: Math.round(envelope * effScore / 100), scores: { att: Math.round(s.completion * 100), prod: Math.round(s.sd * 100), qual: Math.round(s.ni * 100), rep: effScore }, counters: { schedDays: 0, presentDays: 0, absDays: 0, errors: 0, salesCount: 0, fqAsked: 0, fqAnswered: 0, vehTotal: s.total, vehDone: s.done, vehSameDay: s.sameDay, vehIdle: s.idle } };
   /* علاوة الجودة (قرار صابر 06/12/2026): السقف 1000 دج — غيابان بلا عذر في الشهر = 0،
      والتأخر الثقيل ينقصها بنسبة دقائق التأخر+الخروج المبكر على دقائق العمل المبرمجة (اليوم = 420 د) */
   let qAbsU = 0, qLate = 0, qFactor = 1, qEarned = 1000;
@@ -3651,7 +3652,7 @@ async function fillBulletinPrimeVehicle(emp, b, envelope, noteEl) {
     qEarned = Math.round(1000 * qFactor);
   } catch (e) { qFactor = 0; qEarned = 0; }
   bulletinPrime.quality = { amount: 1000, factor: Math.round(qFactor * 100) / 100, earned: qEarned, absU: qAbsU, lateTot: qLate };
-  if (noteEl) noteEl.textContent = s.total? ("علاوة النشاط والمردودية — متابعة السيارات: " + s.total + " ملف، " + s.done + " مكتمل (الإنجاز " + Math.round(s.completion * 100) + "% × 60) + التسجيل في نفس اليوم " + s.sameDay + " (" + Math.round(s.sd * 100) + "% × 25) + ملفات متعطلة أكثر من 3 أيام: " + s.idle + " (عدم التعطيل " + Math.round(s.ni * 100) + "% × 15) = النقطة " + s.score + "% — المستحق " + fmt(Math.round(envelope * s.score / 100)) + " دج من ظرف " + fmt(envelope) + " دج.") : "ما كاش ملفات سيارات مسجلة في سجل المتابعة لهذا الشهر — العلاوة 0 حتى يتسجل العمل في السجل.";
+  if (noteEl) noteEl.textContent = s.total? ("علاوة النشاط والمردودية — متابعة السيارات: " + s.total + " ملف، " + s.done + " مكتمل (الإنجاز " + Math.round(s.completion * 100) + "% × 60) + التسجيل في نفس اليوم " + s.sameDay + " (" + Math.round(s.sd * 100) + "% × 25) + ملفات متعطلة أكثر من 3 أيام: " + s.idle + " (عدم التعطيل " + Math.round(s.ni * 100) + "% × 15) = النقطة " + s.score + "% — المستحق " + fmt(Math.round(envelope * s.score / 100)) + " دج من ظرف " + fmt(envelope) + " دج.") : "ما كاش ملفات سيارات مسجلة في سجل المتابعة لهذا الشهر — العلاوة كاملة بقرار المدير (ما تنقصّش عند غياب التسجيل): " + fmt(Math.round(envelope)) + " دج.";
   if (noteEl) noteEl.textContent += " علاوة الجودة (سقف 1000 دج): " + (qAbsU >= 2 ? ("ملغاة — " + qAbsU + " غيابات بلا عذر (القاعدة: غيابان = الإلغاء).") : ("المعامل " + (Math.round(qFactor * 100) / 100) + " (مجموع التأخر والخروج المبكر " + qLate + " دقيقة، غياب بلا عذر " + qAbsU + ") — المستحقة " + fmt(qEarned) + " دج."));
   bulletinRefresh();
 }
