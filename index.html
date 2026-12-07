@@ -2019,7 +2019,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1430";
+const BUILD_ID = "20261207-1440";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6848,6 +6848,30 @@ function initHomeMsg() {
     toast("تبعتت الرسالة — توصل في إشعارات المستلم وهاتفو");
   });
 }
+function homeCollapse() {
+  ["home-radar-card", "myq-card", "home-msg-card", "home-link-card", "home-hot-card"].forEach(function (id) {
+    var card = document.getElementById(id);
+    if (!card || card.dataset.hc) return;
+    var h3 = card.querySelector("h3");
+    if (!h3) return;
+    card.dataset.hc = "1";
+    var title = h3.innerHTML;
+    var body = document.createElement("div");
+    body.className = "hc-body hidden";
+    Array.prototype.slice.call(card.children).forEach(function (ch) { if (ch !== h3) body.appendChild(ch); });
+    card.appendChild(body);
+    h3.style.margin = "0";
+    h3.innerHTML = "";
+    var row = document.createElement("div");
+    row.style.cssText = "display:flex;justify-content:space-between;align-items:center;cursor:pointer;gap:8px";
+    row.innerHTML = "<span>" + title + "</span><button type='button' class='btn small hc-tg'>فتح ▼</button>";
+    h3.appendChild(row);
+    row.addEventListener("click", function () {
+      var hid = body.classList.toggle("hidden");
+      row.querySelector(".hc-tg").textContent = hid ? "فتح ▼" : "إغلاق ▲";
+    });
+  });
+}
 async function renderHome() {
   bindHomePeriod();
   initHomeMsg();
@@ -6990,6 +7014,7 @@ async function renderHome() {
     try { await renderMissions(rb); }
     catch (e) { rb.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; }
   }
+  homeCollapse();
 }
 $$("[data-hp]").forEach(b => b.addEventListener("click", () => setHomeRange(b.dataset.hp)));
 $("#home-apply-range") && $("#home-apply-range").addEventListener("click", () => {
