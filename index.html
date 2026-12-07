@@ -1269,6 +1269,31 @@ nav.tabs button.active{
       <h2 class="viewtitle">قائمة دفاتر الشروط</h2>
       <p class="muted">كل المناقصات والاستشارات في جدول واحد بمعلومات دفتر الشروط كاملة: المرجع، الولاية، تاريخ البداية والنهاية، طريقة استلام الدفتر، مبلغه، طريقة الدفع ورقم الحساب، الإيميل ورقم الهاتف — مع تحميل الدفتر وتحليله وطباعة ملخصه.</p>
       <div class="card">
+        <div class="rowline"><h3 style="margin:0">➕ إضافة دفتر شروط جديد</h3><span class="grow"></span><button class="btn" type="button" id="btn-ch-add-toggle">فتح نموذج الإضافة</button></div>
+        <form id="form-ch-add" class="hidden" style="margin-top:10px">
+          <label class="flabel">الاسم الكامل للمناقصة / دفتر الشروط *</label><input id="cha-title" class="finput" required>
+          <label class="flabel">الجهة (المؤسسة)</label><input id="cha-org" class="finput">
+          <div class="frow">
+            <span><label class="flabel">المرجع</label><input id="cha-ref" class="finput"></span>
+            <span><label class="flabel">الولاية</label><input id="cha-wilaya" class="finput"></span>
+          </div>
+          <div class="frow">
+            <span><label class="flabel">تاريخ البداية (النشر)</label><input id="cha-offer" class="finput" type="date"></span>
+            <span><label class="flabel">آخر أجل للإيداع</label><input id="cha-deadline" class="finput" type="date"></span>
+          </div>
+          <label class="flabel">طريقة استلام الدفتر</label><input id="cha-pickup" class="finput">
+          <div class="frow">
+            <span><label class="flabel">مبلغ الدفتر (دج) — فارغ = مجاني</label><input id="cha-amount" class="finput" type="number" min="0" step="1"></span>
+            <span><label class="flabel">الهاتف</label><input id="cha-phone" class="finput"></span>
+          </div>
+          <label class="flabel">الإيميل</label><input id="cha-email" class="finput" type="email">
+          <label class="flabel">📄 ملف دفتر الشروط (PDF أو صورة)</label><input id="cha-file" class="finput" type="file" accept="image/*,.pdf">
+          <label class="flabel">📎 الملاحق (تقدروا تختاروا بزاف ملفات مرة وحدة)</label><input id="cha-annexes" class="finput" type="file" accept="image/*,.pdf" multiple>
+          <div class="form-btns"><button class="btn green" type="submit">حفظ دفتر الشروط ورفع الملفات</button></div>
+          <p class="muted">الدفتر يزيد في الجدول تحت باسمه الكامل، والملفات تولي قابلة للتحميل من الجدول مباشرة.</p>
+        </form>
+      </div>
+      <div class="card">
         <div id="cahiers-list"></div>
       </div>
     </section>
@@ -7204,6 +7229,37 @@ function pickCahierFile(tenderId, rerender) {
   inp.addEventListener("change", async () => { const f = inp.files && inp.files[0]; if (!f) return; try { toast("يتحمّل دفتر الشروط..."); await uploadCahier(tenderId, f); toast("تحمّل دفتر الشروط"); rerender(); } catch (e) { toast(e.message); } });
   inp.click();
 }
+async function uploadAnnexFile(tenderId, file) {
+  const safe = (file.name || "annexe").replace(/[^A-Za-z0-9._-]+/g, "_");
+  const path = "tender-cahiers/" + tenderId + "/annex-" + Date.now() + "-" + safe;
+  const up = await fetch(SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/company-docs/" + path, { method: "POST", headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": file.type || "application/octet-stream", "x-upsert": "true" }, body: file });
+  if (!up.ok) throw new Error("فشل رفع الملحق — عاودوا المحاولة");
+  const url = SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/public/company-docs/" + path;
+  await apiPost("tender_annexes", { tender_id: tenderId, name: file.name || "ملحق", file_url: url, created_by: me.id });
+}
+function pickAnnexFiles(tenderId) {
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*,.pdf"; inp.multiple = true;
+  inp.addEventListener("change", async () => { const fs = Array.from(inp.files || []); if (!fs.length) return; try { toast("يتحمّلوا الملاحق..."); for (const f of fs) await uploadAnnexFile(tenderId, f); toast("تحمّلوا الملاحق"); renderCahiers(); } catch (e) { toast(e.message); } });
+  inp.click();
+}
+$("#btn-ch-add-toggle") && $("#btn-ch-add-toggle").addEventListener("click", () => { const f = $("#form-ch-add"); if (f) f.classList.toggle("hidden"); });
+$("#form-ch-add") && $("#form-ch-add").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const title = $("#cha-title").value.trim(); if (!title) { toast("الاسم الكامل لازم"); return; }
+  try {
+    toast("يتسجل دفتر الشروط...");
+    const num = v => v === "" ? null : Number(v);
+    const created = await apiPost("tenders", { title, client_org: $("#cha-org").value.trim() || null, reference: $("#cha-ref").value.trim() || null, wilaya: $("#cha-wilaya").value.trim() || null, offer_date: $("#cha-offer").value || null, deposit_deadline: $("#cha-deadline").value || null, cahier_pickup: $("#cha-pickup").value.trim() || null, cahier_amount: num($("#cha-amount").value), contact_phone: $("#cha-phone").value.trim() || null, contact_email: $("#cha-email").value.trim() || null, status: "preparation", kind: "tender", source: "manual", created_by_id: me.id }, true);
+    const t = Array.isArray(created) ? created[0] : created;
+    if (!t || !t.id) throw new Error("ما تسجلش الدفتر — عاودوا المحاولة");
+    const cf = $("#cha-file").files && $("#cha-file").files[0];
+    if (cf) { toast("يتحمّل ملف الدفتر..."); await uploadCahier(t.id, cf); }
+    const afs = Array.from($("#cha-annexes").files || []);
+    for (const f of afs) await uploadAnnexFile(t.id, f);
+    try { await notify([1, 4, 6].filter(x => x !== me.id), "tender", "دفتر شروط جديد تزاد في المنصة: " + title, null, null); } catch (e) {}
+    toast("تسجل دفتر الشروط ودخل في الجدول"); ev.target.reset(); renderCahiers();
+  } catch (e) { toast(e.message); }
+});
 async function renderTenders() {
   const docs = await apiGet("company_documents?select=*&order=expiry_date.asc.nullslast&limit=200") || [];
   const today = finDateStr(new Date());
@@ -7681,6 +7737,8 @@ async function printPack(t, rows) {
   printWin("الملف مرتباً حسب دفتر الشروط — " + t.title, tenderMetaTable(t) + parts + vault + `<p class="muted">اطبعوا كل نسخة من رابطها بنفس هذا الترتيب لتكوين ملف الإيداع. الدمج في PDF واحد موحد يتم عند اكتمال الوثائق.</p>`);
 }
 async function renderCahiers() {
+  const annexes = await apiGet("tender_annexes?select=*&order=created_at.asc&limit=500").catch(() => []) || [];
+  const annexBy = {}; annexes.forEach(a => { (annexBy[a.tender_id] = annexBy[a.tender_id] || []).push(a); });
   const rows = (await apiGet("tenders?select=*&order=created_at.desc&limit=200") || [])
     .sort((a, b) => ((TENDER_PRIO_W[a.priority] != null ? TENDER_PRIO_W[a.priority] : 4) - (TENDER_PRIO_W[b.priority] != null ? TENDER_PRIO_W[b.priority] : 4)) || (String(a.deposit_deadline || "9999") < String(b.deposit_deadline || "9999") ? -1 : 1));
   window._cahiersCache = rows;
@@ -7698,11 +7756,12 @@ async function renderCahiers() {
       <td>${t.pay_account ? `<span dir="ltr">${esc(t.pay_account)}</span>` : "—"}</td>
       <td>${t.contact_email ? `<span dir="ltr">${esc(t.contact_email)}</span>` : "—"}</td>
       <td>${t.contact_phone ? `<span dir="ltr">${esc(t.contact_phone)}</span>` : "—"}</td>
-      <td>${t.cahier_url ? `<a class="btn small" href="${esc(t.cahier_url)}" target="_blank" rel="noopener" style="text-decoration:none">📄 فتح الدفتر</a>` : ""}<button class="btn small secondary" type="button" data-ch-upload="${t.id}">${t.cahier_url ? "تغيير" : "📤 تحميل"}</button></td>
+      <td>${t.cahier_url ? `<a class="btn small" href="${esc(t.cahier_url)}" target="_blank" rel="noopener" style="text-decoration:none">📄 فتح الدفتر</a> <a class="btn small secondary" href="${esc(t.cahier_url)}" download style="text-decoration:none">⬇ تحميل الدفتر</a>` : ""}<button class="btn small secondary" type="button" data-ch-upload="${t.id}">${t.cahier_url ? "🔁 تغيير الدفتر" : "📤 رفع دفتر الشروط"}</button>${(annexBy[t.id] || []).length ? `<div style="margin-top:6px">${(annexBy[t.id] || []).map(a => `<div>📎 ${esc(a.name || "ملحق")} <a href="${esc(a.file_url)}" download>⬇ تحميل</a></div>`).join("")}</div>` : ""}<div style="margin-top:6px"><button class="btn small secondary" type="button" data-ch-annex="${t.id}">📎 + إضافة ملحق</button></div></td>
       <td>${t.analysis ? `<span class="badge b-conf">التحليل موجود</span>` : `<span class="badge">بلا تحليل بعد</span>`}<button class="btn small secondary" type="button" data-ch-print="${t.id}">🖨 ملخص التحليل</button></td>
     </tr>`).join("")}
   </table></div>` : "<p class='muted'>لا مناقصات مسجلة بعد.</p>";
   $$("#cahiers-list [data-ch-upload]").forEach(b => b.addEventListener("click", () => pickCahierFile(Number(b.dataset.chUpload), () => renderCahiers())));
+  $$("#cahiers-list [data-ch-annex]").forEach(b => b.addEventListener("click", () => pickAnnexFiles(Number(b.dataset.chAnnex))));
   $$("#cahiers-list [data-ch-print]").forEach(b => b.addEventListener("click", async () => { const t = (window._cahiersCache || []).find(x => x.id === Number(b.dataset.chPrint)); if (!t) return; const rows2 = await apiGet("tender_documents?select=*&tender_id=eq." + t.id + "&order=id&limit=300") || []; printAnalysis(t, rows2); }));
 }
 async function renderTenderDocs(tenders) {
