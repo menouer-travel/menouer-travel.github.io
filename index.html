@@ -6461,20 +6461,29 @@ async function openMyQuality(notifId) {
 }
 async function renderNotifications() {
   try {
-    const mrows = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&type=in.(message,message_sent)&order=created_at.desc&limit=200") || [];
+    const allrows = await apiGet("notifications?select=*&type=in.(message,message_sent)&order=created_at.desc&limit=600") || [];
     const ml = $("#msgs-list");
     if (ml) {
+      const staffName = id => { const e = (typeof staff !== "undefined" ? staff : []).find(x => String(x.id) === String(id)); return e ? e.name : ""; };
       const parseMsg = n => {
         const full = String(n.message || "");
         if (n.type === "message_sent") {
           const m = full.match(/(?:رسالتي إلى|ردي على)\s+([^:]+):\s*([\s\S]*)$/);
-          return { dir: "out", who: m ? m[1].trim() : "مرسل", body: m ? m[2] : full, at: n.created_at, read: true };
+          return { sender: staffName(n.employee_id) || me.name, recipient: m ? m[1].trim() : "", body: m ? m[2] : full, at: n.created_at, read: true };
         }
         const m = full.match(/رسالة من\s+([^:]+):\s*([\s\S]*)$/);
-        return { dir: "in", who: m ? m[1].trim() : "وارد", body: m ? m[2] : full, at: n.created_at, read: !!n.is_read };
+        return { sender: m ? m[1].trim() : "", recipient: staffName(n.employee_id), body: m ? m[2] : full, at: n.created_at, read: String(n.employee_id) === String(me.id) ? !!n.is_read : true };
       };
+      const seen = new Set(); const mine = [];
+      allrows.map(parseMsg).forEach(p => {
+        if (p.sender !== me.name && p.recipient !== me.name) return;
+        const key = p.sender + "|" + p.recipient + "|" + p.body + "|" + String(p.at || "").slice(0, 16);
+        if (seen.has(key)) return; seen.add(key);
+        const out = p.sender === me.name;
+        mine.push({ dir: out ? "out" : "in", who: out ? p.recipient : p.sender, body: p.body, at: p.at, read: p.read });
+      });
       const threads = {};
-      mrows.map(parseMsg).forEach(p => { (threads[p.who] = threads[p.who] || []).push(p); });
+      mine.forEach(p => { (threads[p.who || "—"] = threads[p.who || "—"] || []).push(p); });
       const order = Object.keys(threads).sort((a, b) => String(threads[b][0].at) < String(threads[a][0].at) ? -1 : 1);
       ml.innerHTML = order.length ? order.map(who => {
         const msgs = threads[who].slice().sort((a, b) => String(a.at) < String(b.at) ? -1 : 1);
