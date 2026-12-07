@@ -2023,7 +2023,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1460";
+const BUILD_ID = "20261207-1465";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6500,14 +6500,15 @@ async function renderNotifications() {
       const threads = {};
       mine.forEach(p => { (threads[p.who || "—"] = threads[p.who || "—"] || []).push(p); });
       const order = Object.keys(threads).sort((a, b) => String(threads[b][0].at) < String(threads[a][0].at) ? -1 : 1);
-      ml.innerHTML = order.length ? order.map(who => {
+      ml.innerHTML = order.length ? order.map((who, ti) => {
         const msgs = threads[who].slice().sort((a, b) => String(a.at) < String(b.at) ? -1 : 1);
         const emp = (typeof staff !== "undefined" ? staff : []).find(e => e.name === who);
-        return `<div class="card" style="margin-bottom:14px"><h4 style="margin:2px 0 10px">💬 محادثة مع ${esc(who)} <span class="muted">(${msgs.length} رسالة)</span></h4>` +
+        return `<div class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" data-thrtoggle="${ti}"><h4 style="margin:2px 0">💬 محادثة مع ${esc(who)} <span class="muted">(${msgs.length} رسالة)</span></h4><button class="btn small" type="button">فتح ▼</button></div><div class="hidden" id="thrbody-${ti}">` +
           msgs.map(p => `<div style="display:flex;${p.dir === "out" ? "justify-content:flex-start" : "justify-content:flex-end"};margin:6px 0"><div style="max-width:85%;padding:9px 12px;border-radius:12px;white-space:pre-wrap;${p.dir === "out" ? "background:var(--accent-soft,#e0f2f1);border:1px solid var(--border)" : "background:var(--surface,#fff);border:2px solid var(--border)"}"><div class="muted" style="font-size:11px;margin-bottom:3px">${p.dir === "out" ? "📤 مرسلة مني" : "📥 واردة" + (p.read ? "" : " — جديدة")} · ${esc(String(p.at || "").slice(0, 16).replace("T", " "))}</div>${esc(p.body)}</div></div>`).join("") +
           (emp ? `<div style="margin-top:10px"><textarea class="finput" id="thr-reply-${emp.id}" rows="2" placeholder="اكتب ردك لـ${esc(who)} هنا..."></textarea><button class="btn small green" type="button" data-thrsend="${emp.id}" data-thrname="${esc(who)}" style="margin-top:6px">إرسال الرد</button></div>` : `<p class="muted" style="margin-top:8px">الرد على هذي المحادثة يكون من بطاقة «إرسال رسالة» في الرئيسية.</p>`) +
-          `</div>`;
+          `</div></div>`;
       }).join("") : "<p class='muted'>لا توجد رسائل بعد — الرسائل اللي تبعثها وتوصلك تتحفظ هنا.</p>";
+      ml.querySelectorAll("[data-thrtoggle]").forEach(h => h.addEventListener("click", () => { const b = document.getElementById("thrbody-" + h.dataset.thrtoggle); if (!b) return; const hid = b.classList.toggle("hidden"); const btn = h.querySelector("button"); if (btn) btn.textContent = hid ? "فتح ▼" : "إغلاق ▲"; }));
       ml.querySelectorAll("[data-thrsend]").forEach(b => b.addEventListener("click", async () => {
         const ta = document.getElementById("thr-reply-" + b.dataset.thrsend);
         const txt = ta ? ta.value.trim() : "";
@@ -6521,15 +6522,32 @@ async function renderNotifications() {
       }));
     }
   } catch (e) {}
-  const rows = (await apiGet("notifications?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=100") || []).filter(n => n.type !== "message" && n.type !== "message_sent");
-  $("#notifications-list").innerHTML = rows.length ? rows.map(n => `
-    <div class="card ${n.is_read ? "" : "notif-unread"}">
+  const allN = (await apiGet("notifications?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=100") || []).filter(n => n.type !== "message" && n.type !== "message_sent");
+  const showRead = !!window._notifShowRead;
+  const readCount = allN.filter(n => n.is_read).length;
+  const rows = showRead ? allN : allN.filter(n => !n.is_read);
+  const head = `<div style="margin-bottom:10px"><button class="btn small secondary" type="button" id="btn-show-read">${showRead ? "إخفاء المقروءة" : "عرض المقروءة (" + readCount + ")"}</button></div>`;
+  $("#notifications-list").innerHTML = head + (rows.length ? rows.map(n => `
+    <div class="card ${n.is_read ? "" : "notif-unread"}" data-read="${n.is_read ? "1" : "0"}">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer" data-ntoggle="${n.id}">
+        <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70%">${esc(String(n.message || "").split("\n")[0].slice(0, 70))}</div>
+        <div style="display:flex;align-items:center;gap:6px"><span class="muted" style="font-size:12px">${fmtDate(n.created_at)}${n.is_read ? "" : '<span class="nb-new"> — جديد</span>'}</span><button class="btn small" type="button">فتح ▼</button></div>
+      </div>
+      <div class="hidden" id="nbody-${n.id}" style="margin-top:8px">
       <div>${esc(n.message)}</div>
       <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
       ${n.type === "quality_question" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-notif-quality="${n.id}">❓ فتح أسئلتي والرد عليها</button></div>` : ""}
       ${n.type === "hr_proposal" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-hr-reply="${n.id}">↩️ الرد على الاقتراح</button> <button class="btn small green" type="button" data-hr-approve="${n.id}">✅ موافق — ابدأ التوظيف</button><div id="hrreplybox-${n.id}" class="hidden" style="margin-top:8px"><textarea class="finput" id="hrreplytext-${n.id}" rows="2" placeholder="اكتب ردك لمدير الموارد البشرية..."></textarea><button class="btn small green" type="button" data-hr-replysend="${n.id}" style="margin-top:6px">إرسال الرد</button></div></div>` : ""}
-    </div>`).join("") : "<div class='empty'>لا توجد إشعارات.</div>";
+      </div>
+    </div>`).join("") : "<div class='empty'>لا توجد إشعارات غير مقروءة 🎉</div>");
   $$("#notifications-list [data-notif-quality]").forEach(b => b.addEventListener("click", () => openMyQuality(Number(b.dataset.notifQuality))));
+  $$("#notifications-list [data-ntoggle]").forEach(h => h.addEventListener("click", async () => {
+    const card = h.closest(".card"); const b = document.getElementById("nbody-" + h.dataset.ntoggle); if (!b || !card) return;
+    const hid = b.classList.toggle("hidden"); const btn = h.querySelector("button"); if (btn) btn.textContent = hid ? "فتح ▼" : "إغلاق ▲";
+    if (!hid && card.dataset.read !== "1") { card.dataset.read = "1"; card.classList.remove("notif-unread"); const bd = h.querySelector(".nb-new"); if (bd) bd.remove(); try { await apiPatch("notifications?id=eq." + h.dataset.ntoggle, { is_read: true }); if (typeof refreshNotifBadge === "function") refreshNotifBadge(); } catch (e) {} }
+    else if (hid && card.dataset.read === "1" && !window._notifShowRead) { card.remove(); }
+  }));
+  const srb = document.getElementById("btn-show-read"); if (srb) srb.addEventListener("click", () => { window._notifShowRead = !window._notifShowRead; renderNotifications(); });
   $$("[data-hr-reply]").forEach(b => b.addEventListener("click", () => { const wrap = b.closest("div"); const box = wrap ? wrap.querySelector('[id^="hrreplybox-"]') : null; if (box) box.classList.toggle("hidden"); }));
   $$("[data-hr-replysend]").forEach(b => b.addEventListener("click", async () => {
     const nid = b.dataset.hrReplysend;
