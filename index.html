@@ -1346,6 +1346,10 @@ nav.tabs button.active{
         <div id="cahiers-list"></div>
       </div>
     </section>
+    <section id="tab-training" class="tabview hidden">
+      <h2 class="viewtitle">🎓 التكوين — تمارين عملية وتقييم آلي</h2>
+      <div id="training-body"><p class="muted">جارٍ التحميل…</p></div>
+    </section>
     <section id="tab-archive" class="tabview hidden">
       <h2 class="viewtitle">🗄️ الأرشيف — تسيير وثائق الشركتين</h2>
       <p class="muted">سجل وثائق الشركتين (منور ترافل و ZIAMA GROUP): كل وثيقة برقم مرجعي، صنف، مكان الحفظ الورقي، ونسخة PDF — مع تنبيه قبل انتهاء الصلاحية. القوانين الكاملة في بطاقة «نظام الأرشيف» تحت.</p>
@@ -2101,7 +2105,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1525";
+const BUILD_ID = "20261207-1530";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2330,6 +2334,7 @@ function permTab(emp, id) {
     case "tendersfeed": return emp.role === "tenders" || emp.role === "accounting";
     case "cahiers": return emp.role === "tenders" || emp.role === "accounting";
     case "archive": return emp.role === "archive" || emp.role === "accounting" || emp.role === "admin";
+    case "training": { const pp = emp.permissions || {}; return emp.id === 1 || emp.id === 13 || pp.training === true || pp.training_trainee === true; }
     default: return false;
   }
 }
@@ -2366,6 +2371,7 @@ const TABS = [
   { id: "tendersfeed",   label: "العروض",       show: () => false },
   { id: "cahiers",       label: "دفاتر الشروط", show: () => canTab("cahiers") },
   { id: "archive",       label: "الأرشيف",      show: () => canTab("archive") },
+  { id: "training",      label: "🎓 التكوين",    show: () => canTab("training") },
   { id: "admin",         label: "الإدارة",      show: () => canTab("admin") }
 ];
 function buildNav() {
@@ -2383,7 +2389,7 @@ function switchTab(id) {
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
   ({ home: () => { renderHome(); try { renderNotifications(); } catch (e) {} }, quality: renderQuality, procedures: renderProcedures, evalquality: renderEvalQuality, marketing: renderMarketing, social: renderSocial, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: () => { renderOffers(); try { renderTendersFeed(); } catch (e) {} },
      payments: () => { renderPayments(); try { renderCashbox(); } catch (e) {} try { renderSupplierPayments(); } catch (e) {} }, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
-     notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, admin: renderAdmin }[id] || (() => {}))()
+     notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, training: renderTraining, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
   refreshNotifBadge();
 }
@@ -6567,6 +6573,168 @@ function archRefCode(d) {
   const yr = String(d.doc_date || d.created_at || "").slice(0, 4) || "----";
   return "AR-" + co + "-" + (ARCH_CAT_CODE[d.category] || "DIV") + "-" + yr + "-" + d.id;
 }
+/* ============================================================
+   التكوين — تمارين Flyntrips العملية + تقييم آلي (PR-MT-04 / EN-MT-01)
+   النتائج في activity_log بسطور axis = 'FORM-<empId>' (activity = JSON)
+   ============================================================ */
+const TR_DOM = [["الجزائر","ALG","وهران","ORN"],["الجزائر","ALG","قسنطينة","CZL"],["الجزائر","ALG","عنابة","AAE"],["الجزائر","ALG","تمنراست","TMR"],["الجزائر","ALG","غرداية","GHA"],["وهران","ORN","الجزائر","ALG"],["قسنطينة","CZL","الجزائر","ALG"],["الجزائر","ALG","جيجل","GJL"],["الجزائر","ALG","بجاية","BJA"],["الجزائر","ALG","أدرار","AZR"],["عنابة","AAE","الجزائر","ALG"],["الجزائر","ALG","ورقلة","OGX"],["الجزائر","ALG","إليزي","VVZ"],["الجزائر","ALG","تلمسان","TLM"],["الجزائر","ALG","سطيف","QSF"]];
+const TR_INTL = [["الجزائر","ALG","إسطنبول","IST"],["الجزائر","ALG","تونس","TUN"],["الجزائر","ALG","باريس","CDG"],["وهران","ORN","إسطنبول","IST"],["الجزائر","ALG","دبي","DXB"],["الجزائر","ALG","الدوحة","DOH"],["الجزائر","ALG","فرانكفورت","FRA"],["وهران","ORN","تولوز","TLS"],["قسنطينة","CZL","إسطنبول","IST"],["الجزائر","ALG","لندن","LHR"],["الجزائر","ALG","مدريد","MAD"],["الجزائر","ALG","روما","FCO"],["عنابة","AAE","تونس","TUN"],["الجزائر","ALG","القاهرة","CAI"],["الجزائر","ALG","جدة","JED"],["الجزائر","ALG","ليون","LYS"],["وهران","ORN","مرسيليا","MRS"],["الجزائر","ALG","برشلونة","BCN"]];
+const TR_CONN = [["الجزائر","ALG","غوانغتشو","CAN","إسطنبول"],["الجزائر","ALG","بكين","PEK","إسطنبول"],["الجزائر","ALG","شنغهاي","PVG","الدوحة"],["وهران","ORN","غوانغتشو","CAN","الجزائر"],["الجزائر","ALG","نيويورك","JFK","إسطنبول"],["الجزائر","ALG","مونتريال","YUL","باريس"],["الجزائر","ALG","كوالالمبور","KUL","الدوحة"],["الجزائر","ALG","جاكرتا","CGK","دبي"],["قسنطينة","CZL","غوانغتشو","CAN","الجزائر"],["الجزائر","ALG","طوكيو","HND","إسطنبول"],["الجزائر","ALG","سيول","ICN","إسطنبول"],["الجزائر","ALG","بانكوك","BKK","الدوحة"]];
+const TR_MONTHS = [["2027-01",31],["2027-02",28],["2027-03",31],["2027-04",30],["2027-05",31],["2027-06",30]];
+const TR_REFMIN = { 1: 6, 2: 8, 3: 10, 4: 12, 5: 15, 6: 8 };
+const TR_GATE = { 1: 16, 2: 16, 3: 16, 4: 15, 5: 15, 6: 15 };
+function trDate(off) { const m = TR_MONTHS[Math.min(Math.floor(off / 28), 5)]; const day = 1 + ((15 + off * 3) % m[1]); return m[0] + "-" + String(day).padStart(2, "0"); }
+function trExercises() {
+  if (window._trEx) return window._trEx;
+  const ex = [];
+  const add = (lvl, task, detail) => ex.push({ n: ex.length + 1, lvl, task, detail });
+  for (let i = 0; i < 50; i++) { const r = i % 2 === 0 ? TR_DOM[Math.floor(i / 2) % TR_DOM.length] : TR_INTL[Math.floor(i / 2) % TR_INTL.length];
+    add(1, `ذهاب فقط: ${r[0]} (${r[1]}) ← ${r[2]} (${r[3]}) — مسافر بالغ واحد — التاريخ ${trDate(i)}`, "ابحث، اختر أرخص رحلة مباشرة، املأ بيانات مسافر تجريبي (TEST)، توقف قبل الدفع. سجل: السعر + مدة الرحلة + الأمتعة المشمولة."); }
+  for (let i = 0; i < 50; i++) { const all = TR_DOM.concat(TR_INTL); const r = all[i % all.length]; const pax = i % 3 ? "بالغ واحد" : "بالغان"; const stay = 3 + (i % 9);
+    add(2, `ذهاب وعودة: ${r[0]} (${r[1]}) ↔ ${r[2]} (${r[3]}) — ${pax} — الذهاب ${trDate(i + 7)} والعودة بعد ${stay} أيام`, "اختر رحلتي الذهاب والعودة المباشرتين الأرخص. تحقق أن العودة بعد الذهاب. توقف قبل الدفع وسجل السعر الإجمالي."); }
+  const comp = ["بالغان + طفل (7 سنوات)","بالغ + طفلان (4 و9 سنوات)","بالغان + رضيع (8 أشهر)","بالغ + طفل (11 سنة) + رضيع","3 بالغين + طفل (5 سنوات)"];
+  const bag = ["أضف حقيبة 23كغ لكل مسافر","قارن بين سعر بلا حقيبة وسعر مع حقيبة","اختر العرض الذي يشمل 30كغ","أضف حقيبة إضافية عند العودة فقط"];
+  for (let i = 0; i < 50; i++) { const all = TR_DOM.concat(TR_INTL); const r = all[(i + 5) % all.length];
+    add(3, `عائلة: ${r[0]} (${r[1]}) ↔ ${r[2]} (${r[3]}) — ${comp[i % 5]} — الذهاب ${trDate(i + 14)}`, bag[i % 4] + ". أدخل أعمار الأطفال صحيحة في تاريخ السفر. توقف قبل الدفع وسجل سعر كل مسافر."); }
+  const crit4 = ["الأرخص مهما طالت الإسكال","الأسرع (أقصر مدة سفر)","إسكال بين ساعة و3 ساعات فقط","تجنب تغيير المطار في نفس المدينة"];
+  const crit4b = ["اختر رحلة الصباح الباكر","اختر أرخص رحلة بشرط الوصول قبل 18:00","قارن بين شركتين واختر الأفضل في الأمتعة","اختر رحلة قابلة للاسترجاع إن وجدت"];
+  for (let i = 0; i < 50; i++) { if (i % 2 === 0) { const r = TR_CONN[Math.floor(i / 2) % TR_CONN.length];
+      add(4, `بإسكال: ${r[0]} (${r[1]}) ← ${r[4]} ← ${r[2]} (${r[3]}) — بالغ واحد — ${trDate(i + 21)}`, "معيار الاختيار: " + crit4[Math.floor(i / 2) % 4] + ". سجل مدة الإسكال ومدة السفر الكلية والفرق بين أرخص وأسرع خيار.");
+    } else { const r = TR_INTL[Math.floor(i / 2) % TR_INTL.length];
+      add(4, `اختيار بشرط: ${r[0]} (${r[1]}) ↔ ${r[2]} (${r[3]}) — بالغان — ${trDate(i + 21)}`, crit4b[Math.floor(i / 2) % 4] + ". إذا لم يوجد خيار يحقق الشرط، اختر الأقرب وسجل ملاحظة لماذا."); } }
+  for (let i = 0; i < 50; i++) { const k = i % 5; const all = TR_DOM.concat(TR_INTL);
+    if (k === 0) { const a = TR_INTL[i % TR_INTL.length], b = TR_INTL[(i + 3) % TR_INTL.length], c = TR_INTL[(i + 7) % TR_INTL.length];
+      add(5, `متعدد المدن: ${a[0]} ← ${a[2]} (${trDate(i + 28)}) ثم ${b[2]} ← ${c[2]} (${trDate(i + 33)}) — بالغان`, "ابنِ مساراً متعدد المدن. تحقق من ترتيب التواريخ والمدن. سجل سعر كل مقطع.");
+    } else if (k === 1) { const r = all[i % all.length]; const n = 5 + (i % 5);
+      add(5, `مجموعة: ${r[0]} (${r[1]}) ↔ ${r[2]} (${r[3]}) — ${n} بالغين — ${trDate(i + 28)}`, "احجز للمجموعة كاملة بأسماء تجريبية مرقمة. انتبه لعدد المقاعد. سجل السعر للفرد وللمجموعة.");
+    } else if (k === 2) { const r = TR_INTL[(i + 2) % TR_INTL.length];
+      add(5, `عاجل: ${r[0]} (${r[1]}) ← ${r[2]} (${r[3]}) — مغادرة غداً — بالغ + طفل`, "تمرين سرعة: أكمل البحث والاختيار والتعبئة في أقل من 5 دقائق. سجل وقتك.");
+    } else if (k === 3) { const r = TR_CONN[(i + 1) % TR_CONN.length];
+      add(5, `عائلة بإسكال: ${r[0]} (${r[1]}) ← ${r[4]} ← ${r[2]} (${r[3]}) — بالغان + طفل + رضيع — ${trDate(i + 28)}`, "اختر إسكالاً مريحاً لعائلة (بين ساعتين و5). سجل لماذا اخترت هذه الرحلة.");
+    } else { const r = all[(i + 9) % all.length];
+      add(5, `نفدت الدرجة الاقتصادية: ${r[0]} (${r[1]}) ↔ ${r[2]} (${r[3]}) — بالغان — ${trDate(i + 28)}`, "إن لم تجد مقاعد اقتصادية اقترح: تاريخاً مجاوراً أو درجة أعمال أو مطاراً قريباً. سجل البدائل الثلاثة بأسعارها."); } }
+  for (let i = 0; i < 50; i++) { const k = i % 5; const all = TR_DOM.concat(TR_INTL);
+    if (k === 0) { const r = TR_CONN[(i + 4) % TR_CONN.length];
+      add(6, `احتراف: ${r[0]} (${r[1]}) ↔ ${r[2]} (${r[3]}) عبر ${r[4]} — عائلة: بالغان + طفلان + رضيع، حقائب 23كغ للجميع — ${trDate(i + 35)}`, "المعيار: أفضل توازن سعر/مدة/إسكال مريح. أكمل في أقل من 8 دقائق وسجل كل التفاصيل.");
+    } else if (k === 1) {
+      add(6, "كشف الأخطاء: راجع حجزاً جاهزاً فيه 5 أخطاء مزروعة (اسم مقلوب، تاريخ ميلاد خاطئ، عودة قبل الذهاب، طفل بلا مرافق، مطار وصول خاطئ)", "لا تحجز: حدد الأخطاء الخمسة واكتب تصحيح كل واحد. (المدرب يجهز الحجز الخاطئ مسبقاً.)");
+    } else if (k === 2) { const r = all[(i + 11) % all.length];
+      add(6, `تحدي السرعة: ${r[0]} (${r[1]}) ↔ ${r[2]} (${r[3]}) — 4 بالغين + طفل — ${trDate(i + 35)}`, "الهدف أقل من 4 دقائق من فتح البحث حتى شاشة الدفع (توقف قبل الدفع). كرر حتى تحقق الهدف.");
+    } else if (k === 3) { const r = TR_INTL[(i + 6) % TR_INTL.length];
+      add(6, `تغيير وإلغاء (محاكاة): حجز ${r[0]} ↔ ${r[2]} ثم الزبون غيّر رأيه: غيّر التاريخ +7 أيام، ثم ادرس شروط الإلغاء`, "لا تنفذ أي تغيير فعلي: اقرأ شروط التذكرة وسجل غرامة التغيير وغرامة الإلغاء وهل التذكرة قابلة للاسترجاع.");
+    } else { const a = TR_CONN[(i + 2) % TR_CONN.length], b = TR_INTL[(i + 13) % TR_INTL.length];
+      add(6, `ملف زبون كامل: رحلة عمل ${a[0]} ← ${a[2]} (${trDate(i + 40)}) + عطلة عائلية ${b[0]} ↔ ${b[2]} (${trDate(i + 47)}) لنفس الزبون`, "جهز عرضين كاملين بأسلوب العمل الحقيقي: الأسعار والشروط والملاحظات للزبون. يقيم المدرب العرضين."); } }
+  window._trEx = ex; return ex;
+}
+async function trLoadResults(empId) {
+  const rows = await apiGet("activity_log?select=id,activity,created_at&axis=eq." + encodeURIComponent("FORM-" + empId) + "&order=id.asc&limit=1000").catch(() => []) || [];
+  return rows.map(r => { let j = {}; try { j = JSON.parse(r.activity); } catch (e) {} return { rowId: r.id, ...j }; });
+}
+function trLevelState(results, lvl) {
+  const val = results.filter(r => r.lvl === lvl && r.status === "ok");
+  const avg = val.length ? val.reduce((s, r) => s + (r.final || 0), 0) / val.length : 0;
+  const passed = val.length >= 45 && avg >= TR_GATE[lvl];
+  return { done: val.length, avg, passed };
+}
+function trCurrentLevel(results) { for (let l = 1; l <= 6; l++) { if (!trLevelState(results, l).passed) return l; } return 7; }
+async function renderTraining() {
+  const box = $("#training-body"); if (!box) return;
+  const isTrainer = me.id === 1 || me.id === 13 || isManager();
+  const myPerms = me.permissions || {};
+  const isTrainee = !!myPerms.training_trainee;
+  let html = "<p class='muted'>مسار حجز التذاكر على Flyntrips: 300 تمرين عملي متدرج في 6 مستويات (PR-MT-04). القاعدة الذهبية: أسماء تجريبية (TEST) والتوقف دائماً قبل الدفع — لا تصدر أي تذكرة حقيقية.</p>";
+  if (isTrainee || (!isTrainer && !isTrainee)) {
+    const results = await trLoadResults(me.id);
+    const cur = trCurrentLevel(results);
+    html += "<div class='card'><h3>📈 تقدمي</h3>";
+    for (let l = 1; l <= 6; l++) { const st = trLevelState(results, l);
+      html += `<div class="rowline"><span class="grow">المستوى ${l} — مؤكد: ${st.done}/50 ${st.done ? "— المعدل " + st.avg.toFixed(1) + "/20" : ""}</span><span class="badge ${st.passed ? "b-ok" : (l === cur ? "b-warn" : "")}">${st.passed ? "ناجح ✔" : (l === cur ? "جارٍ الآن" : "مقفل")}</span></div>`; }
+    html += "</div>";
+    if (cur <= 6) {
+      const exs = trExercises().filter(e => e.lvl === cur);
+      const doneNums = new Set(results.filter(r => r.lvl === cur && r.status !== "ko").map(r => r.ex));
+      const next = exs.find(e => !doneNums.has(e.n));
+      const pend = results.filter(r => r.status === "pending").length;
+      if (next) {
+        html += `<div class='card'><h3>✈️ التمرين ${next.n} — المستوى ${cur}</h3><p><strong>${esc(next.task)}</strong></p><p class='muted'>${esc(next.detail)}</p>
+        ${pend ? "<p class='muted'>⏳ عندك " + pend + " تمرين في انتظار تأكيد المدرب (الدقة من 10) — السرعة والخطوات تنقطا آلياً.</p>" : ""}
+        <div id="tr-run">
+          <button class="btn green" type="button" id="tr-start">▶️ ابدأ التمرين (يبدأ المؤقت)</button>
+          <div id="tr-form" class="hidden" style="margin-top:10px">
+            <div class="muted">⏱️ الوقت يجري… أكمل الحجز التجريبي في Flyntrips ثم سجل النتيجة هنا.</div>
+            <label>السعر الإجمالي اللي لقيتو (دج)</label><input class="finput" id="tr-price" type="number" min="0" placeholder="مثال: 45200">
+            <label>مدة الرحلة الكلية</label><input class="finput" id="tr-dur" type="text" placeholder="مثال: 3سا 45د">
+            <label>عدد الإسكالات</label><input class="finput" id="tr-stops" type="number" min="0" max="4" placeholder="0 = مباشرة">
+            <label>الأمتعة المشمولة</label><input class="finput" id="tr-bag" type="text" placeholder="مثال: 23كغ مسجلة + 10كغ يد">
+            <label>لماذا اخترت هذه الرحلة؟</label><textarea class="finput" id="tr-note" rows="2" placeholder="الأرخص / الأسرع / إسكال مريح…"></textarea>
+            <div class="form-btns"><button class="btn green" type="button" id="tr-submit">✔️ أنهيت — أرسل للتقييم الآلي</button></div>
+            <div id="tr-result" style="margin-top:8px"></div>
+          </div>
+        </div></div>`;
+        setTimeout(() => {
+          const sb = $("#tr-start"); if (!sb) return;
+          sb.addEventListener("click", () => { window._trStart = Date.now(); $("#tr-form").classList.remove("hidden"); sb.classList.add("hidden"); });
+          const sub = $("#tr-submit"); if (!sub) return;
+          sub.addEventListener("click", async () => {
+            const price = Number(($("#tr-price") || {}).value || 0);
+            const dur = (($("#tr-dur") || {}).value || "").trim();
+            const stops = Number(($("#tr-stops") || {}).value || 0);
+            const bagT = (($("#tr-bag") || {}).value || "").trim();
+            const noteT = (($("#tr-note") || {}).value || "").trim();
+            const mins = Math.max(1, Math.round((Date.now() - (window._trStart || Date.now())) / 60000));
+            let stepsScore = 0; const filled = [price > 0, !!dur, !!bagT, !!noteT].filter(Boolean).length; stepsScore = Math.round(filled / 4 * 5);
+            let problems = [];
+            if (!(price > 0)) problems.push("السعر ناقص");
+            if (next.task.includes("بإسكال") && !(stops >= 1)) problems.push("التمرين بإسكال بصح سجلت 0 إسكال");
+            if (!next.task.includes("بإسكال") && next.lvl <= 3 && stops > 0) problems.push("اخترت رحلة بإسكال والمطلوب مباشرة");
+            let speedScore = mins <= TR_REFMIN[cur] ? 5 : mins <= TR_REFMIN[cur] * 1.25 ? 4 : mins <= TR_REFMIN[cur] * 1.5 ? 3 : mins <= TR_REFMIN[cur] * 2 ? 2 : 1;
+            const auto = stepsScore + speedScore;
+            const rec = { ex: next.n, lvl: cur, price, dur, stops, bag: bagT, note: noteT, mins, stepsScore, speedScore, auto, status: "pending", final: null, problems };
+            try {
+              await apiPost("activity_log", { log_date: new Date().toISOString().slice(0, 10), axis: "FORM-" + me.id, activity: JSON.stringify(rec), party: null, channel: "training", result: "pending", next_step: null, created_by: me.id });
+              $("#tr-result").innerHTML = `<div class="note">🎯 التقييم الآلي: الخطوات ${stepsScore}/5 + السرعة ${speedScore}/5 (درت ${mins} دقيقة، المرجع ${TR_REFMIN[cur]}) = <strong>${auto}/10</strong>. الدقة (10) يؤكدها المدرب من حساب التكوين.${problems.length ? "<br>⚠️ تنبيهات: " + problems.join(" · ") : ""}</div>`;
+              toast("تسجل التمرين — في انتظار تأكيد المدرب");
+              setTimeout(renderTraining, 1600);
+            } catch (e) { toast(e.message); }
+          });
+        }, 0);
+      } else {
+        html += "<div class='card'><p>🎉 كملت كل تمارين هذا المستوى — استنى تأكيد المدرب للانتقال للمستوى الموالي.</p></div>";
+      }
+    } else {
+      html += "<div class='card'><p>🏆 كملت المستويات الستة كاملة — مبروك! الاختبار الختامي يبرمج من حساب التكوين (EN-MT-01).</p></div>";
+    }
+  }
+  if (isTrainer) {
+    const emps = (staff || []).filter(e => e.id !== me.id);
+    html += `<div class='card'><h3>🧑‍🏫 تأكيد المدرب — التمارين المعلقة</h3><label>المتدرب</label><select class="finput" id="tr-emp">${emps.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join("")}</select><div id="tr-pending" style="margin-top:10px"><p class="muted">اختر متدرباً لعرض تمارينه المعلقة وتقدمه.</p></div></div>`;
+    setTimeout(() => {
+      const sel = $("#tr-emp"); if (!sel) return;
+      const paint = async () => {
+        const eid = Number(sel.value);
+        const res = await trLoadResults(eid);
+        const pend = res.filter(r => r.status === "pending");
+        let h = "";
+        for (let l = 1; l <= 6; l++) { const st = trLevelState(res, l); h += `<div class="rowline"><span class="grow">المستوى ${l}: مؤكد ${st.done}/50 — المعدل ${st.avg ? st.avg.toFixed(1) : "—"}/20</span><span class="badge ${st.passed ? "b-ok" : ""}">${st.passed ? "ناجح ✔" : "…"}</span></div>`; }
+        h += pend.length ? pend.map(r => `<div class="rowline"><span class="grow"><strong>تمرين ${r.ex}</strong> (مستوى ${r.lvl}) — سعر: ${fmt(r.price || 0)} دج · مدة: ${esc(r.dur || "")} · إسكالات: ${r.stops} · أمتعة: ${esc(r.bag || "")} · الوقت: ${r.mins} د<br><span class="muted">${esc(r.note || "")}</span><br><span class="muted">آلي: ${r.auto}/10 (خطوات ${r.stepsScore} + سرعة ${r.speedScore})${(r.problems || []).length ? " · ⚠️ " + r.problems.join(" · ") : ""}</span></span><span><button class="btn small green" type="button" data-tr-ok="${r.rowId}">✔ صحيح (دقة 10)</button> <button class="btn small" type="button" data-tr-mid="${r.rowId}">نصف (5)</button> <button class="btn small red" type="button" data-tr-ko="${r.rowId}">✘ خطأ جسيم (يعاد)</button></span></div>`).join("") : "<p class='muted'>لا توجد تمارين معلقة لهذا المتدرب.</p>";
+        $("#tr-pending").innerHTML = h;
+        const judge = async (rowId, acc, status) => {
+          const row = res.find(r => r.rowId === rowId); if (!row) return;
+          const upd = { ...row, status, accuracy: acc, final: status === "ko" ? 0 : (row.auto || 0) + acc };
+          delete upd.rowId;
+          try { await apiPatch("activity_log?id=eq." + rowId, { activity: JSON.stringify(upd), result: status }); toast(status === "ko" ? "تعلم خطأ جسيم — التمرين يعاد" : "تأكد — العلامة النهائية " + upd.final + "/20"); paint(); }
+          catch (e) { toast(e.message); }
+        };
+        $$("#tr-pending [data-tr-ok]").forEach(b => b.addEventListener("click", () => judge(Number(b.dataset.trOk), 10, "ok")));
+        $$("#tr-pending [data-tr-mid]").forEach(b => b.addEventListener("click", () => judge(Number(b.dataset.trMid), 5, "ok")));
+        $$("#tr-pending [data-tr-ko]").forEach(b => b.addEventListener("click", () => judge(Number(b.dataset.trKo), 0, "ko")));
+      };
+      sel.addEventListener("change", paint); paint();
+    }, 0);
+  }
+  box.innerHTML = html;
+}
+
 async function renderArchive() {
   const rulesBox = $("#archive-rules");
   if (rulesBox) rulesBox.innerHTML = ARCH_RULES.map((r, i) => `<p style="margin:6px 0"><strong>${i + 1}.</strong> ${esc(r)}</p>`).join("");
