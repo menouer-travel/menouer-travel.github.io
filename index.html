@@ -2019,7 +2019,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261205-1630";
+const BUILD_ID = "20261207-1410";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7750,6 +7750,95 @@ async function printPack(t, rows) {
     : `<p class="muted">لا وثائق محمّلة بعد في خزنة الشركتين.</p>`;
   printWin("الملف مرتباً حسب دفتر الشروط — " + t.title, tenderMetaTable(t) + parts + vault + `<p class="muted">اطبعوا كل نسخة من رابطها بنفس هذا الترتيب لتكوين ملف الإيداع. الدمج في PDF واحد موحد يتم عند اكتمال الوثائق.</p>`);
 }
+
+/* ---------- سجل إجراءات وخطوات الدفتر (مراحل إنجاز ملف المناقصة) ----------
+   المصدر المفضل: جدول tender_steps. إذا ما كانش موجود بعد، نستعملوا
+   activity_log بسطور axis = 'CAHIER-<id>' (نفس الأعمدة) حتى ما يتعطلش السجل. */
+let tenderStepsTableOk = null;
+async function loadTenderSteps(tenderId) {
+  if (tenderStepsTableOk !== false) {
+    try {
+      const rows = await apiGet("tender_steps?select=*&tender_id=eq." + tenderId + "&order=step_date.desc,created_at.desc&limit=200");
+      tenderStepsTableOk = true;
+      return (rows || []).map(r => ({ date: r.step_date, activity: r.activity, party: r.party, channel: r.channel, result: r.result, next_step: r.next_step, by: r.employee_id }));
+    } catch (e) { tenderStepsTableOk = false; }
+  }
+  const rows = await apiGet("activity_log?select=*&axis=eq." + encodeURIComponent("CAHIER-" + tenderId) + "&order=log_date.desc,created_at.desc&limit=200").catch(() => []) || [];
+  return rows.map(r => ({ date: r.log_date, activity: r.activity, party: r.party, channel: r.channel, result: r.result, next_step: r.next_step, by: r.created_by }));
+}
+async function addTenderStep(tenderId, s) {
+  if (tenderStepsTableOk !== false) {
+    try {
+      await apiPost("tender_steps", { tender_id: tenderId, employee_id: me.id, step_date: s.date, activity: s.activity, party: s.party || null, channel: s.channel || null, result: s.result || null, next_step: s.next_step || null });
+      tenderStepsTableOk = true; return;
+    } catch (e) { tenderStepsTableOk = false; }
+  }
+  await apiPost("activity_log", { log_date: s.date, axis: "CAHIER-" + tenderId, activity: s.activity, party: s.party || null, channel: s.channel || null, result: s.result || null, next_step: s.next_step || null, created_by: me.id });
+}
+function stepAuthorName(id) { const e = staff.find(x => String(x.id) === String(id)); return e ? e.name : "—"; }
+function stepsPanelHtml(tenderId, steps) {
+  const today = finDateStr(new Date());
+  const list = steps.length ? steps.map(s => `
+    <div class="rowline" style="padding:8px 0;border-bottom:1px solid var(--border)">
+      <span class="badge b-conf" dir="ltr">${esc(s.date || "")}</span>
+      <span class="grow"><strong>${esc(s.activity || "")}</strong>
+      ${s.party ? `<br><span class="muted">الجهة/الشخص: ${esc(s.party)}</span>` : ""}${s.channel ? ` <span class="muted">— ${esc(s.channel)}</span>` : ""}
+      ${s.result ? `<br><span class="muted">النتيجة: ${esc(s.result)}</span>` : ""}
+      ${s.next_step ? `<br><span class="muted">الخطوة الجاية: ${esc(s.next_step)}</span>` : ""}</span>
+      <span class="muted">${esc(stepAuthorName(s.by))}</span>
+    </div>`).join("") : `<p class="muted">لا خطوات مسجلة بعد لهذا الدفتر — سجلوا أول خطوة من النموذج تحت.</p>`;
+  return `<div style="padding:6px 2px">
+    <h4 style="margin:4px 0 6px">📋 إجراءات وخطوات الدفتر — مراحل الإنجاز</h4>
+    ${list}
+    <form class="tstep-form" data-tid="${tenderId}" style="margin-top:10px;display:grid;gap:6px;max-width:640px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <input type="date" class="finput" name="date" value="${today}" style="max-width:160px">
+        <select class="finput" name="channel" style="max-width:150px"><option value="">الوسيلة…</option><option>اتصال</option><option>إيميل</option><option>حضور</option><option>واتساب</option><option>أخرى</option></select>
+        <input class="finput" name="party" placeholder="الجهة / الشخص المتصل به" style="flex:1;min-width:160px">
+      </div>
+      <input class="finput" name="activity" required placeholder="الخطوة / الإجراء — مثلا: اتصلت بالجهة لاستلام الدفتر (لازم)">
+      <input class="finput" name="result" placeholder="النتيجة">
+      <input class="finput" name="next_step" placeholder="الخطوة الجاية">
+      <div><button class="btn small" type="submit">➕ تسجيل الخطوة</button></div>
+    </form>
+  </div>`;
+}
+async function refreshTenderStepsPanel(tenderId) {
+  const body = document.getElementById("tsteps-body-" + tenderId);
+  if (!body) return;
+  try {
+    const steps = await loadTenderSteps(tenderId);
+    body.innerHTML = stepsPanelHtml(tenderId, steps);
+    bindTenderStepForm(tenderId);
+  } catch (e) { body.innerHTML = `<p class="muted">تعذر تحميل السجل — عاودوا المحاولة</p>`; }
+}
+function bindTenderStepForm(tenderId) {
+  const form = document.querySelector(`#tsteps-body-${tenderId} .tstep-form`);
+  if (!form) return;
+  form.addEventListener("submit", async ev => {
+    ev.preventDefault();
+    const fd = new FormData(form);
+    const activity = String(fd.get("activity") || "").trim();
+    if (!activity) { toast("الخطوة لازم تتكتب"); return; }
+    try {
+      await addTenderStep(tenderId, { date: String(fd.get("date") || "") || finDateStr(new Date()), activity, party: String(fd.get("party") || "").trim(), channel: String(fd.get("channel") || ""), result: String(fd.get("result") || "").trim(), next_step: String(fd.get("next_step") || "").trim() });
+      toast("تسجلت الخطوة في سجل الدفتر");
+      try { await notify([1], "tender", "خطوة جديدة في دفتر شروط: " + activity, null, null); } catch (e) {}
+      refreshTenderStepsPanel(tenderId);
+    } catch (e) { toast(e.message); }
+  });
+}
+async function toggleTenderSteps(tenderId) {
+  if (![1, 4, 6].includes(me.id)) return;
+  const row = document.getElementById("tsteps-" + tenderId);
+  if (!row) return;
+  if (!row.classList.contains("hidden")) { row.classList.add("hidden"); return; }
+  row.classList.remove("hidden");
+  const body = document.getElementById("tsteps-body-" + tenderId);
+  if (body) body.innerHTML = `<p class="muted">يتحمّل السجل...</p>`;
+  refreshTenderStepsPanel(tenderId);
+}
+
 async function renderCahiers() {
   const annexes = await apiGet("tender_annexes?select=*&order=created_at.asc&limit=500").catch(() => []) || [];
   const annexBy = {}; annexes.forEach(a => { (annexBy[a.tender_id] = annexBy[a.tender_id] || []).push(a); });
@@ -7760,7 +7849,7 @@ async function renderCahiers() {
     <tr><th>المرجع</th><th>المناقصة</th><th>الولاية</th><th>تاريخ البداية</th><th>تاريخ النهاية</th><th>طريقة استلام الدفتر</th><th>مبلغ الدفتر</th><th>طريقة الدفع</th><th>رقم الحساب</th><th>الإيميل</th><th>رقم الهاتف</th><th>دفتر الشروط</th><th>التحليل</th></tr>
     ${rows.map(t => `<tr>
       <td>${t.reference ? `<span dir="ltr">${esc(t.reference)}</span>` : "—"}</td>
-      <td><strong>${esc(t.title)}</strong>${t.client_org ? `<br><span class="muted">${esc(t.client_org)}</span>` : ""}</td>
+      <td><strong>${esc(t.title)}</strong>${t.client_org ? `<br><span class="muted">${esc(t.client_org)}</span>` : ""}${[1, 4, 6].includes(me.id) ? `<div style="margin-top:6px"><button class="btn small secondary" type="button" data-ch-steps="${t.id}">📋 الإجراءات والخطوات</button></div>` : ""}</td>
       <td>${esc(t.wilaya || "—")}</td>
       <td>${t.offer_date ? `<span dir="ltr">${esc(t.offer_date)}</span>` : "—"}</td>
       <td>${t.deposit_deadline ? `<span dir="ltr">${esc(t.deposit_deadline)}</span>` : "—"}</td>
@@ -7772,11 +7861,12 @@ async function renderCahiers() {
       <td>${t.contact_phone ? `<span dir="ltr">${esc(t.contact_phone)}</span>` : "—"}</td>
       <td>${t.cahier_url ? `<a class="btn small" href="${esc(t.cahier_url)}" target="_blank" rel="noopener" style="text-decoration:none">📄 فتح الدفتر</a> <a class="btn small secondary" href="${esc(t.cahier_url)}" download style="text-decoration:none">⬇ تحميل الدفتر</a>` : ""}<button class="btn small secondary" type="button" data-ch-upload="${t.id}">${t.cahier_url ? "🔁 تغيير الدفتر" : "📤 رفع دفتر الشروط"}</button>${(annexBy[t.id] || []).length ? `<div style="margin-top:6px">${(annexBy[t.id] || []).map(a => `<div>📎 ${esc(a.name || "ملحق")} <a href="${esc(a.file_url)}" download>⬇ تحميل</a></div>`).join("")}</div>` : ""}<div style="margin-top:6px"><button class="btn small secondary" type="button" data-ch-annex="${t.id}">📎 + إضافة ملحق</button></div></td>
       <td>${t.analysis ? `<span class="badge b-conf">التحليل موجود</span>` : `<span class="badge">بلا تحليل بعد</span>`}<button class="btn small secondary" type="button" data-ch-print="${t.id}">🖨 ملخص التحليل</button></td>
-    </tr>`).join("")}
+    </tr>${[1, 4, 6].includes(me.id) ? `<tr class="hidden" id="tsteps-${t.id}"><td colspan="13" id="tsteps-body-${t.id}"></td></tr>` : ""}`).join("")}
   </table></div>` : "<p class='muted'>لا مناقصات مسجلة بعد.</p>";
   $$("#cahiers-list [data-ch-upload]").forEach(b => b.addEventListener("click", () => pickCahierFile(Number(b.dataset.chUpload), () => renderCahiers())));
   $$("#cahiers-list [data-ch-annex]").forEach(b => b.addEventListener("click", () => pickAnnexFiles(Number(b.dataset.chAnnex))));
   $$("#cahiers-list [data-ch-print]").forEach(b => b.addEventListener("click", async () => { const t = (window._cahiersCache || []).find(x => x.id === Number(b.dataset.chPrint)); if (!t) return; const rows2 = await apiGet("tender_documents?select=*&tender_id=eq." + t.id + "&order=id&limit=300") || []; printAnalysis(t, rows2); }));
+  $$("#cahiers-list [data-ch-steps]").forEach(b => b.addEventListener("click", () => toggleTenderSteps(Number(b.dataset.chSteps))));
 }
 async function renderTenderDocs(tenders) {
   const t = (tenders || []).find(x => x.id === selectedTenderId);
