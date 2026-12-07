@@ -821,8 +821,8 @@ nav.tabs button.active{
         </div>
       </div>
       <div class="card acct-only">
-        <div class="rowline"><h3 class="grow" style="margin:0">الفواتير</h3><button class="btn small" type="button" id="btn-new-invoice">+ فاتورة جديدة</button></div>
-        <div id="invoices-list" style="margin-top:8px"></div>
+        <div class="rowline"><h3 class="grow" style="margin:0">الفواتير</h3><button class="btn small" type="button" id="btn-new-invoice">+ فاتورة جديدة</button><button type="button" class="btn small secondary" id="inv-tg" onclick="acctSecToggle('invoices-list','inv-tg')">فتح ▼</button></div>
+        <div id="invoices-list" class="hidden" style="margin-top:8px"></div>
       </div>
       <div class="card acct-only">
         <div class="rowline"><h3 class="grow" style="margin:0">الديون</h3><button class="btn small" type="button" id="btn-new-debt">+ دين جديد</button></div>
@@ -973,6 +973,10 @@ nav.tabs button.active{
         <div class="form-btns" style="margin-top:10px">
           <button class="btn" type="button" id="bul-btn-print">طباعة الوصل</button>
           <button class="btn green" type="button" id="bul-btn-payprint">تم التسليم + طباعة</button>
+        </div>
+        <div style="margin-top:14px;border-top:2px dashed var(--border);padding-top:10px">
+          <div class="rowline"><h4 style="margin:0" class="grow">📁 الوصلات المحفوظة — للموظف المختار</h4><label class="flabel" style="margin:0">من</label><input type="date" id="bul-saved-from" class="finput" style="max-width:150px"><label class="flabel" style="margin:0">إلى</label><input type="date" id="bul-saved-to" class="finput" style="max-width:150px"><button class="btn small secondary" type="button" id="bul-saved-load">عرض</button></div>
+          <div id="bul-saved-list" style="margin-top:8px"></div>
         </div>
       </div>
     </section>
@@ -2023,7 +2027,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1495";
+const BUILD_ID = "20261207-1500";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3153,13 +3157,17 @@ async function renderInvoices() {
   try {
     cacheInvoices = await apiGet("invoices?select=*&order=created_at.desc&limit=50") || [];
     $("#invoices-list").innerHTML = cacheInvoices.length ? cacheInvoices.map(inv => `
-      <div class="rowline" style="padding:11px 0;border-bottom:2px solid var(--border)">
+      <div class="rowline" data-invopen="${inv.id}" style="padding:11px 0;border-bottom:2px solid var(--border);cursor:pointer" title="افتح الفاتورة">
         <span class="ltr"><strong>${esc(inv.number)}</strong></span>
         <span class="grow">${esc(inv.client_name)} — ${esc(inv.description || "")}</span>
         <span class="muted">${fmtDate(inv.created_at)}</span>
         <strong>${fmt(Number(inv.amount_ttc))}</strong>
         <button class="btn small secondary" type="button" data-invprint="${inv.id}">طباعة</button>
       </div>`).join("") : "<p class='muted'>لا توجد فواتير بعد.</p>";
+    $$("#invoices-list [data-invopen]").forEach(rowEl => rowEl.addEventListener("click", () => {
+      const inv = cacheInvoices.find(x => x.id === Number(rowEl.dataset.invopen));
+      if (inv) openPrintDoc("فاتورة " + inv.number, invoiceHtml(inv));
+    }));
     $$("#invoices-list [data-invprint]").forEach(btn => btn.addEventListener("click", () => {
       const inv = cacheInvoices.find(x => x.id === Number(btn.dataset.invprint));
       if (inv) openPrintDoc("فاتورة " + inv.number, invoiceHtml(inv));
@@ -3560,8 +3568,7 @@ function loadBulletin(r) {
   $("#bul-company").value = /ziama/i.test(r.full_name || "") ? "ziama" : "menouer";
   $("#bul-name").value = r.full_name || "";
   const now = new Date();
-  const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  $("#bul-period").value = prev.getFullYear() + "-" + String(prev.getMonth() + 1).padStart(2, "0");
+  $("#bul-period").value = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
   { const empB = empForSalaryName(r.full_name); $("#bul-poste").value = empB ? (posteFr(empB) || empB.job_title || (FICHE_POSTE[empB.role] || {}).title || "") : ""; const pB = empPerms(empB); const pr = $("#bul-prime-row"); if (pr) pr.style.display = pB.has_prime === false ? "none" : ""; const cr = $("#bul-comm-row"); if (cr) cr.style.display = pB.has_commission === false ? "none" : ""; }
   $("#bul-base").value = salarySplitForName(r.full_name, r.amount).base;
   $("#bul-abs").value = 0;
@@ -3573,6 +3580,7 @@ function loadBulletin(r) {
   fillBulletinCommissions();
   fillBulletinAttendance();
   fillBulletinPrime();
+  loadSavedBulletins();
 }
 async function fillBulletinAttendance() {
   const nameEl = $("#bul-name"), perEl = $("#bul-period");
@@ -3625,7 +3633,7 @@ async function dealProfitMap(first, next) {
       if (d < first || d >= next) return;
       if (paidClients.has(c.id)) return;
       if (!confirmedClients.has(c.id)) return;
-      const owner = (c.assigned_employee_id && c.assigned_employee_id !== 1) ? c.assigned_employee_id : c.created_by_id;
+      const owner = (c.created_by_id && c.created_by_id !== 1) ? c.created_by_id : c.assigned_employee_id;
       if (!owner) return;
       const e = out[owner] || (out[owner] = { profit: 0, sales: 0, count: 0 });
       e.profit += Number(c.deal_sell || 0) - Number(c.deal_buy || 0);
@@ -3650,7 +3658,7 @@ async function fillBulletinCommissions() {
       const rate = settings && settings.commission_rate != null ? Number(settings.commission_rate) : 10;
       const pays = await apiGet("payments?select=amount,cost,created_at,bookings!inner(stage,created_by_id,clients(assigned_employee_id))&limit=1000") || [];
       let profit = 0;
-      pays.forEach(p => { const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; const owner = (bk.clients && bk.clients.assigned_employee_id && bk.clients.assigned_employee_id !== 1) ? bk.clients.assigned_employee_id : bk.created_by_id; if (owner === emp.id) profit += Number(p.amount || 0) - Number(p.cost || 0); });
+      pays.forEach(p => { const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; const owner = (bk.created_by_id && bk.created_by_id !== 1) ? bk.created_by_id : (bk.clients ? bk.clients.assigned_employee_id : null); if (owner === emp.id) profit += Number(p.amount || 0) - Number(p.cost || 0); });
       { const dm = (await dealProfitMap(b.first, b.next))[emp.id]; if (dm) profit += dm.profit; }
       sum = Math.round(profit * rate / 100);
     }
@@ -3745,7 +3753,7 @@ async function fillBulletinPrime() {
     const attScore = Math.max(0, attRatio * 40 - Math.floor(lateTot / 30));
     const pays = await apiGet("payments?select=amount,cost,created_at,bookings!inner(stage,created_by_id,clients(assigned_employee_id))&limit=1000") || [];
     const profitBy = {}; let anyPay = false, mySales = 0;
-    pays.forEach(p => { const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; anyPay = true; const owner = (bk.clients && bk.clients.assigned_employee_id && bk.clients.assigned_employee_id !== 1) ? bk.clients.assigned_employee_id : bk.created_by_id; if (!owner) return; profitBy[owner] = (profitBy[owner] || 0) + Number(p.amount || 0) - Number(p.cost || 0); if (owner === emp.id) mySales++; });
+    pays.forEach(p => { const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; anyPay = true; const owner = (bk.created_by_id && bk.created_by_id !== 1) ? bk.created_by_id : (bk.clients ? bk.clients.assigned_employee_id : null); if (!owner) return; profitBy[owner] = (profitBy[owner] || 0) + Number(p.amount || 0) - Number(p.cost || 0); if (owner === emp.id) mySales++; });
     const myProfit = profitBy[emp.id] || 0;
     const maxProfit = Math.max(0, ...Object.values(profitBy));
     let prodScore;
@@ -3773,6 +3781,19 @@ async function fillBulletinPrime() {
     if (noteEl) { const r1 = x => Math.round(x * 10) / 10; noteEl.textContent = "بريم آلية: الظرف " + fmt(envelope) + " دج × " + r1(total) + "/100 (حضور " + r1(attScore) + "/40 · إنتاج " + r1(prodScore) + "/30 · جودة " + r1(qualScore) + "/20 · تقارير " + r1(repScore) + "/10) = المستحقة " + fmt(earned) + " دج — أيام مبرمجة " + sched + " · حضور " + attended + " · غياب " + absDays + " · أخطاء " + errors + " · مبيعات " + mySales + (fqAsked ? " · أسئلة الجودة: أجاب " + fqAnswered + " من " + fqAsked + " (" + Math.round(100 * fqAnswered / fqAsked) + "%)" : ""); }
     bulletinRefresh();
   } catch (e) { bulletinPrime = null; }
+}
+let savedBulletins = [];
+async function loadSavedBulletins() {
+  const box = $("#bul-saved-list"); if (!box) return;
+  if (!bulletinRow) { box.innerHTML = "<p class='muted'>اختر موظفا من القائمة باش تشوف وصلاتو المحفوظة.</p>"; return; }
+  try {
+    const rows = await apiGet("activity_log?select=id,log_date,activity,created_at&axis=eq.BULLETIN-" + bulletinRow.id + "&order=created_at.desc&limit=100") || [];
+    const fEl = $("#bul-saved-from"), tEl = $("#bul-saved-to");
+    const from = fEl && fEl.value ? fEl.value : "", to = tEl && tEl.value ? tEl.value : "";
+    savedBulletins = rows.map(r => { let p = null; try { p = JSON.parse(r.activity); } catch (e) {} return p ? { id: r.id, date: r.log_date, period: p.period, net: p.net, html: p.html } : null; }).filter(x => x && (!from || x.date >= from) && (!to || x.date <= to));
+    box.innerHTML = savedBulletins.length ? savedBulletins.map(b => "<div class=\"rowline\" style=\"padding:8px 0;border-bottom:1px solid var(--border)\"><span class=\"grow\">وصل فترة <span class=\"ltr\">" + esc(b.period || "") + "</span> — الصافي <strong>" + fmt(Number(b.net || 0)) + "</strong> — تسجل <span class=\"ltr\">" + esc(b.date || "") + "</span></span><button class=\"btn small secondary\" type=\"button\" data-bulsaved=\"" + b.id + "\">📄 فتح PDF</button></div>").join("") : "<p class='muted'>ما كاش وصلات محفوظة لهذا الموظف في هذا التاريخ.</p>";
+    $$("#bul-saved-list [data-bulsaved]").forEach(btn => btn.addEventListener("click", () => { const b = savedBulletins.find(x => x.id === Number(btn.dataset.bulsaved)); if (b && b.html) openPrintDoc("Bulletin de paie", b.html); }));
+  } catch (e) { box.innerHTML = "<p class='muted'>الوصلات المحفوظة ما تحملتش.</p>"; }
 }
 function openBulletin(r) {
   loadBulletin(r);
@@ -3827,7 +3848,7 @@ function bulletinHtml() {
     ${(bulletinPrime && bulletinPrime.quality && bulletinPrime.quality.grace) ? `<p style="color:#c00;font-weight:700;border:1.5px solid #c00;border-radius:8px;padding:8px 12px;margin-top:14px">ملاحظة — Note : علاوة الجودة مُنحت كاملة هذا الشهر لأن الموظف لم يكن على علم بالتقييم؛ ابتداءً من الشهر القادم تُحسب علاوة الجودة وفق القواعد (غيابان بلا عذر في الشهر = إلغاؤها، والتأخر الثقيل ينقصها).</p>` : ""}
     <div style="display:flex;justify-content:space-between;gap:30px;margin-top:36px">
       <div style="flex:1"><p style="font-weight:700;margin:0 0 26px">Préparé par — أُعدّ من طرف : ........................</p><p style="font-weight:700;margin:0">Signature — الإمضاء :</p></div>
-      <div style="flex:1;text-align:right"><p style="font-weight:700;margin:0 0 6px">Visa du Directeur — مصادقة المدير</p><p style="margin:0 0 26px">Nom — الاسم : ........................ &nbsp; Date — التاريخ : ............</p><p style="font-weight:700;margin:0">Signature — الإمضاء :</p></div>
+      <div style="flex:1;text-align:right"><p style="font-weight:700;margin:0 0 6px">Visa du Directeur — مصادقة المدير</p><p style="margin:0 0 26px">Nom — الاسم : صابر قندوزي — المدير &nbsp; Date — التاريخ : ${new Date().toLocaleDateString("fr-FR")}</p><p style="font-weight:700;margin:0">Signature — الإمضاء :</p></div>
     </div>
 
   </div>`;
@@ -3842,12 +3863,14 @@ $("#bul-emp") && $("#bul-emp").addEventListener("change", () => {
   if (r) loadBulletin(r);
 });
 $("#bul-btn-print") && $("#bul-btn-print").addEventListener("click", () => openPrintDoc("Bulletin de paie", bulletinHtml()));
+$("#bul-saved-load") && $("#bul-saved-load").addEventListener("click", loadSavedBulletins);
 $("#bul-btn-payprint") && $("#bul-btn-payprint").addEventListener("click", async () => {
   if (bulletinRow) {
     try {
       const today = new Date(); today.setHours(0, 0, 0, 0);
       const ck = salaryCycle(bulletinRow, today).cycleKey;
       await apiPatch("salary_schedule?id=eq." + bulletinRow.id, { last_paid_month: ck, delivered_month: ck, received_month: bulletinRow.received_month || ck });
+      try { const f2 = bulletinFigures(); await apiPost("activity_log", { log_date: new Date().toISOString().slice(0, 10), axis: "BULLETIN-" + bulletinRow.id, activity: JSON.stringify({ name: bulletinRow.full_name, period: ($("#bul-period") || {}).value || "", company: ($("#bul-company") || {}).value || "", net: Math.round(f2.net), html: bulletinHtml() }), party: null, channel: null, result: "تم التسليم", next_step: null, created_by: me.id }); } catch (e2) {}
       toast("تسجل التسليم — الوصل يطبع درك");
       renderSalaryRequests();
     } catch (e) { toast(e.message); return; }
@@ -5067,7 +5090,7 @@ async function computeSellerReport(type, custom) {
   const r = reportRange(type, custom);
   const inRange = ds => { const d = String(ds).slice(0, 10); return d >= r.from && d <= r.to; };
   const pays = (await apiGet("payments?select=amount,cost,created_at,bookings(created_by_id,stage,clients(assigned_employee_id))&limit=1000") || [])
-    .filter(p => { if (!p.bookings || p.bookings.stage === "cancelled" || !inRange(p.created_at)) return false; const owner = p.bookings.clients ? p.bookings.clients.assigned_employee_id : null; const eff = (owner && owner !== 1) ? owner : p.bookings.created_by_id; return eff === me.id; });
+    .filter(p => { if (!p.bookings || p.bookings.stage === "cancelled" || !inRange(p.created_at)) return false; const owner = p.bookings.clients ? p.bookings.clients.assigned_employee_id : null; const eff = (p.bookings.created_by_id && p.bookings.created_by_id !== 1) ? p.bookings.created_by_id : owner; return eff === me.id; });
   const salesAmount = pays.reduce((s, p) => s + Number(p.amount), 0);
   let profit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
   { const nx = new Date(r.to + "T00:00:00"); nx.setDate(nx.getDate() + 1); const dm = (await dealProfitMap(r.from, nx.toISOString().slice(0, 10)))[me.id]; if (dm) profit += dm.profit; }
@@ -9173,7 +9196,7 @@ async function evalqCompute(emp, b, pays) {
   const attRatio = schedEff > 0 ? Math.min(1, (attended + justifiedExt) / schedEff) : (attended > 0 ? 1 : 0);
   const attScore = Math.max(0, attRatio * 40 - Math.floor(lateTot / 30));
   const profitBy = {}; let anyPay = false, mySales = 0;
-  pays.forEach(p => { const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; anyPay = true; const owner = (bk.clients && bk.clients.assigned_employee_id && bk.clients.assigned_employee_id !== 1) ? bk.clients.assigned_employee_id : bk.created_by_id; if (!owner) return; profitBy[owner] = (profitBy[owner] || 0) + Number(p.amount || 0) - Number(p.cost || 0); if (owner === emp.id) mySales++; });
+  pays.forEach(p => { const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; anyPay = true; const owner = (bk.created_by_id && bk.created_by_id !== 1) ? bk.created_by_id : (bk.clients ? bk.clients.assigned_employee_id : null); if (!owner) return; profitBy[owner] = (profitBy[owner] || 0) + Number(p.amount || 0) - Number(p.cost || 0); if (owner === emp.id) mySales++; });
   const myProfit = profitBy[emp.id] || 0;
   const maxProfit = Math.max(0, ...Object.values(profitBy));
   let prodScore;
