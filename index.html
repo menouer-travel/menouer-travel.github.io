@@ -2023,7 +2023,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1465";
+const BUILD_ID = "20261207-1470";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6013,13 +6013,13 @@ async function renderCashbox() {
   const bankPaysAll = pays.filter(p => p.method === "bank");
   const openCash = settings && settings.cash_opening != null ? Number(settings.cash_opening) : 0;
   const openBank = settings && settings.bank_opening != null ? Number(settings.bank_opening) : 0;
-  const cashBal = openCash + cashPaysAll.reduce((s, p) => s + Number(p.amount), 0) - (cacheExpenses || []).filter(e => e.method === "cash").reduce((s, e) => s + Number(e.amount), 0) + (await fundReceivedSum());
-  const bankBal = openBank + bankPaysAll.reduce((s, p) => s + Number(p.amount), 0) - (cacheExpenses || []).filter(e => e.method === "bank").reduce((s, e) => s + Number(e.amount), 0);
+  const cashBal = openCash + cashPaysAll.reduce((s, p) => s + Number(p.amount), 0) - cashPaysAll.reduce((s, p) => s + (Number(p.cost) || 0), 0) - (cacheExpenses || []).filter(e => e.method === "cash").reduce((s, e) => s + Number(e.amount), 0) + (await fundReceivedSum());
+  const bankBal = openBank + bankPaysAll.reduce((s, p) => s + Number(p.amount), 0) - bankPaysAll.reduce((s, p) => s + (Number(p.cost) || 0), 0) - (cacheExpenses || []).filter(e => e.method === "bank").reduce((s, e) => s + Number(e.amount), 0);
   const inRange = ds => !cbRange || (ds >= cbRange.from && ds <= cbRange.to);
   const cashPays = cashPaysAll.filter(p => inRange(String(p.created_at).slice(0, 10)));
   const cashExps = (cacheExpenses || []).filter(e => e.method === "cash" && inRange(String(e.spent_on)));
   const inSum = cashPays.reduce((s, p) => s + Number(p.amount), 0);
-  const outSum = cashExps.reduce((s, e) => s + Number(e.amount), 0);
+  const outSum = cashExps.reduce((s, e) => s + Number(e.amount), 0) + cashPays.reduce((s, p) => s + (Number(p.cost) || 0), 0);
   const thr = settings && settings.cash_alert_threshold != null ? Number(settings.cash_alert_threshold) : 500000;
   const ab = $("#cash-alert-box");
   if (ab) {
@@ -6031,7 +6031,7 @@ async function renderCashbox() {
     finCard("cash", "رصيد الصندوق النقدي الحالي", cashBal, "كامل المداخيل النقدية − كامل المصاريف النقدية") +
     finCard("bank", "رصيد البنك الحالي", bankBal, "الدفعات البنكية − الأعباء البنكية") +
     finCard("chart", "مداخيل نقدية — الفترة", inSum, cashPays.length + " دفعة في الفترة") +
-    finCard("receipt", "مصاريف نقدية — الفترة", outSum, cashExps.length + " مصروف في الفترة") +
+    finCard("receipt", "مصاريف نقدية — الفترة", outSum, (cashExps.length + cashPays.filter(p => Number(p.cost) > 0).length) + " مصروف ودفع مورد في الفترة") +
     finCard("profit", "صافي الفترة النقدي", inSum - outSum, "مداخيل الفترة − مصاريف الفترة");
   const ocEl = $("#open-cash"), obEl = $("#open-bank");
   if (ocEl && document.activeElement !== ocEl) ocEl.value = openCash || "";
@@ -6068,6 +6068,7 @@ async function renderCashbox() {
   $("#cashbox-oblig").innerHTML = oblig;
   const moves = [];
   cashPaysAll.forEach(p => moves.push({ date: String(p.created_at).slice(0, 10), ts: String(p.created_at), label: "دفعة — " + ((p.bookings || {}).service || "خدمة") + (p.receipt_number ? " — وصل " + p.receipt_number : ""), amt: Number(p.amount) }));
+  cashPaysAll.forEach(p => { if (Number(p.cost) > 0) moves.push({ date: String(p.created_at).slice(0, 10), ts: String(p.created_at), label: "دفع مورد — " + ((p.bookings || {}).service || "خدمة"), amt: -Number(p.cost) }); });
   (cacheExpenses || []).filter(e => e.method === "cash").forEach(e => moves.push({ date: String(e.spent_on), ts: String(e.spent_on) + "T12:00:00", label: "مصروف — " + (e.label || "") + (e.category ? " (" + e.category + ")" : ""), amt: -Number(e.amount) }));
   try { const fr = await apiGet("funding_requests?select=*&status=eq.received&limit=200") || []; fr.forEach(r => moves.push({ date: String(r.created_at).slice(0, 10), ts: String(r.created_at), label: "تمويل الصندوق — وارد من المدير" + (r.note ? " — " + r.note : ""), amt: Number(r.amount) })); } catch (e) {}
   if (openCash) moves.push({ date: "—", ts: "", label: "الرصيد الافتتاحي للصندوق", amt: openCash });
@@ -6077,6 +6078,7 @@ async function renderCashbox() {
   $("#cashbox-ledger").innerHTML = shown.length ? shown.map(m => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="muted ltr">${esc(m.date)}</span><span class="grow">${esc(m.label)}</span><strong style="color:${m.amt >= 0 ? "#16a34a" : "#dc2626"}">${fmt(m.amt)}</strong><span class="muted">الرصيد: ${fmt(m.bal)}</span></div>`).join("") : "<p class='muted'>لا توجد حركة نقدية في هذه الفترة.</p>";
   const bmoves = [];
   bankPaysAll.forEach(p => bmoves.push({ date: String(p.created_at).slice(0, 10), ts: String(p.created_at), label: "دفعة بنكية — " + ((p.bookings || {}).service || "خدمة") + (p.receipt_number ? " — وصل " + p.receipt_number : ""), amt: Number(p.amount) }));
+  bankPaysAll.forEach(p => { if (Number(p.cost) > 0) bmoves.push({ date: String(p.created_at).slice(0, 10), ts: String(p.created_at), label: "دفع مورد (بنكي) — " + ((p.bookings || {}).service || "خدمة"), amt: -Number(p.cost) }); });
   (cacheExpenses || []).filter(e => e.method === "bank").forEach(e => bmoves.push({ date: String(e.spent_on), ts: String(e.spent_on) + "T12:00:00", label: "مصروف بنكي — " + (e.label || "") + (e.category ? " (" + e.category + ")" : ""), amt: -Number(e.amount) }));
   if (openBank) bmoves.push({ date: "—", ts: "", label: "الرصيد الافتتاحي للبنك", amt: openBank });
   bmoves.sort((a, b) => a.ts < b.ts ? -1 : 1);
