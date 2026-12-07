@@ -2023,7 +2023,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1470";
+const BUILD_ID = "20261207-1475";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2359,6 +2359,7 @@ async function renderAcctDash() {
   const pays = (acctDashPayments || []).filter(p => inAcctRange(p.created_at) && (!p.bookings || p.bookings.stage !== "cancelled"));
   const sales = new Set(pays.map(p => p.booking_id)).size;
   const turnover = pays.reduce((s, p) => s + Number(p.amount), 0);
+  const supCost = pays.reduce((s, p) => s + Number(p.cost || 0), 0);
   const profit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
   const cls = (cacheClients || []).filter(c => inAcctRange(c.created_at));
   const msgSocial = cls.filter(c => ["whatsapp", "facebook", "instagram", "tiktok", "website"].includes(c.channel)).length;
@@ -2370,9 +2371,10 @@ async function renderAcctDash() {
     ${box("المتصلون عبر الرسائل ومواقع التواصل", msgSocial)}
     ${box("زبائن المجموعات والمنظمات", groups)}
     ${box("رقم الأعمال", fmt(turnover))}
-    ${box("الأرباح", fmt(profit))}
+    ${box("منها رأس مال الموردين", fmt(supCost))}
+    ${box("الأرباح — مال الوكالة", fmt(profit))}
   </div>
-  <p class="muted" style="margin:8px 0 0">المبيعات ورقم الأعمال والأرباح من الدفعات المسجلة في الفترة؛ الزبائن المتصلون هم المسجلون في الفترة، والمجموعات والمنظمات حسب نوع الزبون عند تسجيله.</p>`;
+  <p class="muted" style="margin:8px 0 0">رقم الأعمال = أموال الزبائن المسجلة في الفترة: أغلبها رأس مال الموردين (ثمن التذاكر والخدمات — يُدفع لهم، ماشي مال الوكالة)، والربح وحده هو مال الوكالة. الزبائن المتصلون هم المسجلون في الفترة، والمجموعات والمنظمات حسب نوع الزبون عند تسجيله.</p>`;
 }
 $$("#acct-dash-card [data-ad-preset]").forEach(b => b.addEventListener("click", () => acctDashSetPreset(b.dataset.adPreset)));
 $("#ad-from") && $("#ad-from").addEventListener("change", () => { acctDashRange = { from: $("#ad-from").value || "0000-01-01", to: $("#ad-to").value || "9999-12-31" }; renderAcctDash().catch(() => {}); });
@@ -2526,20 +2528,21 @@ async function renderSellerIcons() {
   const asgByClient = {}; (cacheClients || []).forEach(c => { asgByClient[c.id] = c.assigned_employee_id; });
   const month = finDateStr(new Date()).slice(0, 7);
   const stats = {};
-  sellers.forEach(s => { stats[s.id] = { all: { t: 0, p: 0, n: 0 }, mon: { t: 0, p: 0, n: 0 } }; });
+  sellers.forEach(s => { stats[s.id] = { all: { t: 0, p: 0, n: 0, c: 0 }, mon: { t: 0, p: 0, n: 0, c: 0 } }; });
   pays.forEach(p => {
     if (!p.bookings || p.bookings.stage === "cancelled") return;
     const asgS = asgByClient[p.bookings.client_id]; const st = stats[(asgS && asgS !== 1) ? asgS : p.bookings.created_by_id];
     if (!st) return;
     const t = Number(p.amount) || 0, pr = t - (Number(p.cost) || 0);
-    st.all.t += t; st.all.p += pr; st.all.n += 1;
-    if (String(p.created_at).slice(0, 7) === month) { st.mon.t += t; st.mon.p += pr; st.mon.n += 1; }
+    st.all.t += t; st.all.p += pr; st.all.n += 1; st.all.c += Number(p.cost) || 0;
+    if (String(p.created_at).slice(0, 7) === month) { st.mon.t += t; st.mon.p += pr; st.mon.n += 1; st.mon.c += Number(p.cost) || 0; }
   });
   const chip = s => {
     const st = stats[s.id], active = sellerFilter === s.id;
     return `<button type="button" data-seller="${s.id}" style="flex:1 1 150px;text-align:right;border:1.5px solid ${active ? "var(--violet)" : "var(--border)"};background:${active ? "rgba(91,33,182,.08)" : "var(--card,#fff)"};border-radius:12px;padding:10px;cursor:pointer">
       <div style="font-weight:800;font-size:15px">👩‍💼 ${esc(s.name)}</div>
       <div class="muted" style="margin-top:4px">مبيعات الشهر: <strong style="color:var(--text)">${fmt(st.mon.t)}</strong></div>
+      <div class="muted">منها رأس مال الموردين: ${fmt(st.mon.c)} — ربح الوكالة: <strong style="color:var(--text)">${fmt(st.mon.p)}</strong></div>
       <div class="muted">عمولة الشهر (${rate}% من الربح): <strong style="color:#16a34a">${fmt(Math.round(st.mon.p * rate / 100))}</strong></div>
       <div class="muted">مجموع المبيعات: ${fmt(st.all.t)} — مجموع العمولات: ${fmt(Math.round(st.all.p * rate / 100))}</div>
     </button>`;
