@@ -802,7 +802,7 @@ nav.tabs button.active{
       </div>
       <h2 class="viewtitle">دفعات بانتظار التسجيل</h2>
       <div id="payments-queue"></div>
-      <div class="card"><h3>آخر الدفعات المسجلة</h3><div id="payments-recent"></div></div>
+      <div class="card"><h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="payRecentToggle()"><span>آخر الدفعات المسجلة</span><button type="button" class="btn small" id="payrecent-tg">فتح ▼</button></h3><div id="payments-recent" class="hidden"></div></div>
       <div class="card acct-only" style="border:1.5px solid var(--violet)">
         <div class="rowline"><h3 class="grow" style="margin:0">قائمة الدخل — نتيجة الشهر</h3><label class="flabel" style="margin:0">الشهر</label><input id="inc-month" class="finput" type="month" style="max-width:190px"><button class="btn small secondary" type="button" id="inc-print">طباعة القائمة</button><button class="btn small secondary" type="button" id="inc-csv">تصدير Excel</button></div>
         <div id="income-body" style="margin-top:8px"></div>
@@ -2023,7 +2023,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1480";
+const BUILD_ID = "20261207-1485";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -8471,6 +8471,7 @@ async function renderFiscaCard() {
     }));
   } catch (e) { body.innerHTML = "<p class='muted'>القائمة ما تحملتش درك — أعد فتح الصفحة.</p>"; }
 }
+function payRecentToggle() { const b = document.querySelector("#payments-recent"); if (!b) return; const hid = b.classList.toggle("hidden"); const t = document.querySelector("#payrecent-tg"); if (t) t.textContent = hid ? "فتح ▼" : "إغلاق ▲"; }
 function qAnsToggle() { const b = document.querySelector("#qans-body"); if (!b) return; const hid = b.classList.toggle("hidden"); const t = document.querySelector("#qans-tg"); if (t) t.textContent = hid ? "فتح ▼" : "إغلاق ▲"; }
 function qAnsRenderChips() {
   const box = document.querySelector("#qans-chips");
