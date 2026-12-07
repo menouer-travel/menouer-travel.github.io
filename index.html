@@ -4658,7 +4658,9 @@ async function renderMissions(targetBody) {
     const trips = mine.filter(b => b.stage === "confirmed" && b.trip_date && (b.trip_date === today || b.trip_date === tomorrow));
     const waBtn = phone => phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(phone)}">واتساب</a>` : "";
     const sec = (title, items) => secBoxHtml(title, items);
+    const owing = clients.filter(c => c.deal_sell != null).map(c => ({ c, rest: Number(c.deal_sell) - clientPaidInfo(c).paidSum })).filter(x => x.rest > 0).sort((a, b) => b.rest - a.rest);
     body.innerHTML =
+      sec("💰 بواقي الزبائن — مبالغ مازالت عند زبائنك", owing.slice(0, 8).map(x => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(x.c))}</strong> — ${esc(x.c.interest || "")} — الباقي: <strong style="color:#dc2626">${fmt(x.rest)}</strong></span>${waBtn(x.c.phone)}</div>`)) +
       sec("حجوزات أولية عالقة أكثر من 48 ساعة — تابعيها اليوم", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
       sec("دفعات مسجلة تستنى تأكيدك للبيع النهائي", paidWait.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span><span class="muted">من تبويب الحجوزات: تأكيد البيع النهائي</span></div>`)) +
       sec("زبائن «الأكثر أهمية» بلا حجز — اتصلي بيهم", topClients.map(c => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}</span>${waBtn(c.phone)}</div>`)) +
