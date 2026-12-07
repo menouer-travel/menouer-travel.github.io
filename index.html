@@ -439,6 +439,7 @@ nav.tabs button.active{
       <span class="chip sell hidden" id="hdr-sell">تبيع عند التعويض</span>
       <button class="logout" id="btn-checkin" type="button" style="background:#16a34a">تسجيل حضوري</button>
       <button class="logout" id="btn-changepin" type="button">تغيير الرقم السري</button>
+      <button class="logout" id="btn-settings" type="button" style="background:#7c3aed">⚙️ بارامترات</button>
       <button class="logout" id="btn-logout" type="button">خروج</button>
     </div>
   </header>
@@ -1071,7 +1072,7 @@ nav.tabs button.active{
 
     <!-- الإشعارات -->
     <section id="tab-notifications" class="tabview hidden">
-      <h2 class="viewtitle">الإشعارات</h2>
+      <h2 class="viewtitle">إشعارات ورسائل</h2>
       <div class="card">
         <div class="rowline">
           <span class="grow">تنبيهات الهاتف: صوت واهتزاز عند وصول إشعار جديد، وعدد غير المقروءة على أيقونة التطبيق.</span>
@@ -1204,7 +1205,8 @@ nav.tabs button.active{
       <h2 class="viewtitle">الصفقات والمناقصات</h2>
       <div id="tenders-alerts"></div>
       <div class="card">
-        <h3>وثائق الشركة وصلاحياتها</h3>
+        <h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('cdocs-body','cdocs-tg')"><span>وثائق الشركة وصلاحياتها</span><button type="button" class="btn small" id="cdocs-tg">فتح ▼</button></h3>
+        <div id="cdocs-body" class="hidden">
         <div id="company-docs-list"></div>
         <form id="form-company-doc" style="margin-top:10px">
           <label class="flabel">اسم الوثيقة</label><input id="cd-name" class="finput" required placeholder="مثال: شهادة السوابق القضائية / مستخرج الضرائب / شهادة CNAS">
@@ -1215,9 +1217,11 @@ nav.tabs button.active{
           <label class="flabel">ملف الوثيقة (صورة أو PDF) — يتحمّل في المنصة</label><input id="cd-file" class="finput" type="file" accept="image/*,.pdf">
           <button class="btn" type="submit" style="margin-top:8px">إضافة الوثيقة</button>
         </form>
+        </div>
       </div>
       <div class="card">
-        <h3>الصفقات الجارية</h3>
+        <h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('tenders-body','tenders-tg')"><span>الصفقات الجارية</span><button type="button" class="btn small" id="tenders-tg">فتح ▼</button></h3>
+        <div id="tenders-body" class="hidden">
         <div id="tenders-list"></div>
         <form id="form-tender" style="margin-top:10px">
           <label class="flabel">عنوان الصفقة</label><input id="td-title" class="finput" required>
@@ -1242,10 +1246,12 @@ nav.tabs button.active{
           <label class="flabel">ملاحظات</label><input id="td-notes" class="finput">
           <button class="btn" type="submit" id="td-submit" style="margin-top:8px">إضافة صفقة</button>
         </form>
+        </div>
       </div>
 
       <div class="card">
-        <h3>🤝 مساحة الموردين — سجل الموردين</h3>
+        <h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('supreg-body','supreg-tg')"><span>🤝 مساحة الموردين — سجل الموردين</span><button type="button" class="btn small" id="supreg-tg">فتح ▼</button></h3>
+        <div id="supreg-body" class="hidden">
         <p class="muted">الموردون اللي تتعامل معاهم الوكالة في الصفقات (تذاكر VIP، فنادق، نقل، تأمين...). الإيميل ضروري باش يقدر روبوت الإيميل يرسل الطلبات ويستقبل الردود.</p>
         <div id="suppliers-list"></div>
         <form id="form-supplier" style="margin-top:10px">
@@ -1258,9 +1264,11 @@ nav.tabs button.active{
           <label class="flabel">ملاحظات</label><input id="sup-notes" class="finput">
           <button class="btn" type="submit" style="margin-top:8px">إضافة مورد</button>
         </form>
+        </div>
       </div>
       <div class="card">
-        <h3>📨 طلبات الموردين والمقارنة — حسب الصفقة</h3>
+        <h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('supreq-body','supreq-tg')"><span>📨 طلبات الموردين والمقارنة — حسب الصفقة</span><button type="button" class="btn small" id="supreq-tg">فتح ▼</button></h3>
+        <div id="supreq-body" class="hidden">
         <label class="flabel">الصفقة</label><select id="sup-tender-select" class="finput"></select>
         <div id="sup-fin-summary" style="margin-top:10px"></div>
         <label class="flabel">ملخص الاحتياج (من دفتر الشروط / ملاحظات الصفقة — قابل للتعديل)</label><textarea id="sup-needs" class="finput" rows="4"></textarea>
@@ -1275,6 +1283,7 @@ nav.tabs button.active{
         <h4 style="margin:14px 0 4px">📥 ردود الموردين — جدول المقارنة</h4>
         <div id="sup-compare"></div>
         <div id="sup-replies-list"></div>
+        </div>
       </div>
       <div class="card hidden" id="tender-docs-card">
         <h3 id="tender-docs-title">قائمة الوثائق المطلوبة</h3>
@@ -1976,6 +1985,37 @@ nav.tabs button.active{
   </div>
 </div>
 
+<div id="modal-settings" class="modal hidden">
+  <div class="box">
+    <h3>⚙️ بارامترات حسابي</h3>
+    <div id="set-info"></div>
+    <div class="form-btns" style="flex-direction:column;align-items:stretch;gap:8px">
+      <button class="btn" type="button" id="set-changepin">🔑 تغيير الرقم السري</button>
+      <button class="btn" type="button" id="set-link">🔗 ربط حسابي — واتساب وإيمايل</button>
+      <button class="btn gray" type="button" data-close>إغلاق</button>
+    </div>
+    <h4 style="margin:14px 0 6px">روابط الوكالة</h4>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="btn small secondary" href="https://www.facebook.com/profile.php?id=824203201311667" target="_blank" rel="noopener">فيسبوك</a>
+      <a class="btn small secondary" href="https://www.instagram.com/menouer.travel" target="_blank" rel="noopener">إنستغرام</a>
+      <a class="btn small secondary" href="https://menouertravel.com" target="_blank" rel="noopener">الموقع</a>
+      <a class="btn small secondary" href="https://wa.me/213799990207" target="_blank" rel="noopener">واتساب الوكالة</a>
+    </div>
+  </div>
+</div>
+
+<div id="modal-waremind" class="modal hidden">
+  <div class="box">
+    <h3>📤 تذكير موظف بالواتساب</h3>
+    <label class="flabel">الموظف</label><select id="war-emp" class="finput"></select>
+    <label class="flabel">نص التذكير</label><textarea id="war-text" class="finput" rows="4"></textarea>
+    <div class="form-btns">
+      <button class="btn green" type="button" id="war-send">فتح واتساب والإرسال</button>
+      <button class="btn gray" type="button" data-close>إلغاء</button>
+    </div>
+  </div>
+</div>
+
 <div id="modal-funding" class="modal hidden">
   <div class="box">
     <h3>استمارة طلب تمويل الصندوق</h3>
@@ -2051,7 +2091,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1505";
+const BUILD_ID = "20261207-1510";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2220,6 +2260,19 @@ $("#form-changepin").addEventListener("submit", async ev => {
 function saveSession() { sessionStorage.setItem("mt_session", JSON.stringify(me)); }
 function clearSession() { sessionStorage.removeItem("mt_session"); }
 $("#btn-logout").addEventListener("click", () => { me = null; clearSession(); $("#pin-input").value = ""; showLogin(); });
+$("#btn-settings") && $("#btn-settings").addEventListener("click", () => {
+  const box = $("#set-info");
+  if (box && me) box.innerHTML = "<p style='margin:4px 0'><strong>" + esc(me.name) + "</strong> — " + esc(me.job_title || "") + "</p><p class='muted' style='margin:4px 0'>الدور: " + esc(me.role || "") + " · رقم الموظف: " + me.id + "</p>" + (me.email ? "<p class='muted' style='margin:4px 0'>الإيميل: <span class='ltr'>" + esc(me.email) + "</span></p>" : "");
+  openModal("#modal-settings");
+});
+$("#set-changepin") && $("#set-changepin").addEventListener("click", () => { const m = $("#modal-settings"); if (m) m.classList.add("hidden"); const b = $("#btn-changepin"); if (b) b.click(); });
+$("#set-link") && $("#set-link").addEventListener("click", () => { const m = $("#modal-settings"); if (m) m.classList.add("hidden"); switchTab("home"); setTimeout(() => { const c = document.getElementById("home-link-card"); if (c) c.scrollIntoView({ behavior: "smooth" }); }, 350); });
+$("#war-send") && $("#war-send").addEventListener("click", () => {
+  const num = ($("#war-emp") || {}).value; const txt = ($("#war-text") || {}).value || "";
+  if (!num) { toast("ما كاش رقم واتساب لهذا الموظف"); return; }
+  const intl = String(num).replace(/\D/g, "").replace(/^0/, "213");
+  window.open("https://wa.me/" + intl + "?text=" + encodeURIComponent(txt), "_blank");
+});
 
 async function enterApp() {
   showView("#view-app");
@@ -2297,10 +2350,10 @@ const TABS = [
   { id: "commissions",   label: "العمولات",     show: () => false },
   { id: "reports",       label: "التقارير",     show: () => canTab("reports") },
   { id: "requests",      label: "طلبات البحث",  show: () => canTab("requests") },
-  { id: "notifications", label: "الإشعارات",    show: () => canTab("notifications") },
+  { id: "notifications", label: "الإشعارات",    show: () => false },
   { id: "hr",            label: "الموارد البشرية", show: () => canTab("hr") },
-  { id: "tenders",       label: "الصفقات",      show: () => canTab("tenders") },
-  { id: "tendersfeed",   label: "العروض",       show: () => canTab("tendersfeed") },
+  { id: "tenders",       label: "الصفقات والعقود", show: () => canTab("tenders") },
+  { id: "tendersfeed",   label: "العروض",       show: () => false },
   { id: "cahiers",       label: "دفاتر الشروط", show: () => canTab("cahiers") },
   { id: "archive",       label: "الأرشيف",      show: () => canTab("archive") },
   { id: "admin",         label: "الإدارة",      show: () => canTab("admin") }
@@ -2318,7 +2371,7 @@ function switchTab(id) {
   $$(".tabview").forEach(v => v.classList.add("hidden"));
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
-  ({ home: renderHome, quality: renderQuality, procedures: renderProcedures, evalquality: renderEvalQuality, marketing: renderMarketing, social: renderSocial, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
+  ({ home: () => { renderHome(); try { renderNotifications(); } catch (e) {} }, quality: renderQuality, procedures: renderProcedures, evalquality: renderEvalQuality, marketing: renderMarketing, social: renderSocial, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: () => { renderOffers(); try { renderTendersFeed(); } catch (e) {} },
      payments: () => { renderPayments(); try { renderCashbox(); } catch (e) {} try { renderSupplierPayments(); } catch (e) {} }, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
      notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
@@ -6623,10 +6676,19 @@ async function renderNotifications() {
       <div>${esc(n.message)}</div>
       <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
       ${n.type === "quality_question" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-notif-quality="${n.id}">❓ فتح أسئلتي والرد عليها</button></div>` : ""}
+      ${isManager() ? `<div style="margin-top:8px"><button class="btn small secondary" type="button" data-wa-remind="${n.id}">📤 تذكير موظف بالواتساب</button></div>` : ""}
       ${n.type === "hr_proposal" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-hr-reply="${n.id}">↩️ الرد على الاقتراح</button> <button class="btn small green" type="button" data-hr-approve="${n.id}">✅ موافق — ابدأ التوظيف</button><div id="hrreplybox-${n.id}" class="hidden" style="margin-top:8px"><textarea class="finput" id="hrreplytext-${n.id}" rows="2" placeholder="اكتب ردك لمدير الموارد البشرية..."></textarea><button class="btn small green" type="button" data-hr-replysend="${n.id}" style="margin-top:6px">إرسال الرد</button></div></div>` : ""}
       </div>
     </div>`).join("") : "<div class='empty'>لا توجد إشعارات غير مقروءة 🎉</div>");
   $$("#notifications-list [data-notif-quality]").forEach(b => b.addEventListener("click", () => openMyQuality(Number(b.dataset.notifQuality))));
+  $$("#notifications-list [data-wa-remind], #home-notifs [data-wa-remind]").forEach(b => b.addEventListener("click", () => {
+    const card = b.closest(".card"); const bodyEl = card ? card.querySelector("[id^='nbody-'] div") : null;
+    const txt = bodyEl ? bodyEl.textContent.trim() : "";
+    const sel = $("#war-emp");
+    if (sel) sel.innerHTML = (staff || []).filter(e => e.id !== me.id).map(e => { const num = e.phone || (empPerms(e).wa_number || "") || ({ 2: "0558470377", 4: "0673800963" })[e.id] || ""; return "<option value='" + esc(num) + "'" + (num ? "" : " disabled") + ">" + esc(e.name) + (num ? "" : " — ما كاش رقم واتساب") + "</option>"; }).join("");
+    const ta = $("#war-text"); if (ta) ta.value = "تذكير من المدير: " + txt;
+    openModal("#modal-waremind");
+  }));
   $$("#notifications-list [data-ntoggle]").forEach(h => h.addEventListener("click", async () => {
     const card = h.closest(".card"); const b = document.getElementById("nbody-" + h.dataset.ntoggle); if (!b || !card) return;
     const hid = b.classList.toggle("hidden"); const btn = h.querySelector("button"); if (btn) btn.textContent = hid ? "فتح ▼" : "إغلاق ▲";
@@ -6674,6 +6736,7 @@ $("#btn-read-all").addEventListener("click", async () => {
 let cacheOffers = [];
 let offersKindFilter = "all";
 async function renderOffers() {
+  { const fS = document.getElementById("tab-tendersfeed"), oS = document.getElementById("tab-offers"); if (fS && oS && fS.parentElement !== oS) { fS.classList.remove("tabview", "hidden"); oS.appendChild(fS); } }
   const body = $("#offers-body");
   if (!body) return;
   const sbody = $("#offers-study-body"); if (sbody) { sbody.innerHTML = ""; appendStudyTourism(sbody).catch(() => {}); }
@@ -6981,6 +7044,7 @@ function homeCollapse() {
   });
 }
 async function renderHome() {
+  { const nS = document.getElementById("tab-notifications"), hS = document.getElementById("tab-home"); if (nS && hS && nS.parentElement !== hS) { nS.classList.remove("tabview", "hidden"); hS.appendChild(nS); const hc = document.getElementById("home-notifs-card"); if (hc) hc.style.display = "none"; } }
   bindHomePeriod();
   initHomeMsg();
   renderMyQuestionnaires();
@@ -7082,6 +7146,7 @@ async function renderHome() {
         <div>${esc(n.message)}</div>
         <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
         ${n.type === "quality_question" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-notif-quality="${n.id}">❓ فتح أسئلتي والرد عليها</button></div>` : ""}
+      ${isManager() ? `<div style="margin-top:8px"><button class="btn small secondary" type="button" data-wa-remind="${n.id}">📤 تذكير موظف بالواتساب</button></div>` : ""}
         ${n.type === "hr_proposal" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-hr-reply="${n.id}">↩️ الرد على الاقتراح</button> <button class="btn small green" type="button" data-hr-approve="${n.id}">✅ موافق — ابدأ التوظيف</button><div id="hrreplybox-${n.id}" class="hidden" style="margin-top:8px"><textarea class="finput" id="hrreplytext-${n.id}" rows="2" placeholder="اكتب ردك لمدير الموارد البشرية..."></textarea><button class="btn small green" type="button" data-hr-replysend="${n.id}" style="margin-top:6px">إرسال الرد</button></div></div>` : ""}
       </div>`).join("") : "<p class='muted'>لا توجد إشعارات.</p>";
   } catch (e) { $("#home-notifs").innerHTML = ""; }
