@@ -2575,7 +2575,7 @@ function clientPaidInfo(c) {
 function renderClientsTable(list) {
   $("#clients-list").innerHTML = list.length ? `
     <div style="overflow-x:auto"><table class="btable">
-      <tr><th>الزبون</th><th>الهاتف</th><th>القناة</th><th>الاهتمام</th><th>تاريخ الطلب (من/إلى)</th><th>الشراء</th><th>البيع</th><th>الربح</th><th>حالة البيع</th><th>التذكير</th><th>التصنيف</th><th>المتابعة</th><th>مسند إلى</th><th>اتصال</th>${canAccount() ? "<th>الدفع والوصل</th>" : ""}</tr>
+      <tr><th>الزبون</th><th>الهاتف</th><th>القناة</th><th>الاهتمام</th><th>تاريخ الطلب (من/إلى)</th><th>الشراء</th><th>البيع</th><th>الباقي</th><th>الربح</th><th>حالة البيع</th><th>التذكير</th><th>التصنيف</th><th>المتابعة</th><th>مسند إلى</th><th>اتصال</th>${canAccount() ? "<th>الدفع والوصل</th>" : ""}</tr>
       ${list.slice(0, clientsShownCount).map(c => `<tr data-crow="${c.id}" style="cursor:pointer">
         <td><strong>${esc(fullName(c))}</strong></td>
         <td class="ltr">${esc(c.phone || "")}</td>
@@ -2583,7 +2583,7 @@ function renderClientsTable(list) {
         <td>${esc(c.interest || "")}</td>
         <td>${c.trip_from ? `<span class="ltr">${esc(c.trip_from)}${c.trip_to ? " / " + esc(c.trip_to) : ""}</span>` : "—"}</td>
         <td>${c.deal_buy != null ? fmt(c.deal_buy) : "—"}</td>
-        <td>${c.deal_sell != null ? fmt(c.deal_sell) : "—"}</td>
+        <td>${c.deal_sell != null ? fmt(c.deal_sell) : "—"}</td><td>${(() => { if (c.deal_sell == null) return "—"; const pi = clientPaidInfo(c); const rest = Number(c.deal_sell) - pi.paidSum; return rest > 0 ? `<strong style="color:#dc2626">${fmt(rest)}</strong>` : '<span style="color:#16a34a">مسدد ✓</span>'; })()}</td>
         <td>${c.deal_buy != null && c.deal_sell != null ? fmt(Number(c.deal_sell) - Number(c.deal_buy)) : "—"}</td>
         <td>${clientDealStatus(c)}</td>
         <td>${c.reminder_date ? `<span class="ltr">${esc(c.reminder_date)}</span>` : "—"}</td>
