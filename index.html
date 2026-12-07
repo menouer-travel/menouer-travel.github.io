@@ -4663,6 +4663,7 @@ async function renderMissions(targetBody) {
       const allC = await apiGet("clients?select=id,first_name,last_name,phone,interest,deal_sell,assigned_employee_id&deal_sell=not.is.null&limit=500") || [];
       owing = allC.map(c => ({ c, rest: Number(c.deal_sell) - clientPaidInfo(c).paidSum })).filter(x => x.rest > 0).sort((a, b) => b.rest - a.rest);
     } catch (e) {}
+    secOpenKeys.add("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن");
     body.innerHTML =
       sec("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن", owing.slice(0, 12).map(x => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(x.c))}</strong> — ${esc(x.c.interest || "")} — الباقي: <strong style="color:#dc2626">${fmt(x.rest)}</strong> <span class="muted">— عند: ${esc(staffName(x.c.assigned_employee_id))}</span></span>${waBtn(x.c.phone)}</div>`)) +
       sec("حجوزات أولية عالقة أكثر من 48 ساعة — تابعيها اليوم", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
