@@ -740,10 +740,6 @@ nav.tabs button.active{
 
     <section id="tab-clients" class="tabview hidden">
       <h2 class="viewtitle">سجل الزبائن</h2>
-      <div class="card hidden" id="sellers-card" style="border:1.5px solid var(--violet)">
-        <h3 style="margin-top:0">البائعات — مبيعات وعمولات كل وحدة</h3>
-        <div id="sellers-body"><p class="muted">جارٍ التحميل…</p></div>
-      </div>
       <div class="card" id="reactivation-card" style="border:1.5px solid var(--amber)">
         <h3 style="margin-top:0">إعادة التنشيط — حتى زبون ما يتنسى</h3>
         <div id="reactivation-body"></div>
@@ -800,6 +796,10 @@ nav.tabs button.active{
     <!-- المحاسبة -->
     <section id="tab-payments" class="tabview hidden">
       <h2 class="viewtitle">المحاسبة</h2>
+      <div class="card hidden" id="sellers-card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">البائعات — مبيعات وعمولات كل وحدة</h3>
+        <div id="sellers-body"><p class="muted">جارٍ التحميل…</p></div>
+      </div>
       <h2 class="viewtitle">دفعات بانتظار التسجيل</h2>
       <div id="payments-queue"></div>
       <div class="card"><h3>آخر الدفعات المسجلة</h3><div id="payments-recent"></div></div>
@@ -2023,7 +2023,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1475";
+const BUILD_ID = "20261207-1480";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2531,7 +2531,7 @@ async function renderSellerIcons() {
   sellers.forEach(s => { stats[s.id] = { all: { t: 0, p: 0, n: 0, c: 0 }, mon: { t: 0, p: 0, n: 0, c: 0 } }; });
   pays.forEach(p => {
     if (!p.bookings || p.bookings.stage === "cancelled") return;
-    const asgS = asgByClient[p.bookings.client_id]; const st = stats[(asgS && asgS !== 1) ? asgS : p.bookings.created_by_id];
+    const crS = p.bookings.created_by_id; const st = stats[crS] ? stats[crS] : stats[asgByClient[p.bookings.client_id]];
     if (!st) return;
     const t = Number(p.amount) || 0, pr = t - (Number(p.cost) || 0);
     st.all.t += t; st.all.p += pr; st.all.n += 1; st.all.c += Number(p.cost) || 0;
@@ -2561,7 +2561,7 @@ async function renderSellerIcons() {
         <div class="rowline"><span class="grow">مجموع المبيعات (الكل)</span><strong>${fmt(st.all.t)}</strong></div>
         <div class="rowline"><span class="grow">مجموع الربح (الكل)</span><strong>${fmt(st.all.p)}</strong></div>
         <div class="rowline"><span class="grow">مجموع عمولاتها (الكل)</span><strong style="color:#16a34a">${fmt(Math.round(st.all.p * rate / 100))}</strong></div>
-        <p class="muted" style="margin:6px 0 0">السجل لتحت يعرض غير زبائنها. العمولة تتحسب آليا من دفعات حجوزاتها: ${rate}% من الربح (المبلغ − التكلفة).</p>
+        <p class="muted" style="margin:6px 0 0">سجل الزبائن يعرض غير زبائنها. العمولة تتحسب آليا من دفعات الحجوزات اللي دارتها هي: ${rate}% من الربح (المبلغ − التكلفة).</p>
       </div>`;
     }
   }
@@ -2569,7 +2569,7 @@ async function renderSellerIcons() {
   body.querySelectorAll("[data-seller]").forEach(btn => btn.addEventListener("click", () => {
     const v = Number(btn.dataset.seller);
     sellerFilter = v === 0 ? null : v;
-    renderClients().catch(e => toast(e.message));
+    switchTab("clients");
   }));
 }
 let currentDetailClient = null;
@@ -5463,6 +5463,7 @@ async function renderSalaries() {
   initBulletin();
 }
 async function renderPayments() {
+  if (typeof renderSellerIcons === "function") renderSellerIcons().catch(() => {});
   await loadBookingsJoined();
   cachePayments = await apiGet("payments?select=*,bookings(service,specialty,trip_date,clients(first_name,last_name))&order=created_at.desc&limit=100");
   const queue = cacheBookings.filter(b => b.stage === "preliminary");
