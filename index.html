@@ -551,7 +551,7 @@ nav.tabs button.active{
       <div id="mkt-campaign"></div>
       <h3 style="margin:16px 0 8px">👥 زبناء القنوات — منين يجو الزبناء؟</h3>
       <div id="mkt-channels"><p class="muted">جارٍ التحميل…</p></div>
-      <h3 style="margin:16px 0 8px">روبوتات المديرية</h3>
+      <h3 style="margin:16px 0 8px">🤖 فريق التسويق الذكي — الروبوتات وأعمالهم</h3>
       <div id="mkt-robots"></div>
       <h3 style="margin:16px 0 8px">قائمة الجودة (ISO) — لكل منشور</h3>
       <div class="card" id="mkt-checklist"></div>
@@ -2019,7 +2019,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1425";
+const BUILD_ID = "20261207-1430";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -8473,12 +8473,20 @@ const MKT_ACCOUNTS = [
   { icon: "🛒", name: "واد كنيس (Ouedkniss)", handle: "ouedkniss.com", url: "https://www.ouedkniss.com", figure: "الحساب يُبنى", st: "wait", stLabel: "الحساب يُبنى", next: "إنشاء حساب الوكالة (كلمة السر عند المدير) ثم 3 إعلانات/أسبوع مجانا في قسم سياحة وسفر" }
 ];
 const MKT_ROBOTS = [
-  { name: "🤖 روبوت واتساب (Kapso)", rhythm: "24/24", mission: "يجاوب زبائن الواتساب، يقترح العروض من المنصة ويحوّل المهتمين للفريق" },
-  { name: "📝 روبوت النشر — فيسبوك", rhythm: "يومياً 19:20 (ما عدا الجمعة)", mission: "ينشر عرضاً حقيقياً من المنصة على الصفحة مع سؤال مفتوح ورابط wa.me" },
-  { name: "💬 روبوت تعليقات فيسبوك", rhythm: "كل 20 دقيقة", mission: "يرد على التعليقات، يلتقط أرقام الهواتف ويخلق زبائن جدد في المنصة" },
-  { name: "📣 روبوت البث (Broadcast)", rhythm: "يومياً 10:00", mission: "يجهّز حملات واتساب مخصصة للزبائن المهتمين، يسجّلها في المنصة ويحلل الردود والمداخيل" },
-  { name: "🔁 روبوت استرجاع الزبائن (Win-back)", rhythm: "كل ساعة", mission: "يعاود التواصل مع الزبائن اللي ما كملوش الحجز (J+2 / J+5 / J+10 / J+21)" },
-  { name: "👀 مراقب العروض الجديدة", rhythm: "كل 30 دقيقة", mission: "أي عرض جديد في المنصة يتغذّى بيه روبوت الواتساب فوراً ويتعلن عليه للفريق" }
+  { icon: "🧭", name: "المنسّق العام — Muse", role: "مدير الفريق", rhythm: "متواصل", st: "ok", stLabel: "يخدم", tasks: ["يوزع المهام على الروبوتات ويراجع جودة كل عمل", "يعرض على المدير موافقة واحدة («وافق») قبل النشر", "يربط الفريق بلوحة عروض المنصة — المصدر الوحيد للأسعار"] },
+  { icon: "🔍", name: "وكيل دراسة السوق والترندات", role: "البحث والتخطيط", rhythm: "أسبوعياً", st: "wip", stLabel: "قيد البناء", tasks: ["يرصد ترندات السفر والعمرة وعروض المنافسين", "يقترح مواضيع الريلز قبل ما تنتشر عند المنافسين"] },
+  { icon: "📝", name: "روبوت المحتوى والسيناريو", role: "الكتابة", rhythm: "كل 30 دقيقة", st: "ok", stLabel: "يخدم", tasks: ["يبني حزمة محتوى كاملة لكل عرض جديد يدخل المنصة", "يكتب نصوص المنشورات وسكريبتات الفيديو (عربي + فرنسي)"] },
+  { icon: "🎬", name: "إنتاج الفيديو", role: "المونتاج", rhythm: "عند كل عرض / ريل", st: "ok", stLabel: "يخدم", tasks: ["يحول السكريبت إلى فيديو جاهز: صوت + مونتاج + ترجمة", "فيديوهات عروض أطول وشاملة — تعرض على المدير قبل النشر"] },
+  { icon: "🎨", name: "التصاميم والصور", role: "الهوية البصرية", rhythm: "عند كل عرض", st: "ok", stLabel: "يخدم", tasks: ["ملصقات العروض بصورة حقيقية وشعار الوكالة", "أغلفة وصور الصفحات لكل الشركات"] },
+  { icon: "🎙️", name: "الصوت والتعليق", role: "الصوتيات", rhythm: "عند كل فيديو", st: "ok", stLabel: "يخدم", tasks: ["تعليق صوتي بالدارجة الجزائرية (صوت Sulafat المعتمد)", "البحث مستمر عن صوت أقرب لدارجة العاصمة"] },
+  { icon: "📅", name: "تقويم المحتوى الشهري", role: "البرمجة", rhythm: "شهرياً", st: "wip", stLabel: "قيد البناء", tasks: ["30 ريل في الشهر مخططة من عروض المنصة الحقيقية", "موافقة واحدة من المدير ثم الإنتاج والنشر آلياً"] },
+  { icon: "📤", name: "روبوت النشر — فيسبوك", role: "النشر المجدول", rhythm: "يومياً 19:20", st: "ok", stLabel: "يخدم", tasks: ["ينشر المحتوى المعتمد في موعده على الصفحة", "يراقب تكلفة الإعلانات ويوقفها عند السقف المحدد"] },
+  { icon: "💬", name: "روبوت تعليقات فيسبوك", role: "التفاعل", rhythm: "كل 20 دقيقة", st: "ok", stLabel: "يخدم", tasks: ["يرد على التعليقات باسم الصفحة في ثوانٍ", "يلتقط أرقام المهتمين ويخلق زبائن جدد في المنصة"] },
+  { icon: "🤖", name: "روبوت واتساب (Kapso)", role: "خدمة الزبائن", rhythm: "24/24 عند التفعيل", st: "wait", stLabel: "موقوف بأمر المدير", tasks: ["يجاوب زبائن الواتساب ويقترح العروض من المنصة", "يحوّل المهتمين للفريق — ردود قصيرة (جملة أو جملتين)"] },
+  { icon: "📣", name: "روبوت البث (Broadcast)", role: "الحملات", rhythm: "يومياً 10:00", st: "ok", stLabel: "يخدم", tasks: ["يجهّز حملات واتساب للزبائن المهتمين ويسجلها في المنصة", "يحلّل الردود والمداخيل لكل حملة"] },
+  { icon: "🔁", name: "روبوت استرجاع الزبائن", role: "المتابعة", rhythm: "كل ساعة", st: "ok", stLabel: "يخدم", tasks: ["يعاود التواصل مع اللي سألوا وما شراوش (J+2 / J+5 / J+10 / J+21)", "الرسائل تجهز في المنصة والموظفات يبعثوها من التطبيق"] },
+  { icon: "👀", name: "مراقب العروض الجديدة", role: "التغذية", rhythm: "كل 30 دقيقة", st: "ok", stLabel: "يخدم", tasks: ["أي عرض جديد في المنصة يتغذى بيه كامل الفريق فوراً", "يعلن للفريق بكل عرض جديد"] },
+  { icon: "🛡️", name: "مدير الروبوتات وخبير ISO", role: "المراقبة والجودة", rhythm: "يومياً 08:30 / 08:45", st: "ok", stLabel: "يخدم", tasks: ["يفحص صحة كل الروبوتات ويسمّي أي فشل في التقرير", "يراقب أسئلة الجودة والتراكم ويرسل التوجيهات"] }
 ];
 const MKT_CHECKLIST = [
   "السعر واضح في المنشور (ابتداءً من … دج) ومطابق لأسعار المنصة",
@@ -8510,9 +8518,19 @@ function renderMktAccounts() {
 function renderMktRobots() {
   const box = document.querySelector("#mkt-robots");
   if (!box) return;
-  box.innerHTML = MKT_ROBOTS.map(r =>
-    "<div class=\"card\" style=\"margin-bottom:8px\"><div style=\"display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap\"><strong>" + esc(r.name) + "</strong><span class=\"muted\">⏰ " + esc(r.rhythm) + "</span></div>" +
-    "<div class=\"muted\" style=\"margin-top:4px\">" + esc(r.mission) + "</div></div>").join("");
+  const flow = ["🔍 دراسة السوق", "📅 التقويم الشهري", "✅ موافقة المدير (مرة واحدة)", "📝 المحتوى", "🎬 الإنتاج", "📤 النشر المجدول", "💬 الردود والمتابعة", "📊 التقرير الأسبوعي"];
+  box.innerHTML =
+    "<div class=\"card\" style=\"border:2px solid var(--accent);margin-bottom:10px\">" +
+    "<div style=\"font-weight:800;font-size:16px\">🏢 شركة تسويق كاملة بالذكاء الاصطناعي — لفريق منور ترافل</div>" +
+    "<div class=\"muted\" style=\"margin-top:4px\">كل روبوت متخصص في خدمة، والمنسّق يجمعهم. المدير يوافق مرة واحدة («وافق») والباقي آلي. التكلفة: <strong>0 دج إضافية</strong> — الفريق يخدم على بنية المنصة الحالية.</div>" +
+    "<div style=\"margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center\">" + flow.map((f, i) => (i ? "<span class=\"muted\">←</span>" : "") + "<span style=\"background:var(--surface2,#f3efe7);border:1px solid var(--border);border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:700\">" + f + "</span>").join("") + "</div></div>" +
+    "<div style=\"display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px\">" +
+    MKT_ROBOTS.map(r =>
+      "<div class=\"card\" style=\"margin-bottom:0\">" +
+      "<div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:8px\"><strong style=\"font-size:15px\">" + r.icon + " " + esc(r.name) + "</strong>" + mktBadge(r.st, r.stLabel) + "</div>" +
+      "<div class=\"muted\" style=\"font-size:12.5px;margin-top:2px\">الدور: " + esc(r.role) + " · ⏰ " + esc(r.rhythm) + "</div>" +
+      "<div style=\"margin-top:6px\">" + (r.tasks || []).map(t => "<div style=\"padding:3px 0;border-bottom:1px solid #f0ebe2;font-size:13.5px\">• " + esc(t) + "</div>").join("") + "</div>" +
+      "</div>").join("") + "</div>";
 }
 function renderMktChecklist() {
   const box = document.querySelector("#mkt-checklist");
