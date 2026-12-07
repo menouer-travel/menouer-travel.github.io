@@ -796,46 +796,6 @@ nav.tabs button.active{
     <!-- المحاسبة -->
     <section id="tab-payments" class="tabview hidden">
       <h2 class="viewtitle">المحاسبة</h2>
-      <div class="card hidden" id="sellers-card" style="border:1.5px solid var(--violet)">
-        <h3 style="margin-top:0">البائعات — مبيعات وعمولات كل وحدة</h3>
-        <div id="sellers-body"><p class="muted">جارٍ التحميل…</p></div>
-      </div>
-      <h2 class="viewtitle">دفعات بانتظار التسجيل</h2>
-      <div id="payments-queue"></div>
-      <div class="card"><h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="payRecentToggle()"><span>آخر الدفعات المسجلة</span><button type="button" class="btn small" id="payrecent-tg">فتح ▼</button></h3><div id="payments-recent" class="hidden"></div></div>
-      <div class="card acct-only" style="border:1.5px solid var(--violet)">
-        <div class="rowline"><h3 class="grow" style="margin:0">قائمة الدخل — نتيجة الشهر</h3><label class="flabel" style="margin:0">الشهر</label><input id="inc-month" class="finput" type="month" style="max-width:190px"><button class="btn small secondary" type="button" id="inc-print">طباعة القائمة</button><button class="btn small secondary" type="button" id="inc-csv">تصدير Excel</button></div>
-        <div id="income-body" style="margin-top:8px"></div>
-      </div>
-      <div class="card acct-only">
-        <div class="rowline"><h3 class="grow" style="margin:0">سجل المبيعات — الزبائن والحجوزات والدفعات مرتبطة</h3><label class="flabel" style="margin:0">الشهر</label><input id="acct-month" class="finput" type="month" style="max-width:190px"><button type="button" class="btn small" id="accts-tg" onclick="acctSecToggle('acct-sales','accts-tg')">فتح ▼</button></div>
-        <div id="acct-sales" class="hidden" style="margin-top:8px"></div>
-      </div>
-      <div class="card acct-only">
-        <h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('acct-suppliers','acctsup-tg')"><span>الموردون — العروض والديون المستحقة لهم</span><button type="button" class="btn small" id="acctsup-tg">فتح ▼</button></h3>
-        <div id="acct-suppliers" class="hidden"></div>
-      </div>
-      <div id="cash-alert" class="acct-only" style="display:none;background:#fef2f2;border:1.5px solid #dc2626;color:#991b1b;border-radius:12px;padding:12px 14px;margin-bottom:12px;font-weight:700"></div>
-      <div class="card acct-only">
-        <h3>تقارير المحاسبة المالية للمدير</h3>
-        <p class="muted">الأرقام تتحسب أوتوماتيكيا من الدفعات والمصاريف — ضغطة وحدة والتقرير يوصل للمدير بإشعار.</p>
-        <div class="btnrow" style="flex-wrap:wrap">
-          <button class="btn small" type="button" data-freport="daily">إرسال تقرير اليوم</button>
-          <button class="btn small" type="button" data-freport="weekly">إرسال التقرير الأسبوعي</button>
-          <button class="btn small" type="button" data-freport="half_monthly">إرسال التقرير النصف شهري</button>
-          <button class="btn small" type="button" data-freport="monthly">إرسال التقرير الشهري</button>
-        </div>
-        <div class="muted" id="fin-reports-status" style="margin-top:8px"></div>
-      </div>
-      <div class="card acct-only">
-        <div class="rowline"><h3 class="grow" style="margin:0">الفواتير</h3><button class="btn small" type="button" id="btn-new-invoice">+ فاتورة جديدة</button></div>
-        <div id="invoices-list" style="margin-top:8px"></div>
-      </div>
-      <div class="card acct-only">
-        <div class="rowline"><h3 class="grow" style="margin:0">الديون</h3><button class="btn small" type="button" id="btn-new-debt">+ دين جديد</button></div>
-        <div id="debts-summary" style="margin-top:8px"></div>
-        <div id="debts-list"></div>
-      </div>
       <div id="fin-dash">
         <div class="card">
           <h3>لوحة المالية — اختر الفترة</h3>
@@ -860,6 +820,46 @@ nav.tabs button.active{
           <div id="expenses-list"></div>
         </div>
       </div>
+      <div class="card acct-only">
+        <div class="rowline"><h3 class="grow" style="margin:0">الفواتير</h3><button class="btn small" type="button" id="btn-new-invoice">+ فاتورة جديدة</button></div>
+        <div id="invoices-list" style="margin-top:8px"></div>
+      </div>
+      <div class="card acct-only">
+        <div class="rowline"><h3 class="grow" style="margin:0">الديون</h3><button class="btn small" type="button" id="btn-new-debt">+ دين جديد</button></div>
+        <div id="debts-summary" style="margin-top:8px"></div>
+        <div id="debts-list"></div>
+      </div>
+      <div class="card acct-only">
+        <h3>تقارير المحاسبة المالية للمدير</h3>
+        <p class="muted">الأرقام تتحسب أوتوماتيكيا من الدفعات والمصاريف — ضغطة وحدة والتقرير يوصل للمدير بإشعار.</p>
+        <div class="btnrow" style="flex-wrap:wrap">
+          <button class="btn small" type="button" data-freport="daily">إرسال تقرير اليوم</button>
+          <button class="btn small" type="button" data-freport="weekly">إرسال التقرير الأسبوعي</button>
+          <button class="btn small" type="button" data-freport="half_monthly">إرسال التقرير النصف شهري</button>
+          <button class="btn small" type="button" data-freport="monthly">إرسال التقرير الشهري</button>
+        </div>
+        <div class="muted" id="fin-reports-status" style="margin-top:8px"></div>
+      </div>
+      <div class="card hidden" id="sellers-card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">البائعات — مبيعات وعمولات كل وحدة</h3>
+        <div id="sellers-body"><p class="muted">جارٍ التحميل…</p></div>
+      </div>
+      <h2 class="viewtitle">دفعات بانتظار التسجيل</h2>
+      <div id="payments-queue"></div>
+      <div class="card"><h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="payRecentToggle()"><span>آخر الدفعات المسجلة</span><button type="button" class="btn small" id="payrecent-tg">فتح ▼</button></h3><div id="payments-recent" class="hidden"></div></div>
+      <div class="card acct-only" style="border:1.5px solid var(--violet)">
+        <div class="rowline"><h3 class="grow" style="margin:0">قائمة الدخل — نتيجة الشهر</h3><label class="flabel" style="margin:0">الشهر</label><input id="inc-month" class="finput" type="month" style="max-width:190px"><button class="btn small secondary" type="button" id="inc-print">طباعة القائمة</button><button class="btn small secondary" type="button" id="inc-csv">تصدير Excel</button><button type="button" class="btn small" id="inc-tg" onclick="acctSecToggle('income-body','inc-tg')">فتح ▼</button></div>
+        <div id="income-body" class="hidden" style="margin-top:8px"></div>
+      </div>
+      <div class="card acct-only">
+        <div class="rowline"><h3 class="grow" style="margin:0">سجل المبيعات — الزبائن والحجوزات والدفعات مرتبطة</h3><label class="flabel" style="margin:0">الشهر</label><input id="acct-month" class="finput" type="month" style="max-width:190px"><button type="button" class="btn small" id="accts-tg" onclick="acctSecToggle('acct-sales','accts-tg')">فتح ▼</button></div>
+        <div id="acct-sales" class="hidden" style="margin-top:8px"></div>
+      </div>
+      <div class="card acct-only">
+        <h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('acct-suppliers','acctsup-tg')"><span>الموردون — العروض والديون المستحقة لهم</span><button type="button" class="btn small" id="acctsup-tg">فتح ▼</button></h3>
+        <div id="acct-suppliers" class="hidden"></div>
+      </div>
+      <div id="cash-alert" class="acct-only" style="display:none;background:#fef2f2;border:1.5px solid #dc2626;color:#991b1b;border-radius:12px;padding:12px 14px;margin-bottom:12px;font-weight:700"></div>
     </section>
 
     <!-- الرواتب -->
@@ -2023,7 +2023,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1490";
+const BUILD_ID = "20261207-1495";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
