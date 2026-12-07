@@ -511,7 +511,7 @@ nav.tabs button.active{
         <div id="home-hot"><p class="muted">جارٍ التحميل…</p></div>
         <div id="home-hot-last" class="muted" style="margin-top:8px"></div>
       </div>
-      <div class="card">
+      <div class="card" id="home-notifs-card">
         <h3>آخر الإشعارات</h3>
         <div id="home-notifs"></div>
         <p style="margin-top:8px"><button class="btn small" type="button" id="home-goto-notifs">كل الإشعارات</button></p>
@@ -2019,7 +2019,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1445";
+const BUILD_ID = "20261207-1450";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6849,7 +6849,7 @@ function initHomeMsg() {
   });
 }
 function homeCollapse() {
-  ["home-radar-card", "myq-card", "home-msg-card", "home-link-card", "home-hot-card"].forEach(function (id) {
+  ["home-radar-card", "myq-card", "home-msg-card", "home-link-card", "home-hot-card", "home-notifs-card"].forEach(function (id) {
     var card = document.getElementById(id);
     if (!card || card.dataset.hc) return;
     var h3 = card.querySelector("h3");
@@ -8400,13 +8400,15 @@ function qAnsLogSectionHtml(all) {
   qAnsLogRows = (all || []).filter(q => q.answer).slice().sort((a, b) => String(b.answered_at || "").localeCompare(String(a.answered_at || "")));
   qAnsLogFilter = 0;
   qAnsLogShown = 50;
-  let h = "<div class=\"card\" id=\"answersLog\" style=\"margin-top:12px\"><h3 style=\"margin-top:0\">📜 سجل الردود <span class=\"muted\" style=\"font-size:13px\">(" + qAnsLogRows.length + " رد مسجل)</span></h3>";
+  let h = "<div class=\"card\" id=\"answersLog\" style=\"margin-top:12px\"><h3 style=\"margin-top:0;display:flex;justify-content:space-between;align-items:center;cursor:pointer\" onclick=\"qAnsToggle()\"><span>📜 سجل الردود <span class=\"muted\" style=\"font-size:13px\">(" + qAnsLogRows.length + " رد مسجل)</span></span><button type=\"button\" class=\"btn small\" id=\"qans-tg\">فتح ▼</button></h3>";
+  h += "<div id=\"qans-body\" class=\"hidden\">";
   h += "<div id=\"qans-chips\" style=\"display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px\"></div>";
   h += "<div id=\"qans-rows\"></div>";
   h += "<div id=\"qans-more\"></div>";
-  h += "</div>";
+  h += "</div></div>";
   return h;
 }
+function qAnsToggle() { const b = document.querySelector("#qans-body"); if (!b) return; const hid = b.classList.toggle("hidden"); const t = document.querySelector("#qans-tg"); if (t) t.textContent = hid ? "فتح ▼" : "إغلاق ▲"; }
 function qAnsRenderChips() {
   const box = document.querySelector("#qans-chips");
   if (!box) return;
@@ -8440,7 +8442,7 @@ function qAnsSetFilter(id) { qAnsLogFilter = id; qAnsLogShown = 50; qAnsRenderCh
 function qAnsMore() { qAnsLogShown += 50; qAnsRenderRows(); }
 /* ===== تنقّل مباشر لسجل الردود (بناء 1250): بلاطة الرئيسية وزر أعلى الجودة ===== */
 let qAnsScrollPending = false;
-function scrollToAnswersLog() { const el = document.querySelector("#answersLog"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
+function scrollToAnswersLog() { const b = document.querySelector("#qans-body"); if (b && b.classList.contains("hidden")) qAnsToggle(); const el = document.querySelector("#answersLog"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
 function openAnswersLog() { qAnsScrollPending = true; switchTab("quality"); }
 async function renderQualityManager(body) {
   const now = new Date();
