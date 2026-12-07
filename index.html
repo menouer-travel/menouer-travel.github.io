@@ -2023,7 +2023,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1455";
+const BUILD_ID = "20261207-1460";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -8419,26 +8419,33 @@ async function renderFiscaCard() {
   if (!me || Number(me.id) !== 10) { card.classList.add("hidden"); return; }
   card.classList.remove("hidden");
   const body = $("#home-fisca-body"); if (!body) return;
+  const now = new Date();
+  const period = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
+  const items = [
+    ["g50", "تصريح G50 الشهري"],
+    ["cnas", "تصريح CNAS الشهري — الأجور والتأمينات"],
+    ["assur", "تأمينات الموظفين — متابعة الاشتراكات والوصولات"],
+    ["echeances", "مراجعة آجال الشهر وإيداع الوصولات في الأرشيف"]
+  ];
   try {
-    const now = new Date();
-    const mStart = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-01";
-    const rows = await apiGet("payments?select=amount,cost,created_at&order=created_at.desc&limit=2000") || [];
-    const month = rows.filter(p => String(p.created_at || "") >= mStart);
-    const sum = (arr, k) => arr.reduce((t, p) => t + (Number(p[k]) || 0), 0);
-    const mAmt = sum(month, "amount"), mCost = sum(month, "cost");
-    const aAmt = sum(rows, "amount"), aCost = sum(rows, "cost");
-    const cell = (v, l) => `<div style="background:var(--surface-2,#f6f4ef);border:1px solid var(--line,#e5e0d5);border-radius:10px;padding:10px;text-align:center"><div style="font-size:19px;font-weight:800">${fmtNum(Math.round(v))} دج</div><div class="muted" style="font-size:12px">${l}</div></div>`;
-    body.innerHTML = `<p class="muted" style="margin:0 0 8px">أرقام هذا الشهر — هي مدخلات تصريحاتك (G50 والتصريحات الدورية). التفاصيل سطرًا بسطر في تبويب «المحاسبة».</p>
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px">
-        ${cell(mAmt, "مداخيل الشهر (المبيعات)")}
-        ${cell(mCost, "تكاليف الشهر (المشتريات)")}
-        ${cell(mAmt - mCost, "ربح الشهر")}
-        ${cell(month.length, "عدد عمليات الدفع هذا الشهر")}
-        ${cell(aAmt, "المداخيل الإجمالية المسجلة")}
-        ${cell(aAmt - aCost, "الربح الإجمالي المسجل")}
-      </div>
-      <p class="muted" style="margin:8px 0 0">📌 واجباتك وآجالك بالتفصيل في «📘 إجراءات منصبي» — منصب «المحاسبة — الفيسكاليتي والتصريحات والتأمينات».</p>`;
-  } catch (e) { body.innerHTML = "<p class='muted'>الأرقام ما تحملتش درك — أعد فتح الصفحة.</p>"; }
+    const rows = await apiGet("activity_log?select=*&axis=eq." + encodeURIComponent("FISCA-" + period) + "&order=created_at.desc&limit=100").catch(() => []) || [];
+    const done = {};
+    rows.forEach(r => { const k = String(r.activity || "").split(" — ")[0]; if (k && !done[k]) done[k] = r; });
+    body.innerHTML = `<p class="muted" style="margin:0 0 8px">تصريحات وواجبات شهر <strong>${period}</strong> — سجّلي إيداع كل تصريح فور إتمامه، والوصولات تُحفظ في الأرشيف.</p>`
+      + items.map(([k, label]) => done[k]
+        ? `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 4px;border-bottom:1px solid #eee"><span>${label}</span><span style="color:#0e5f66;font-weight:700">✅ تم — ${esc(done[k].log_date || "")}</span></div>`
+        : `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 4px;border-bottom:1px solid #eee"><span>${label}</span><button type="button" class="btn small" data-fisca-done="${k}">✔ سجّل الإيداع</button></div>`).join("")
+      + `<p class="muted" style="margin:10px 0 0">📌 السنوي: البيلان + تصريح IBS والتصريح السنوي DAS — التفاصيل والآجال الكاملة في «📘 إجراءات منصبي» (منصب المحاسبة — الفيسكاليتي والتصريحات والتأمينات). هذا الفضاء خاص بالتصريحات والتأمينات فقط.</p>`;
+    $$("#home-fisca-body [data-fisca-done]").forEach(btn => btn.addEventListener("click", async () => {
+      const k = btn.dataset.fiscaDone; const it = items.find(x => x[0] === k); if (!it) return;
+      btn.disabled = true;
+      try {
+        await apiPost("activity_log", { log_date: new Date().toISOString().slice(0, 10), axis: "FISCA-" + period, activity: k + " — " + it[1], party: null, channel: null, result: "تم الإيداع", next_step: null, created_by: me.id });
+        toast("تسجل الإيداع ✅");
+        renderFiscaCard();
+      } catch (e) { toast(e.message); btn.disabled = false; }
+    }));
+  } catch (e) { body.innerHTML = "<p class='muted'>القائمة ما تحملتش درك — أعد فتح الصفحة.</p>"; }
 }
 function qAnsToggle() { const b = document.querySelector("#qans-body"); if (!b) return; const hid = b.classList.toggle("hidden"); const t = document.querySelector("#qans-tg"); if (t) t.textContent = hid ? "فتح ▼" : "إغلاق ▲"; }
 function qAnsRenderChips() {
