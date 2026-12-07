@@ -572,6 +572,24 @@ nav.tabs button.active{
     <section id="tab-director" class="tabview hidden">
       <h2 class="viewtitle">📋 نشاط المدير</h2>
       <p class="muted">تقييم نشاط المدير العام بنفس قواعد الإيزو اللي تطبق على الفريق: أرقام حية من المنصة (واش خلق، واش عندو، واش جاوب)، سجل الإبداعات والأنظمة اللي بناها، وشبكة التقييم /100 — تتحدث وحدها مع كل فتح. (قسم خاص بالمدير فقط)</p>
+      <div class="card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">📊 أرقام الفترة — المدير</h3>
+        <div class="fin-filter">
+          <button class="btn small secondary" type="button" onclick="dirPreset('today')">اليوم</button>
+          <button class="btn small secondary" type="button" onclick="dirPreset('week')">هذا الأسبوع</button>
+          <button class="btn small secondary" type="button" onclick="dirPreset('half')">نصف الشهر</button>
+          <button class="btn small secondary" type="button" onclick="dirPreset('month')">هذا الشهر</button>
+          <button class="btn small secondary" type="button" onclick="dirPreset('quarter')">3 أشهر</button>
+          <button class="btn small secondary" type="button" onclick="dirPreset('halfyear')">نصف السنة</button>
+          <button class="btn small secondary" type="button" onclick="dirPreset('year')">هذه السنة</button>
+        </div>
+        <div class="fin-filter">
+          <label class="flabel" style="margin:0">من</label><input type="date" id="dirp-from" class="finput">
+          <label class="flabel" style="margin:0">إلى</label><input type="date" id="dirp-to" class="finput">
+          <button class="btn small" type="button" onclick="dirCustom()">عرض</button>
+        </div>
+        <div class="kpis" id="dirp-cards" style="margin-top:8px"></div>
+      </div>
       <h3 style="margin:14px 0 8px">أرقام المدير — مباشرة من المنصة</h3>
       <div class="kpis" id="dir-kpis"><p class="muted" style="padding:6px">جارٍ التحميل…</p></div>
       <div id="dir-follow"></div>
@@ -859,6 +877,10 @@ nav.tabs button.active{
         <h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('acct-suppliers','acctsup-tg')"><span>الموردون — العروض والديون المستحقة لهم</span><button type="button" class="btn small" id="acctsup-tg">فتح ▼</button></h3>
         <div id="acct-suppliers" class="hidden"></div>
       </div>
+      <div class="card acct-only">
+        <h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('supp-pays','supppay-tg')"><span>تسديد الموردين — كل تسديدة عندها وصل دفع</span><button type="button" class="btn small" id="supppay-tg">فتح ▼</button></h3>
+        <div id="supp-pays" class="hidden"></div>
+      </div>
       <div id="cash-alert" class="acct-only" style="display:none;background:#fef2f2;border:1.5px solid #dc2626;color:#991b1b;border-radius:12px;padding:12px 14px;margin-bottom:12px;font-weight:700"></div>
     </section>
 
@@ -1085,7 +1107,7 @@ nav.tabs button.active{
           <input class="finput" type="date" id="cb-to" style="max-width:150px" aria-label="إلى">
           <button class="btn small" type="button" id="cb-apply">تطبيق الفترة</button>
         </div>
-        <div class="kpis" id="cashbox-cards"><p class="muted" style="padding:6px">جاري تحميل الصندوق…</p></div>
+        <div id="cashbox-cards"><p class="muted" style="padding:6px">جاري تحميل الصندوق…</p></div>
         <div class="rowline" style="flex-wrap:wrap;gap:6px;margin:10px 0;padding:9px;border:1px dashed var(--border);border-radius:10px">
           <strong>الأرصدة الافتتاحية:</strong>
           <span class="muted">الصندوق (المبلغ اللي عندك فعليا):</span><input class="finput" type="number" id="open-cash" style="max-width:140px" placeholder="دج">
@@ -1094,10 +1116,10 @@ nav.tabs button.active{
           <span class="muted">الرصيد الحالي = الافتتاحي + المداخيل − المصاريف.</span>
         </div>
         <div id="cashbox-oblig"></div>
-        <h4 style="margin:14px 0 6px">حركة الصندوق (نقدا) — المداخيل والمصاريف مع الرصيد الجاري</h4>
-        <div id="cashbox-ledger"><p class="muted" style="padding:6px">جاري تحميل الحركة…</p></div>
-        <h4 style="margin:16px 0 6px">حركة البنك — الدفعات البنكية والأعباء البنكية مع الرصيد الجاري</h4>
-        <div id="cashbox-ledger-bank"><p class="muted" style="padding:6px">جاري تحميل حركة البنك…</p></div>
+        <h4 style="margin:14px 0 6px;display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('cashbox-ledger','cbled-tg')"><span>حركة الصندوق (نقدا) — المداخيل والمصاريف مع الرصيد الجاري</span><button type="button" class="btn small" id="cbled-tg">فتح ▼</button></h4>
+        <div id="cashbox-ledger" class="hidden"><p class="muted" style="padding:6px">جاري تحميل الحركة…</p></div>
+        <h4 style="margin:16px 0 6px;display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('cashbox-ledger-bank','cbbank-tg')"><span>حركة البنك — الدفعات البنكية والأعباء البنكية مع الرصيد الجاري</span><button type="button" class="btn small" id="cbbank-tg">فتح ▼</button></h4>
+        <div id="cashbox-ledger-bank" class="hidden"><p class="muted" style="padding:6px">جاري تحميل حركة البنك…</p></div>
       </div>
     </section>
 
@@ -1960,6 +1982,8 @@ nav.tabs button.active{
     <form id="form-funding">
       <label class="flabel">المبلغ المطلوب (دج)</label>
       <input id="fund-amount" class="finput" type="number" min="1" step="any" required>
+      <label class="flabel">مصدر التمويل</label>
+      <select id="fund-source" class="finput"><option value="internal">تمويل داخلي — من مبيعات الوكالة</option><option value="external">تمويل خارجي</option></select>
       <label class="flabel">الملاحظة (علاش التمويل؟)</label>
       <input id="fund-note" class="finput" type="text" placeholder="مثال: تحضير رواتب الموظفين">
       <div class="form-btns">
@@ -2027,7 +2051,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1500";
+const BUILD_ID = "20261207-1505";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2269,7 +2293,7 @@ const TABS = [
   { id: "offers",        label: "عروض الوكالة", show: () => canTab("offers") },
   { id: "payments",      label: "المحاسبة",     show: () => canTab("payments") },
   { id: "salaries",      label: "الرواتب",      show: () => canTab("salaries") },
-  { id: "cashbox",       label: "الصندوق",      show: () => canTab("cashbox") },
+  { id: "cashbox",       label: "الصندوق",      show: () => false },
   { id: "commissions",   label: "العمولات",     show: () => false },
   { id: "reports",       label: "التقارير",     show: () => canTab("reports") },
   { id: "requests",      label: "طلبات البحث",  show: () => canTab("requests") },
@@ -2295,7 +2319,7 @@ function switchTab(id) {
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
   ({ home: renderHome, quality: renderQuality, procedures: renderProcedures, evalquality: renderEvalQuality, marketing: renderMarketing, social: renderSocial, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: renderOffers,
-     payments: renderPayments, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
+     payments: () => { renderPayments(); try { renderCashbox(); } catch (e) {} try { renderSupplierPayments(); } catch (e) {} }, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
      notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
   refreshNotifBadge();
@@ -5446,7 +5470,8 @@ $("#form-funding").addEventListener("submit", async ev => {
   const note = $("#fund-note").value.trim();
   if (!amount) { toast("دخلي المبلغ المطلوب"); return; }
   try {
-    await apiPost("funding_requests", { amount, note: note || null, requested_by_id: me.id, status: "pending" });
+    const srcLbl = ($("#fund-source") && $("#fund-source").value === "external") ? "تمويل خارجي" : "تمويل داخلي — من المبيعات";
+    await apiPost("funding_requests", { amount, note: srcLbl + (note ? " — " + note : ""), requested_by_id: me.id, status: "pending" });
     await notify(managers(), "funding_request", "وصل طلب تمويل صندوق من " + me.name + ": المبلغ " + fmt(amount) + (note ? " — الملاحظة: " + note : "") + ". الطلب يستنى اعتمادك في رادار المتابعة.", null, null);
     toast("تبعث طلب التمويل للمدير");
     closeModal(ev.target); refreshNotifBadge();
@@ -5486,6 +5511,7 @@ async function renderSalaries() {
   initBulletin();
 }
 async function renderPayments() {
+  { const cbS = document.getElementById("tab-cashbox"), pS = document.getElementById("tab-payments"); if (cbS && pS && cbS.parentElement !== pS) { cbS.classList.remove("tabview", "hidden"); pS.appendChild(cbS); } }
   if (typeof renderSellerIcons === "function") renderSellerIcons().catch(() => {});
   await loadBookingsJoined();
   cachePayments = await apiGet("payments?select=*,bookings(service,specialty,trip_date,clients(first_name,last_name))&order=created_at.desc&limit=100");
@@ -6030,6 +6056,31 @@ function renderFinance() {
   }
 }
 let cbRange = null;
+function supplierReceiptHtml(p) {
+  const svc = ((p.bookings || {}).service || "خدمة");
+  const cl = p.bookings && p.bookings.clients ? fullName(p.bookings.clients) : "";
+  return "<div dir=\"rtl\" style=\"font-family:sans-serif;max-width:680px;margin:0 auto;color:#111;background:#fff;padding:14px\">" +
+    "<h2 style=\"text-align:center;color:#1e40af;margin:6px 0\">وصل تسديد مورد — Menouer Travel</h2>" +
+    "<p style=\"text-align:center\" class=\"muted\">براقي، الجزائر — واتساب 0799 99 02 07</p>" +
+    "<table style=\"width:100%;font-size:14.5px;border-collapse:collapse;margin-top:14px\">" +
+    "<tr><td style=\"padding:8px;border:1px solid #bbb;width:35%\"><strong>التاريخ</strong></td><td style=\"padding:8px;border:1px solid #bbb\"><span class=\"ltr\">" + esc(String(p.created_at).slice(0, 10)) + "</span></td></tr>" +
+    "<tr><td style=\"padding:8px;border:1px solid #bbb\"><strong>الخدمة</strong></td><td style=\"padding:8px;border:1px solid #bbb\">" + esc(svc) + (cl ? " — الزبون: " + esc(cl) : "") + "</td></tr>" +
+    "<tr><td style=\"padding:8px;border:1px solid #bbb\"><strong>المبلغ المسدد للمورد</strong></td><td style=\"padding:8px;border:1px solid #bbb\"><strong>" + fmt(Number(p.cost)) + "</strong></td></tr>" +
+    "<tr><td style=\"padding:8px;border:1px solid #bbb\"><strong>طريقة الدفع</strong></td><td style=\"padding:8px;border:1px solid #bbb\">" + (p.method === "bank" ? "بنك / تحويل" : "نقدا") + "</td></tr>" +
+    (p.receipt_number ? "<tr><td style=\"padding:8px;border:1px solid #bbb\"><strong>رقم وصل الزبون</strong></td><td style=\"padding:8px;border:1px solid #bbb\">" + esc(p.receipt_number) + "</td></tr>" : "") +
+    "</table>" +
+    "<p style=\"margin-top:12px;font-size:13px\">هذا الوصل يثبت أن الوكالة سددت تكلفة هذه الخدمة للمورد.</p>" +
+    "<div style=\"display:flex;justify-content:space-between;margin-top:34px\"><span>المحاسبة — الإمضاء: ........................</span><span>المدير — مصادقة: ........................</span></div></div>";
+}
+async function renderSupplierPayments() {
+  const box = $("#supp-pays"); if (!box) return;
+  try {
+    const rows = (await apiGet("payments?select=id,amount,cost,method,created_at,receipt_number,bookings(service,clients(first_name,last_name))&order=created_at.desc&limit=1000") || []).filter(p => Number(p.cost) > 0);
+    window.__supPays = rows;
+    box.innerHTML = rows.length ? rows.map((p, i) => "<div class=\"rowline\" style=\"padding:10px 0;border-bottom:2px solid var(--border)\"><span class=\"muted ltr\">" + esc(String(p.created_at).slice(0, 10)) + "</span><span class=\"grow\">" + esc(((p.bookings || {}).service || "خدمة")) + (p.bookings && p.bookings.clients ? " — " + esc(fullName(p.bookings.clients)) : "") + "</span><span class=\"badge\">" + (p.method === "bank" ? "بنك/تحويل" : "نقدا") + "</span><strong>" + fmt(Number(p.cost)) + "</strong><button class=\"btn small secondary\" type=\"button\" data-suprec=\"" + i + "\">🧾 وصل الدفع</button></div>").join("") : "<p class='muted'>ما كاش تسديدات موردين مسجلة.</p>";
+    $$("#supp-pays [data-suprec]").forEach(btn => btn.addEventListener("click", () => { const p = (window.__supPays || [])[Number(btn.dataset.suprec)]; if (p) openPrintDoc("وصل تسديد مورد", supplierReceiptHtml(p)); }));
+  } catch (e) { box.innerHTML = "<p class='muted'>تسديدات الموردين ما تحملتش.</p>"; }
+}
 async function renderCashbox() {
   try {
     cachePaymentsAll = await apiGet("payments?select=*,bookings(service,specialty,created_by_id,stage,client_id)&order=created_at.desc&limit=1000") || [];
@@ -6055,11 +6106,17 @@ async function renderCashbox() {
     else ab.innerHTML = "";
   }
   $("#cashbox-cards").innerHTML =
+    "<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:12px\">" +
+    "<div><h4 style=\"margin:2px 0 8px\">الأصول — اللي عندنا</h4><div class=\"kpis\" style=\"grid-template-columns:1fr\">" +
     finCard("cash", "رصيد الصندوق النقدي الحالي", cashBal, "كامل المداخيل النقدية − كامل المصاريف النقدية") +
     finCard("bank", "رصيد البنك الحالي", bankBal, "الدفعات البنكية − الأعباء البنكية") +
     finCard("chart", "مداخيل نقدية — الفترة", inSum, cashPays.length + " دفعة في الفترة") +
+    "</div></div>" +
+    "<div><h4 style=\"margin:2px 0 8px\">الخصوم — اللي خرج</h4><div class=\"kpis\" style=\"grid-template-columns:1fr\">" +
     finCard("receipt", "مصاريف نقدية — الفترة", outSum, (cashExps.length + cashPays.filter(p => Number(p.cost) > 0).length) + " مصروف ودفع مورد في الفترة") +
-    finCard("profit", "صافي الفترة النقدي", inSum - outSum, "مداخيل الفترة − مصاريف الفترة");
+    finCard("profit", "صافي الفترة النقدي", inSum - outSum, "مداخيل الفترة − مصاريف الفترة") +
+    "</div></div></div>" +
+    "<div class=\"kpis\" style=\"margin-top:10px\">" + finCard("profit", "مجموع الصندوق — الباقي الكلي", cashBal + bankBal, "الرصيد النقدي + رصيد البنك") + "</div>";
   const ocEl = $("#open-cash"), obEl = $("#open-bank");
   if (ocEl && document.activeElement !== ocEl) ocEl.value = openCash || "";
   if (obEl && document.activeElement !== obEl) obEl.value = openBank || "";
@@ -9164,7 +9221,50 @@ async function renderProcedures() {
     `<p class="muted" style="margin-top:12px">المرجع: نظام الجودة ISO 9001 — هاد الإجراءات جزء من الوثائق المضبوطة للوكالة.</p></div>`;
 }
 
+let dirRange = null;
+function dirPreset(name) {
+  const now = new Date(); const s = d => finDateStr(d); let f; const t = s(now);
+  if (name === "today") f = t;
+  else if (name === "week") { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 1) % 7)); f = s(d); }
+  else if (name === "half") f = s(new Date(now.getFullYear(), now.getMonth(), now.getDate() <= 15 ? 1 : 16));
+  else if (name === "quarter") { const d = new Date(now.getFullYear(), now.getMonth() - 2, 1); f = s(d); }
+  else if (name === "halfyear") { const d = new Date(now.getFullYear(), now.getMonth() - 5, 1); f = s(d); }
+  else if (name === "year") f = s(new Date(now.getFullYear(), 0, 1));
+  else f = s(new Date(now.getFullYear(), now.getMonth(), 1));
+  dirRange = { from: f, to: t };
+  const fe = $("#dirp-from"), te = $("#dirp-to"); if (fe) fe.value = f; if (te) te.value = t;
+  dirPeriodRender();
+}
+function dirCustom() {
+  const f = ($("#dirp-from") || {}).value, t = ($("#dirp-to") || {}).value;
+  if (f && t) { dirRange = { from: f, to: t }; dirPeriodRender(); }
+}
+async function dirPeriodRender() {
+  const box = $("#dirp-cards"); if (!box) return;
+  if (!dirRange) { dirPreset("month"); return; }
+  const from = dirRange.from, toNext = finDateStr(new Date(new Date(dirRange.to + "T12:00:00").getTime() + 864e5));
+  box.innerHTML = "<p class='muted' style='padding:6px'>جارٍ الحساب…</p>";
+  try {
+    const pays = await apiGet("payments?select=amount,cost,created_at&created_at=gte." + from + "T00:00:00&created_at=lt." + toNext + "T00:00:00&limit=1000") || [];
+    const exps = await apiGet("expenses?select=amount,spent_on&spent_on=gte." + from + "&spent_on=lt." + toNext + "&limit=500") || [];
+    const cls = await apiGet("clients?select=id,created_at&created_at=gte." + from + "T00:00:00&created_at=lt." + toNext + "T00:00:00&limit=1000") || [];
+    const bks = await apiGet("bookings?select=id,created_at&created_at=gte." + from + "T00:00:00&created_at=lt." + toNext + "T00:00:00&limit=1000") || [];
+    const inSum = pays.reduce((s, p) => s + Number(p.amount || 0), 0);
+    const costSum = pays.reduce((s, p) => s + Number(p.cost || 0), 0);
+    const expSum = exps.reduce((s, e) => s + Number(e.amount || 0), 0);
+    const profit = inSum - costSum;
+    box.innerHTML =
+      finCard("chart", "المداخيل — الفترة", inSum, pays.length + " دفعة") +
+      finCard("cash", "منها رأس مال الموردين", costSum, "ترجع للموردين") +
+      finCard("profit", "ربح الوكالة", profit, "المداخيل − تكاليف الموردين") +
+      finCard("receipt", "المصاريف والأعباء", expSum, exps.length + " مصروف") +
+      finCard("bank", "الصافي بعد المصاريف", profit - expSum, "الربح − المصاريف (قبل الرواتب)") +
+      finCard("clients", "زبائن جدد", cls.length, "في الفترة") +
+      finCard("bookings", "حجوزات جديدة", bks.length, "في الفترة");
+  } catch (e) { box.innerHTML = "<p class='muted'>أرقام الفترة ما تحملتش.</p>"; }
+}
 async function renderDirector() {
+  try { if (!window.__dirInit) { window.__dirInit = 1; dirPreset("month"); } else { await dirPeriodRender(); } } catch (e) {}
   renderDirScores();
   renderDirCreations();
   renderDirAssistants();
