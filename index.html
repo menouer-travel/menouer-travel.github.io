@@ -4660,13 +4660,11 @@ async function renderMissions(targetBody) {
     const sec = (title, items) => secBoxHtml(title, items);
     let owing = [];
     try {
-      const debts = await apiGet("debts?select=*&limit=300") || [];
-      const allC = await apiGet("clients?select=id,first_name,last_name,phone&limit=1000") || [];
-      const cById = {}; allC.forEach(c => { cById[c.id] = c; });
-      owing = debts.filter(d => d.direction === "receivable" && (Number(d.amount_total) - Number(d.amount_paid)) > 0).map(d => ({ d, rest: Number(d.amount_total) - Number(d.amount_paid), cl: d.client_id ? cById[d.client_id] : null })).sort((a, b) => String(a.d.due_date || "9999") < String(b.d.due_date || "9999") ? -1 : 1);
+      const allC = await apiGet("clients?select=id,first_name,last_name,phone,interest,deal_sell,assigned_employee_id&deal_sell=not.is.null&limit=500") || [];
+      owing = allC.map(c => ({ c, rest: Number(c.deal_sell) - clientPaidInfo(c).paidSum })).filter(x => x.rest > 0).sort((a, b) => b.rest - a.rest);
     } catch (e) {}
     body.innerHTML =
-      sec("💰 بواقي الزبائن — ديون للتحصيل", owing.slice(0, 10).map(x => { const msg = "السلام عليكم " + (x.cl ? fullName(x.cl) : x.d.party_name) + "، معاك وكالة منور ترافل. تذكير بخصوص مبلغ مستحق للوكالة: الباقي " + fmt(x.rest) + (x.d.label ? " — " + x.d.label : "") + (x.d.due_date ? "، وتاريخ التسديد " + x.d.due_date : "") + ". شكرا لتفهمك، ومرحبا بيك في أي وقت."; const wa = x.cl && x.cl.phone ? "https://wa.me/" + waPhone(x.cl.phone) + "?text=" + encodeURIComponent(msg) : ""; return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(x.d.party_name)}</strong>${x.d.label ? " — " + esc(x.d.label) : ""} — الباقي: <strong style="color:#dc2626">${fmt(x.rest)}</strong>${x.d.due_date ? ` — الاستحقاق <span class="ltr">${esc(x.d.due_date)}</span>` : ""}</span>${wa ? `<a class="btn small green" target="_blank" rel="noopener" href="${wa}">واتساب الزبون</a>` : ""}</div>`; })) +
+      sec("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن", owing.slice(0, 12).map(x => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(x.c))}</strong> — ${esc(x.c.interest || "")} — الباقي: <strong style="color:#dc2626">${fmt(x.rest)}</strong> <span class="muted">— عند: ${esc(staffName(x.c.assigned_employee_id))}</span></span>${waBtn(x.c.phone)}</div>`)) +
       sec("حجوزات أولية عالقة أكثر من 48 ساعة — تابعيها اليوم", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
       sec("دفعات مسجلة تستنى تأكيدك للبيع النهائي", paidWait.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span><span class="muted">من تبويب الحجوزات: تأكيد البيع النهائي</span></div>`)) +
       sec("زبائن «الأكثر أهمية» بلا حجز — اتصلي بيهم", topClients.map(c => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}</span>${waBtn(c.phone)}</div>`)) +
