@@ -516,6 +516,10 @@ nav.tabs button.active{
         <div id="home-notifs"></div>
         <p style="margin-top:8px"><button class="btn small" type="button" id="home-goto-notifs">كل الإشعارات</button></p>
       </div>
+      <div class="card hidden" id="home-fisca-card" style="border:1.5px solid var(--gold-line)">
+        <h3 style="margin-top:0">🧾 فضاء الفيسكاليتي والتصريحات — خاص بصابرينة</h3>
+        <div id="home-fisca-body"><p class="muted">جارٍ التحميل…</p></div>
+      </div>
       <div class="card hidden" id="home-command-card" style="border:1.5px solid var(--gold-line)">
         <h3 style="margin-top:0">🏛️ مركز القيادة</h3>
         <div id="home-command-btns" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px"></div>
@@ -2019,7 +2023,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1450";
+const BUILD_ID = "20261207-1455";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6849,7 +6853,7 @@ function initHomeMsg() {
   });
 }
 function homeCollapse() {
-  ["home-radar-card", "myq-card", "home-msg-card", "home-link-card", "home-hot-card", "home-notifs-card"].forEach(function (id) {
+  ["home-radar-card", "myq-card", "home-msg-card", "home-link-card", "home-hot-card", "home-notifs-card", "home-fisca-card"].forEach(function (id) {
     var card = document.getElementById(id);
     if (!card || card.dataset.hc) return;
     var h3 = card.querySelector("h3");
@@ -7009,6 +7013,7 @@ async function renderHome() {
   nav.innerHTML = TABS.filter(t => t.show() && t.id !== "home").map(t => `<button class="btn secondary" type="button" data-goto="${t.id}" style="padding:14px 8px;position:relative">${t.id === "quality" ? "❓ أسئلة الجودة" : t.label}${t.id === "notifications" ? '<span class="nbadge js-notif-badge hidden">0</span>' : ""}${t.id === "quality" ? '<span class="nbadge js-quality-badge hidden">0</span>' : ""}</button>`).join("");
   $$("#home-nav [data-goto]").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.goto)));
   renderQualityBadge();
+  renderFiscaCard();
   const rb = $("#home-radar-body");
   if (rb) {
     try { await renderMissions(rb); }
@@ -8407,6 +8412,33 @@ function qAnsLogSectionHtml(all) {
   h += "<div id=\"qans-more\"></div>";
   h += "</div></div>";
   return h;
+}
+/* ===== 🧾 فضاء الفيسكاليتي — صابرينة فقط (بناء 1455): أرقام الفترة مدخلات لتصريحاتها ===== */
+async function renderFiscaCard() {
+  const card = $("#home-fisca-card"); if (!card) return;
+  if (!me || Number(me.id) !== 10) { card.classList.add("hidden"); return; }
+  card.classList.remove("hidden");
+  const body = $("#home-fisca-body"); if (!body) return;
+  try {
+    const now = new Date();
+    const mStart = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-01";
+    const rows = await apiGet("payments?select=amount,cost,created_at&order=created_at.desc&limit=2000") || [];
+    const month = rows.filter(p => String(p.created_at || "") >= mStart);
+    const sum = (arr, k) => arr.reduce((t, p) => t + (Number(p[k]) || 0), 0);
+    const mAmt = sum(month, "amount"), mCost = sum(month, "cost");
+    const aAmt = sum(rows, "amount"), aCost = sum(rows, "cost");
+    const cell = (v, l) => `<div style="background:var(--surface-2,#f6f4ef);border:1px solid var(--line,#e5e0d5);border-radius:10px;padding:10px;text-align:center"><div style="font-size:19px;font-weight:800">${fmtNum(Math.round(v))} دج</div><div class="muted" style="font-size:12px">${l}</div></div>`;
+    body.innerHTML = `<p class="muted" style="margin:0 0 8px">أرقام هذا الشهر — هي مدخلات تصريحاتك (G50 والتصريحات الدورية). التفاصيل سطرًا بسطر في تبويب «المحاسبة».</p>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px">
+        ${cell(mAmt, "مداخيل الشهر (المبيعات)")}
+        ${cell(mCost, "تكاليف الشهر (المشتريات)")}
+        ${cell(mAmt - mCost, "ربح الشهر")}
+        ${cell(month.length, "عدد عمليات الدفع هذا الشهر")}
+        ${cell(aAmt, "المداخيل الإجمالية المسجلة")}
+        ${cell(aAmt - aCost, "الربح الإجمالي المسجل")}
+      </div>
+      <p class="muted" style="margin:8px 0 0">📌 واجباتك وآجالك بالتفصيل في «📘 إجراءات منصبي» — منصب «المحاسبة — الفيسكاليتي والتصريحات والتأمينات».</p>`;
+  } catch (e) { body.innerHTML = "<p class='muted'>الأرقام ما تحملتش درك — أعد فتح الصفحة.</p>"; }
 }
 function qAnsToggle() { const b = document.querySelector("#qans-body"); if (!b) return; const hid = b.classList.toggle("hidden"); const t = document.querySelector("#qans-tg"); if (t) t.textContent = hid ? "فتح ▼" : "إغلاق ▲"; }
 function qAnsRenderChips() {
