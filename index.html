@@ -2019,7 +2019,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1420";
+const BUILD_ID = "20261207-1425";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7849,7 +7849,7 @@ async function renderCahiers() {
     <tr><th>المرجع</th><th>المناقصة</th><th>الولاية</th><th>تاريخ البداية</th><th>تاريخ النهاية</th><th>طريقة استلام الدفتر</th><th>مبلغ الدفتر</th><th>طريقة الدفع</th><th>رقم الحساب</th><th>الإيميل</th><th>رقم الهاتف</th><th>دفتر الشروط</th><th>التحليل</th></tr>
     ${rows.map(t => `<tr>
       <td>${t.reference ? `<span dir="ltr">${esc(t.reference)}</span>` : "—"}</td>
-      <td><strong>${esc(t.title)}</strong>${t.client_org ? `<br><span class="muted">${esc(t.client_org)}</span>` : ""}${[1, 4, 6].includes(me.id) ? `<div style="margin-top:4px"><button class="btn small secondary" type="button" data-ch-steps="${t.id}" style="font-size:.82em;padding:2px 8px">📋 الخطوات</button></div>` : ""}</td>
+      <td><strong>${esc(t.title)}</strong>${t.client_org ? `<br><span class="muted">${esc(t.client_org)}</span>` : ""}${[1, 4, 6].includes(me.id) ? `<div style="margin-top:4px"><button class="btn small secondary" type="button" data-ch-steps="${t.id}" style="font-size:.82em;padding:2px 8px">📋 الخطوات</button> <button class="btn small secondary" type="button" data-ch-del="${t.id}" style="font-size:.82em;padding:2px 8px;color:#c0392b">🗑 حذف</button></div>` : ""}</td>
       <td>${esc(t.wilaya || "—")}</td>
       <td>${t.offer_date ? `<span dir="ltr">${esc(t.offer_date)}</span>` : "—"}</td>
       <td>${t.deposit_deadline ? `<span dir="ltr">${esc(t.deposit_deadline)}</span>` : "—"}</td>
@@ -7867,6 +7867,7 @@ async function renderCahiers() {
   $$("#cahiers-list [data-ch-annex]").forEach(b => b.addEventListener("click", () => pickAnnexFiles(Number(b.dataset.chAnnex))));
   $$("#cahiers-list [data-ch-print]").forEach(b => b.addEventListener("click", async () => { const t = (window._cahiersCache || []).find(x => x.id === Number(b.dataset.chPrint)); if (!t) return; const rows2 = await apiGet("tender_documents?select=*&tender_id=eq." + t.id + "&order=id&limit=300") || []; printAnalysis(t, rows2); }));
   $$("#cahiers-list [data-ch-steps]").forEach(b => b.addEventListener("click", () => toggleTenderSteps(Number(b.dataset.chSteps))));
+  $$("#cahiers-list [data-ch-del]").forEach(b => b.addEventListener("click", async () => { const t = (window._cahiersCache || []).find(x => x.id === Number(b.dataset.chDel)); if (!t) return; if (!confirm("حذف دفتر الشروط هذا نهائيا؟\n" + t.title)) return; try { await apiDelete("tender_documents?tender_id=eq." + t.id).catch(() => {}); await apiDelete("tender_steps?tender_id=eq." + t.id).catch(() => {}); await apiDelete("activity_log?axis=eq." + encodeURIComponent("CAHIER-" + t.id)).catch(() => {}); await apiDelete("tenders?id=eq." + t.id); toast("تحذف الدفتر"); renderCahiers(); } catch (e) { toast(e.message); } }));
 }
 async function renderTenderDocs(tenders) {
   const t = (tenders || []).find(x => x.id === selectedTenderId);
