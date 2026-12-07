@@ -2091,7 +2091,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1510";
+const BUILD_ID = "20261207-1515";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -5020,7 +5020,7 @@ async function collectStaffDash(ym) {
   const get = id => per[id] || (per[id] = blankStaffDash());
   let commRate = 10;
   try { if (!settings) await loadSettings(); if (settings && settings.commission_rate != null) commRate = Number(settings.commission_rate); } catch (e) {}
-  pays.forEach(p => { if (!p.bookings) return; const asg = asgByClient[p.bookings.client_id]; const g = get((asg && asg !== 1) ? asg : p.bookings.created_by_id); const pr = Number(p.amount) - Number(p.cost || 0); g.sales += Number(p.amount); g.salesCount++; g.profit += pr; g.dueComm += Math.round(pr * commRate / 100); });
+  pays.forEach(p => { if (!p.bookings) return; const crt = p.bookings.created_by_id; const asg = asgByClient[p.bookings.client_id]; const se = (staff || []).find(e => e.id === crt); const crtSeller = !!(se && empPerms(se).can_sell === true); const g = get(crtSeller ? crt : ((asg && asg !== 1) ? asg : crt)); const pr = Number(p.amount) - Number(p.cost || 0); g.sales += Number(p.amount); g.salesCount++; g.profit += pr; g.dueComm += Math.round(pr * commRate / 100); });
   clients.forEach(c => {
     const d = String(c.created_at).slice(0, 10);
     if (d >= b.first && d < b.next && c.created_by_id) { const g = get(c.created_by_id); if (g.received[c.priority] != null) g.received[c.priority]++; }
