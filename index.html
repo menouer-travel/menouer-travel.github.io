@@ -2105,7 +2105,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1540";
+const BUILD_ID = "20261207-1550";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6688,6 +6688,26 @@ function trTrackLocked(results, track) {
   if (track === "prog") return !trTrackDone(results, "hotel");
   return false;
 }
+async function renderTraineeHome() {
+  const home = document.getElementById("tab-home"); if (!home) return;
+  [...home.children].forEach(ch => { if (ch.id !== "tab-notifications" && ch.id !== "trainee-home-card") ch.style.display = "none"; });
+  let box = document.getElementById("trainee-home-card");
+  if (!box) { box = document.createElement("div"); box.id = "trainee-home-card"; home.insertBefore(box, home.firstChild); }
+  box.style.display = "";
+  const perms = me.permissions || {};
+  const results = await trLoadResults(me.id);
+  let total = 0, doneAll = 0;
+  for (const k of Object.keys(TR_TRACKS)) { const exs = trExercises(k); total += exs.length; const ds = new Set(results.filter(r => r.track === k && r.status !== "ko").map(r => r.ex)); doneAll += exs.filter(e => ds.has(e.n)).length; }
+  const pts = results.filter(r => r.status === "ok").reduce((s, r) => s + (r.final || 0), 0);
+  box.innerHTML = `<div class="card" style="text-align:center">
+    <div style="font-size:34px">🎓</div>
+    <h3 style="margin:4px 0">مرحباً ${esc(me.name)} — هذا حساب التربص تاعك</h3>
+    <p class="muted">مسار موجه وواضح: التذاكر ثم الفنادق ثم البرامج والرحلات ثم استقبال الزبائن. كل مرحلة تتفتح آلياً كي تكمل اللي قبلها وتجتاز بوابة العبور.</p>
+    <div style="font-size:15px;margin:8px 0">🎯 أنجزت <strong>${doneAll}</strong> من <strong>${total}</strong> تمرين · ⭐ نقاطي المؤكدة: <strong>${pts}</strong></div>
+    <button class="btn green" type="button" onclick="switchTab('training')">▶️ ابدأ / كمل التكوين</button>
+    ${perms.clients_stage ? "<p style='margin-top:8px'>🤝 مرحلة استقبال الزبائن مفعلة لك — تلقاها في تبويب «الزبائن».</p>" : ""}
+  </div>` + trStageMap(results, perms);
+}
 async function renderTraining() {
   const box = $("#training-body"); if (!box) return;
   const isTrainer = me.id === 1 || me.id === 13 || isManager();
@@ -6709,6 +6729,23 @@ async function renderTraining() {
       } catch (e) {}
     }
     html += trStageMap(results, myPerms);
+    // عداد حي: المنجز والباقي في هذا المسار + سجل تماريني
+    {
+      const all = trExercises(track);
+      const doneSet = new Set(results.filter(r => r.track === track && r.status !== "ko").map(r => r.ex));
+      const doneCount = all.filter(e => doneSet.has(e.n)).length;
+      const okCount = results.filter(r => r.track === track && r.status === "ok").length;
+      html += `<div class="card" style="text-align:center"><div style="font-size:15px">🎯 <strong>${T.label}</strong> — أنجزت <strong>${doneCount}</strong> من <strong>${all.length}</strong> تمرين · باقي <strong>${all.length - doneCount}</strong> · مؤكد نهائياً: ${okCount}</div>
+      <div style="background:var(--border,#e5e5e5);border-radius:99px;height:14px;margin-top:8px;overflow:hidden"><div style="height:100%;width:${all.length ? Math.round(doneCount / all.length * 100) : 0}%;background:var(--ok,#1d9e75)"></div></div></div>`;
+      const mine = results.filter(r => r.track === track).slice().sort((a, b) => (b.ex || 0) - (a.ex || 0)).slice(0, 30);
+      if (mine.length) {
+        html += "<div class='card'><h3>📋 سجل تماريني — " + T.label + "</h3>" + mine.map(r => {
+          const exObj = all.find(e => e.n === r.ex);
+          const st = r.status === "ok" ? `<span class="badge b-ok">مؤكد ✔ ${r.final}/20</span>` : r.status === "ko" ? `<span class="badge b-canc">خطأ جسيم — يعاد</span>` : `<span class="badge b-warn">في انتظار التأكيد (آلي ${r.auto}/10)</span>`;
+          return `<div class="rowline"><span class="grow"><strong>تمرين ${r.ex}</strong> — ${esc(exObj ? exObj.task.slice(0, 70) : "")}…<br><span class="muted">⏱️ الوقت المستغرق: ${r.mins} دقيقة · السعر: ${fmt(r.price || 0)} دج</span></span>${st}</div>`;
+        }).join("") + "</div>";
+      }
+    }
     const cur = trCurrentLevel(results, track);
     html += "<div class='card'><h3>📈 تقدمي — " + T.label + "</h3>";
     for (let l = 1; l <= T.levels; l++) { const st = trLevelState(results, track, l);
@@ -7339,6 +7376,7 @@ function homeCollapse() {
   });
 }
 async function renderHome() {
+  if ((me.permissions || {}).training_trainee) { await renderTraineeHome(); return; }
   { const nS = document.getElementById("tab-notifications"), hS = document.getElementById("tab-home"); if (nS && hS && nS.parentElement !== hS) { nS.classList.remove("tabview", "hidden"); hS.appendChild(nS); const hc = document.getElementById("home-notifs-card"); if (hc) hc.style.display = "none"; } }
   bindHomePeriod();
   initHomeMsg();
