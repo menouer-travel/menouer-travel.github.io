@@ -2101,7 +2101,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1520";
+const BUILD_ID = "20261207-1525";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6680,7 +6680,7 @@ async function renderNotifications() {
     <div class="card ${n.is_read ? "" : "notif-unread"}" data-read="${n.is_read ? "1" : "0"}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer" data-ntoggle="${n.id}">
         <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70%">${esc(String(n.message || "").split("\n")[0].slice(0, 70))}</div>
-        <div style="display:flex;align-items:center;gap:6px"><span class="muted" style="font-size:12px">${fmtDate(n.created_at)}${n.is_read ? "" : '<span class="nb-new"> — جديد</span>'}</span><button class="btn small" type="button">فتح ▼</button></div>
+        <div style="display:flex;align-items:center;gap:6px"><span class="muted" style="font-size:12px">${fmtDate(n.created_at)}${n.is_read ? "" : '<span class="nb-new"> — جديد</span>'}</span>${n.is_read ? "" : `<button class="btn small green" type="button" data-notif-read="${n.id}">✔ قراءة</button>`}<button class="btn small" type="button">فتح ▼</button></div>
       </div>
       <div class="hidden" id="nbody-${n.id}" style="margin-top:8px">
       <div>${esc(n.message)}</div>
@@ -6704,6 +6704,12 @@ async function renderNotifications() {
     const hid = b.classList.toggle("hidden"); const btn = h.querySelector("button"); if (btn) btn.textContent = hid ? "فتح ▼" : "إغلاق ▲";
     if (!hid && card.dataset.read !== "1") { card.dataset.read = "1"; card.classList.remove("notif-unread"); const bd = h.querySelector(".nb-new"); if (bd) bd.remove(); try { await apiPatch("notifications?id=eq." + h.dataset.ntoggle, { is_read: true }); if (typeof refreshNotifBadge === "function") refreshNotifBadge(); } catch (e) {} }
     else if (hid && card.dataset.read === "1" && !window._notifShowRead) { card.remove(); }
+  }));
+  $$("#notifications-list [data-notif-read]").forEach(b => b.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const nid = b.dataset.notifRead; b.disabled = true;
+    try { await apiPatch("notifications?id=eq." + nid, { is_read: true }); if (typeof refreshNotifBadge === "function") refreshNotifBadge(); const card = b.closest(".card"); if (card) { if (!window._notifShowRead) card.remove(); else renderNotifications(); } }
+    catch (err) { b.disabled = false; toast(err.message); }
   }));
   const srb = document.getElementById("btn-show-read"); if (srb) srb.addEventListener("click", () => { window._notifShowRead = !window._notifShowRead; renderNotifications(); });
   $$("[data-hr-reply]").forEach(b => b.addEventListener("click", () => { const wrap = b.closest("div"); const box = wrap ? wrap.querySelector('[id^="hrreplybox-"]') : null; if (box) box.classList.toggle("hidden"); }));
@@ -7156,6 +7162,7 @@ async function renderHome() {
     $("#home-notifs").innerHTML = rows.length ? rows.map(n => `
       <div class="card ${n.is_read ? "" : "notif-unread"}" style="margin-bottom:8px">
         <div>${esc(n.message)}</div>
+        ${n.is_read ? "" : `<div style="margin-top:8px"><button class="btn small green" type="button" data-notif-read="${n.id}">✔ قراءة — تعليم كمقروء</button></div>`}
         <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
         ${n.type === "quality_question" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-notif-quality="${n.id}">❓ فتح أسئلتي والرد عليها</button></div>` : ""}
       ${isManager() ? `<div style="margin-top:8px"><button class="btn small secondary" type="button" data-wa-remind="${n.id}">📤 تذكير موظف بالواتساب</button></div>` : ""}
@@ -7163,6 +7170,11 @@ async function renderHome() {
       </div>`).join("") : "<p class='muted'>لا توجد إشعارات.</p>";
   } catch (e) { $("#home-notifs").innerHTML = ""; }
   $$("#home-notifs [data-notif-quality]").forEach(b => b.addEventListener("click", () => openMyQuality(Number(b.dataset.notifQuality))));
+  $$("#home-notifs [data-notif-read]").forEach(b => b.addEventListener("click", async () => {
+    const nid = b.dataset.notifRead; b.disabled = true;
+    try { await apiPatch("notifications?id=eq." + nid, { is_read: true }); if (typeof refreshNotifBadge === "function") refreshNotifBadge(); const card = b.closest(".card"); if (card) card.remove(); }
+    catch (err) { b.disabled = false; toast(err.message); }
+  }));
   $$("[data-hr-reply]").forEach(b => b.addEventListener("click", () => { const wrap = b.closest("div"); const box = wrap ? wrap.querySelector('[id^="hrreplybox-"]') : null; if (box) box.classList.toggle("hidden"); }));
   $$("[data-hr-replysend]").forEach(b => b.addEventListener("click", async () => {
     const nid = b.dataset.hrReplysend;
