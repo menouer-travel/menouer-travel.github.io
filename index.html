@@ -451,6 +451,28 @@ nav.tabs button.active{
         <h3 style="margin-top:0">مهامي اليوم — رادار المتابعة</h3>
         <div id="home-radar-body"><p class="muted">جارٍ التحميل…</p></div>
       </div>
+      <div class="card hidden" id="myq-card" style="border:1.5px solid var(--amber)">
+        <h3 style="margin-top:0">الاستجوابات والتبريرات والطلبات</h3>
+        <div id="myq-list"></div>
+        <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
+          <h4 style="margin:0 0 6px">طلباتي — إذن خروج / عطلة</h4>
+          <label class="flabel">نوع الطلب</label><select id="rq-kind" class="finput"><option value="exit">إذن خروج (نخرج قبل الوقت)</option><option value="leave">طلب عطلة</option></select>
+          <label class="flabel">التاريخ (للخروج) / من (للعطلة)</label><input id="rq-date" class="finput" type="date">
+          <label class="flabel">إلى (للعطلة برك)</label><input id="rq-dateto" class="finput" type="date">
+          <label class="flabel">ساعة الخروج (لإذن الخروج برك)</label><input id="rq-time" class="finput" placeholder="مثال: 14:00">
+          <label class="flabel">السبب</label><textarea id="rq-reason" class="finput" rows="2" placeholder="اكتب سبب الطلب"></textarea>
+          <button class="btn small" type="button" id="rq-send" style="margin-top:8px">إرسال الطلب</button>
+          <div id="myq-reqs" style="margin-top:8px"></div>
+        </div>
+        <details style="margin-top:8px"><summary class="muted">تقديم تبرير (غياب / خروج مبكر / تأخر)</summary>
+          <div style="margin-top:8px">
+            <label class="flabel">النوع</label><select id="myq-j-kind" class="finput"><option value="absence">غياب</option><option value="exit">خروج مبكر</option><option value="late">تأخر</option></select>
+            <label class="flabel">تاريخ اليوم المعني</label><input id="myq-j-date" class="finput" type="date">
+            <label class="flabel">التبرير</label><textarea id="myq-j-text" class="finput" rows="3" placeholder="اكتب سبب الغياب ولا الخروج بالتفصيل"></textarea>
+            <button class="btn small" type="button" id="myq-j-send" style="margin-top:8px">إرسال التبرير للموارد البشرية</button>
+          </div>
+        </details>
+      </div>
       <div class="card" id="home-quality-card" style="border:1.5px solid #d97706">
         <h3 style="margin-top:0">❓ أسئلة نظام الجودة <span id="home-quality-badge" class="hidden" style="display:inline-block;background:#dc2626;color:#fff;border-radius:999px;padding:0 9px;font-size:13px;vertical-align:middle">0</span></h3>
         <p class="muted">أسئلة متابعة الزبائن من نظام الجودة (ISO) — أجب عليها كاملة: نسبة الرد تاعك تدخل في محور «الجودة» (20 نقطة) في كشف الراتب، وكل جواب يحدّث ملف الزبون آلياً.</p>
@@ -733,28 +755,6 @@ nav.tabs button.active{
           <span class="muted">إلى</span><input id="ad-to" class="finput" type="date" style="max-width:165px">
         </div>
         <div id="acct-dash-body" style="margin-top:10px"></div>
-      </div>
-      <div class="card hidden" id="myq-card" style="border:1.5px solid var(--amber)">
-        <h3 style="margin-top:0">الاستجوابات والتبريرات والطلبات</h3>
-        <div id="myq-list"></div>
-        <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
-          <h4 style="margin:0 0 6px">طلباتي — إذن خروج / عطلة</h4>
-          <label class="flabel">نوع الطلب</label><select id="rq-kind" class="finput"><option value="exit">إذن خروج (نخرج قبل الوقت)</option><option value="leave">طلب عطلة</option></select>
-          <label class="flabel">التاريخ (للخروج) / من (للعطلة)</label><input id="rq-date" class="finput" type="date">
-          <label class="flabel">إلى (للعطلة برك)</label><input id="rq-dateto" class="finput" type="date">
-          <label class="flabel">ساعة الخروج (لإذن الخروج برك)</label><input id="rq-time" class="finput" placeholder="مثال: 14:00">
-          <label class="flabel">السبب</label><textarea id="rq-reason" class="finput" rows="2" placeholder="اكتب سبب الطلب"></textarea>
-          <button class="btn small" type="button" id="rq-send" style="margin-top:8px">إرسال الطلب</button>
-          <div id="myq-reqs" style="margin-top:8px"></div>
-        </div>
-        <details style="margin-top:8px"><summary class="muted">تقديم تبرير (غياب / خروج مبكر / تأخر)</summary>
-          <div style="margin-top:8px">
-            <label class="flabel">النوع</label><select id="myq-j-kind" class="finput"><option value="absence">غياب</option><option value="exit">خروج مبكر</option><option value="late">تأخر</option></select>
-            <label class="flabel">تاريخ اليوم المعني</label><input id="myq-j-date" class="finput" type="date">
-            <label class="flabel">التبرير</label><textarea id="myq-j-text" class="finput" rows="3" placeholder="اكتب سبب الغياب ولا الخروج بالتفصيل"></textarea>
-            <button class="btn small" type="button" id="myq-j-send" style="margin-top:8px">إرسال التبرير للموارد البشرية</button>
-          </div>
-        </details>
       </div>
       <div class="toolbar">
         <input id="client-search" class="finput" type="search" placeholder="ابحث بالاسم، الرقم، الاهتمام ولا الخدمة (عمرة، BILLET CAN، Guangzhou...)">
@@ -5700,6 +5700,10 @@ async function renderHRQuestionnaires() {
     const emp = Number(empSel.value), kind = kindSel.value, date = dateInp.value, q = qInp.value.trim();
     if (!emp || !q) { toast("اختر الموظف واكتب الاستجواب"); return; }
     try {
+      if (date) {
+        const dup = await apiGet("hr_questionnaires?select=id&employee_id=eq." + emp + "&flow=eq.questionnaire&kind=eq." + encodeURIComponent(kind) + "&ref_date=eq." + date + "&status=eq.pending&limit=1") || [];
+        if (dup.length) { toast("هاد الاستجواب تبعث من قبل لنفس الموظف ونفس النهار — ما تبعثتش نسخة ثانية"); return; }
+      }
       await apiPost("hr_questionnaires", { employee_id: emp, sent_by_id: me.id, flow: "questionnaire", kind, ref_date: date || null, question: q, status: "pending" });
       await hrqNotify([emp], "استجواب جديد من الموارد البشرية: " + (HRQ_KIND[kind] || kind) + (date ? " — نهار " + date : "") + ". جاوب عليه من بطاقة «الاستجوابات والتبريرات» في الرئيسية.");
       toast("تبعث الاستجواب"); renderHRQuestionnaires();
