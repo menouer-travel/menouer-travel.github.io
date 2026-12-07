@@ -512,6 +512,16 @@ nav.tabs button.active{
         <div id="home-hot"><p class="muted">جارٍ التحميل…</p></div>
         <div id="home-hot-last" class="muted" style="margin-top:8px"></div>
       </div>
+      <div class="card hidden" id="home-hotdir-card">
+        <h3 style="margin-top:0">🔥 الزبائن الأكثر اهتماماً — قائمة المدير الكاملة</h3>
+        <div class="rowline" style="flex-wrap:wrap;gap:6px">
+          <select id="hd-prio" class="finput" style="max-width:150px"><option value="">الأهمية: الكل</option><option value="top">⭐ الأهم</option><option value="very_interested">🔥 مهتم جداً</option><option value="interested">مهتم</option><option value="booked">حجز</option></select>
+          <input id="hd-interest" class="finput" style="max-width:160px" placeholder="الاهتمام (عمرة، إسطنبول…)">
+          <select id="hd-money" class="finput" style="max-width:140px"><option value="">المبلغ: الكل</option><option value="deal">عندو صفقة</option><option value="due">عندو باقي</option></select>
+          <select id="hd-status" class="finput" style="max-width:140px"><option value="">الحالة: الكل</option><option value="new">جديد</option><option value="converted">محول / حجز</option></select>
+        </div>
+        <div id="home-hotdir" style="margin-top:8px"><p class="muted">جارٍ التحميل…</p></div>
+      </div>
       <div class="card" id="home-notifs-card">
         <h3>آخر الإشعارات</h3>
         <div id="home-notifs"></div>
@@ -2091,7 +2101,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1515";
+const BUILD_ID = "20261207-1520";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2266,7 +2276,7 @@ $("#btn-settings") && $("#btn-settings").addEventListener("click", () => {
   openModal("#modal-settings");
 });
 $("#set-changepin") && $("#set-changepin").addEventListener("click", () => { const m = $("#modal-settings"); if (m) m.classList.add("hidden"); const b = $("#btn-changepin"); if (b) b.click(); });
-$("#set-link") && $("#set-link").addEventListener("click", () => { const m = $("#modal-settings"); if (m) m.classList.add("hidden"); switchTab("home"); setTimeout(() => { const c = document.getElementById("home-link-card"); if (c) c.scrollIntoView({ behavior: "smooth" }); }, 350); });
+$("#set-link") && $("#set-link").addEventListener("click", () => { renderHomeLink(); const c = document.getElementById("home-link-card"); if (c) c.scrollIntoView({ behavior: "smooth" }); });
 $("#war-send") && $("#war-send").addEventListener("click", () => {
   const num = ($("#war-emp") || {}).value; const txt = ($("#war-text") || {}).value || "";
   if (!num) { toast("ما كاش رقم واتساب لهذا الموظف"); return; }
@@ -7020,7 +7030,7 @@ function initHomeMsg() {
   });
 }
 function homeCollapse() {
-  ["home-radar-card", "myq-card", "home-msg-card", "home-link-card", "home-hot-card", "home-notifs-card", "home-fisca-card"].forEach(function (id) {
+  ["home-radar-card", "myq-card", "home-msg-card", "home-hot-card", "home-hotdir-card", "home-notifs-card", "home-fisca-card"].forEach(function (id) {
     var card = document.getElementById(id);
     if (!card || card.dataset.hc) return;
     var h3 = card.querySelector("h3");
@@ -7049,6 +7059,8 @@ async function renderHome() {
   initHomeMsg();
   renderMyQuestionnaires();
   renderHotClients().catch(() => {});
+  { const lc = document.getElementById("home-link-card"), sb = document.querySelector("#modal-settings .box"); if (lc && sb && lc.parentElement !== sb) { lc.classList.remove("card"); lc.style.marginTop = "14px"; sb.appendChild(lc); } }
+  if (isManager()) { const hc = document.getElementById("home-hotdir-card"); if (hc) hc.classList.remove("hidden"); renderHotDir().catch(() => {}); }
   renderQualityBadge();
   const kpis = $("#home-kpis");
   try {
@@ -7839,6 +7851,45 @@ async function renderHotClients() {
         renderHotClients();
       } catch (e) { b.disabled = false; b.textContent = "✋ رديت / اتصلت به"; toast("ما تسجلش — عاود المحاولة"); }
     }));
+  } catch (e) { box.innerHTML = "<p class='muted'>تعذر تحميل القائمة.</p>"; }
+}
+let _hdRows = null, _hdPaid = {}, _hdLast = {};
+function paintHotDir() {
+  const box = $("#home-hotdir"); if (!box || !_hdRows) return;
+  const fp = ($("#hd-prio") || {}).value || "", fi = (($("#hd-interest") || {}).value || "").trim(), fm = ($("#hd-money") || {}).value || "", fs = ($("#hd-status") || {}).value || "";
+  const PW = { top: 0, very_interested: 1, booked: 2, interested: 3 };
+  const rows = _hdRows.filter(c => {
+    if (fp && c.priority !== fp) return false;
+    if (fi && String(c.interest || "").indexOf(fi) < 0) return false;
+    if (fs && c.follow_status !== fs) return false;
+    const sell = Number(c.deal_sell || 0), paid = _hdPaid[c.id] || 0;
+    if (fm === "deal" && !sell) return false;
+    if (fm === "due" && !(sell && sell - paid > 0)) return false;
+    return true;
+  }).sort((a, b) => ((PW[a.priority] != null ? PW[a.priority] : 4) - (PW[b.priority] != null ? PW[b.priority] : 4)) || (String(b.created_at) < String(a.created_at) ? -1 : 1));
+  const staffName = id => { const e = (staff || []).find(x => x.id === id); return e ? e.name : "—"; };
+  box.innerHTML = rows.length ? rows.slice(0, 60).map(c => {
+    const sell = Number(c.deal_sell || 0), paid = _hdPaid[c.id] || 0, reste = sell - paid;
+    const la = _hdLast[c.id];
+    return `<div class="rowline" style="padding:8px 0;border-bottom:1px solid var(--border);flex-wrap:wrap;gap:6px">
+      <span class="grow"><strong>${esc(fullName(c))}</strong> — ${esc(c.phone || "")} · ${esc(c.interest || "")} · ${PRIORITY_LABEL[c.priority] || ""}<br>
+      <span class="muted">المسؤول: ${esc(staffName(c.assigned_employee_id))} · الحالة: ${c.follow_status === "converted" ? "محول/حجز" : "جديد"}${sell ? ` · الصفقة: ${fmt(sell)} دج${reste > 0 ? ` · <strong>الباقي: ${fmt(reste)} دج</strong>` : " · خالص"}` : ""}${la ? `<br>آخر رد: ${esc(String(la.answer || "").slice(0, 60))} (${fmtDate(la.answered_at)})` : ""}${c.notes ? `<br>ملاحظة: ${esc(String(c.notes).slice(0, 80))}` : ""}</span></span>
+      ${c.phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(c.phone)}">واتساب</a>` : ""}<button class="btn small secondary" type="button" data-hd-open="${c.id}">الملف</button>
+    </div>`;
+  }).join("") + (rows.length > 60 ? `<p class="muted">… و${rows.length - 60} آخرين — ضيّق بالفلاتر</p>` : "") : "<p class='muted'>ما كاش زبائن بهذه الفلاتر.</p>";
+  $$("#home-hotdir [data-hd-open]").forEach(b => b.addEventListener("click", () => { const c = (_hdRows || []).find(x => x.id === Number(b.dataset.hdOpen)); if (c) openClientModal(c); }));
+}
+async function renderHotDir() {
+  const box = $("#home-hotdir"); if (!box) return;
+  ["hd-prio", "hd-money", "hd-status"].forEach(id => { const el = document.getElementById(id); if (el && !el.dataset.bound) { el.dataset.bound = "1"; el.addEventListener("change", paintHotDir); } });
+  const hi = document.getElementById("hd-interest"); if (hi && !hi.dataset.bound) { hi.dataset.bound = "1"; hi.addEventListener("input", paintHotDir); }
+  try {
+    _hdRows = await apiGet("clients?select=*&priority=in.(interested,very_interested,top,booked)&order=created_at.desc&limit=300") || [];
+    const pays = await apiGet("payments?select=amount,bookings(client_id)&limit=1000") || [];
+    _hdPaid = {}; pays.forEach(p => { if (p.bookings && p.bookings.client_id) _hdPaid[p.bookings.client_id] = (_hdPaid[p.bookings.client_id] || 0) + Number(p.amount || 0); });
+    const ans = await apiGet("followup_questions?select=client_id,answer,answered_at&client_id=not.is.null&answered_at=not.is.null&order=answered_at.desc&limit=400") || [];
+    _hdLast = {}; ans.forEach(a => { if (!_hdLast[a.client_id]) _hdLast[a.client_id] = a; });
+    paintHotDir();
   } catch (e) { box.innerHTML = "<p class='muted'>تعذر تحميل القائمة.</p>"; }
 }
 async function renderHomeLink() {
