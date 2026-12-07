@@ -6461,43 +6461,37 @@ async function openMyQuality(notifId) {
 }
 async function renderNotifications() {
   try {
-    const mrows = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&type=in.(message,message_sent)&order=created_at.desc&limit=50") || [];
+    const mrows = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&type=in.(message,message_sent)&order=created_at.desc&limit=200") || [];
     const ml = $("#msgs-list");
     if (ml) {
-      ml.innerHTML = mrows.length ? mrows.map(n => {
-        const sent = n.type === "message_sent";
+      const parseMsg = n => {
         const full = String(n.message || "");
-        const short = full.length > 80 ? full.slice(0, 80) + "…" : full;
-        return `<div data-msgtoggle="${n.id}" style="padding:11px 0;border-bottom:2px solid var(--border);cursor:pointer">
-          <div class="rowline"><span class="grow" style="${n.is_read ? "" : "font-weight:700"}">${sent ? "📤" : "📥"} ${esc(short)}</span><span class="muted">${fmtDate(n.created_at)}</span>${sent ? "" : `<button class="btn small" type="button" data-msgreply="${n.id}" style="margin-inline-start:8px">↩️ رد</button>`}</div>
-          <div id="msgfull-${n.id}" class="hidden" style="margin-top:5px;white-space:pre-wrap">${esc(full)}</div>
-          ${sent ? "" : `<div id="msgreplybox-${n.id}" class="hidden" style="margin-top:8px;cursor:default"><textarea class="finput" id="msgreplytext-${n.id}" rows="2" placeholder="اكتب ردك هنا..."></textarea><button class="btn small green" type="button" data-msgreplysend="${n.id}" style="margin-top:6px">إرسال الرد</button></div>`}
-        </div>`;
+        if (n.type === "message_sent") {
+          const m = full.match(/(?:رسالتي إلى|ردي على)\s+([^:]+):\s*([\s\S]*)$/);
+          return { dir: "out", who: m ? m[1].trim() : "مرسل", body: m ? m[2] : full, at: n.created_at, read: true };
+        }
+        const m = full.match(/رسالة من\s+([^:]+):\s*([\s\S]*)$/);
+        return { dir: "in", who: m ? m[1].trim() : "وارد", body: m ? m[2] : full, at: n.created_at, read: !!n.is_read };
+      };
+      const threads = {};
+      mrows.map(parseMsg).forEach(p => { (threads[p.who] = threads[p.who] || []).push(p); });
+      const order = Object.keys(threads).sort((a, b) => String(threads[b][0].at) < String(threads[a][0].at) ? -1 : 1);
+      ml.innerHTML = order.length ? order.map(who => {
+        const msgs = threads[who].slice().sort((a, b) => String(a.at) < String(b.at) ? -1 : 1);
+        const emp = (typeof staff !== "undefined" ? staff : []).find(e => e.name === who);
+        return `<div class="card" style="margin-bottom:14px"><h4 style="margin:2px 0 10px">💬 محادثة مع ${esc(who)} <span class="muted">(${msgs.length} رسالة)</span></h4>` +
+          msgs.map(p => `<div style="display:flex;${p.dir === "out" ? "justify-content:flex-start" : "justify-content:flex-end"};margin:6px 0"><div style="max-width:85%;padding:9px 12px;border-radius:12px;white-space:pre-wrap;${p.dir === "out" ? "background:var(--accent-soft,#e0f2f1);border:1px solid var(--border)" : "background:var(--surface,#fff);border:2px solid var(--border)"}"><div class="muted" style="font-size:11px;margin-bottom:3px">${p.dir === "out" ? "📤 مرسلة مني" : "📥 واردة" + (p.read ? "" : " — جديدة")} · ${esc(String(p.at || "").slice(0, 16).replace("T", " "))}</div>${esc(p.body)}</div></div>`).join("") +
+          (emp ? `<div style="margin-top:10px"><textarea class="finput" id="thr-reply-${emp.id}" rows="2" placeholder="اكتب ردك لـ${esc(who)} هنا..."></textarea><button class="btn small green" type="button" data-thrsend="${emp.id}" data-thrname="${esc(who)}" style="margin-top:6px">إرسال الرد</button></div>` : `<p class="muted" style="margin-top:8px">الرد على هذي المحادثة يكون من بطاقة «إرسال رسالة» في الرئيسية.</p>`) +
+          `</div>`;
       }).join("") : "<p class='muted'>لا توجد رسائل بعد — الرسائل اللي تبعثها وتوصلك تتحفظ هنا.</p>";
-      ml.querySelectorAll("[data-msgtoggle]").forEach(el => el.addEventListener("click", () => {
-        const f = document.getElementById("msgfull-" + el.dataset.msgtoggle);
-        if (f) f.classList.toggle("hidden");
-      }));
-      ml.querySelectorAll("[data-msgreply]").forEach(b => b.addEventListener("click", (ev) => {
-        ev.stopPropagation();
-        const box = document.getElementById("msgreplybox-" + b.dataset.msgreply);
-        if (box) { box.classList.toggle("hidden"); const ta = document.getElementById("msgreplytext-" + b.dataset.msgreply); if (ta && !box.classList.contains("hidden")) ta.focus(); }
-      }));
-      ml.querySelectorAll("[data-msgreplysend]").forEach(b => b.addEventListener("click", async (ev) => {
-        ev.stopPropagation();
-        const nid = b.dataset.msgreplysend;
-        const ta = document.getElementById("msgreplytext-" + nid);
+      ml.querySelectorAll("[data-thrsend]").forEach(b => b.addEventListener("click", async () => {
+        const ta = document.getElementById("thr-reply-" + b.dataset.thrsend);
         const txt = ta ? ta.value.trim() : "";
         if (!txt) { toast("اكتب الرد أولا"); return; }
-        const orig = mrows.find(x => String(x.id) === String(nid));
-        const m = orig ? String(orig.message || "").match(/رسالة من\s+([^:]+):/) : null;
-        const senderName = m ? m[1].trim() : "";
-        const sender = (typeof staff !== "undefined" ? staff : []).find(e => e.name === senderName);
-        if (!sender) { toast("ما تعرفش على مرسل الرسالة — رد من بطاقة إرسال رسالة في الرئيسية"); return; }
         try {
-          await notify([sender.id], "message", "✉️ رسالة من " + me.name + ": " + txt, null, null);
-          try { await notify([me.id], "message_sent", "📤 ردي على " + senderName + ": " + txt, null, null); } catch (e) {}
-          toast("تبعت الرد إلى " + senderName);
+          await notify([Number(b.dataset.thrsend)], "message", "✉️ رسالة من " + me.name + ": " + txt, null, null);
+          try { await notify([me.id], "message_sent", "📤 ردي على " + b.dataset.thrname + ": " + txt, null, null); } catch (e) {}
+          toast("تبعت الرد إلى " + b.dataset.thrname);
           renderNotifications();
         } catch (e) { toast(e.message); }
       }));
