@@ -437,7 +437,6 @@ nav.tabs button.active{
     <div class="userrow">
       <span class="chip" id="hdr-user">—</span>
       <span class="chip sell hidden" id="hdr-sell">تبيع عند التعويض</span>
-      <button class="logout" id="btn-checkin" type="button" style="background:#16a34a">تسجيل حضوري</button>
       <button class="logout" id="btn-changepin" type="button">تغيير الرقم السري</button>
       <button class="logout" id="btn-settings" type="button" style="background:#7c3aed">⚙️ بارامترات</button>
       <button class="logout" id="btn-logout" type="button">خروج</button>
@@ -2109,7 +2108,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1590";
+const BUILD_ID = "20261208-1600";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4011,22 +4010,8 @@ $("#form-salary-add") && $("#form-salary-add").addEventListener("submit", async 
 /* ============================================================
    الحضور (بوانتاج) — تقييم KPI — الرواتب
    ============================================================ */
-$("#btn-checkin").addEventListener("click", async () => {
-  try {
-    const now = new Date();
-    const today = finDateStr(now);
-    const existing = await apiGet("attendance?select=id&employee_id=eq." + me.id + "&work_date=eq." + today);
-    if (existing && existing.length) { toast("حضورك تسجل اليوم من قبل"); return; }
-    const mins = now.getHours() * 60 + now.getMinutes();
-    const late = Math.max(0, mins - 8 * 60 - 10);
-    await apiPost("attendance", {
-      employee_id: me.id, work_date: today, check_in: now.toISOString(),
-      late_minutes: late, status: late > 0 ? "late" : "present",
-      note: "تسجيل ذاتي من المنصة", recorded_by_id: me.id
-    });
-    toast(late > 0 ? "تسجل حضورك — تأخر " + late + " دقيقة (بعد السماح)" : "تسجل حضورك في الوقت — نهارك مبروك");
-  } catch (err) { toast(err.message); }
-});
+/* الحضور: التسجيل الذاتي («تسجيل حضوري») محذوف — أمر صابر 2026-12-08 (بناء 20261208-1600).
+   الحضور يأتي فقط من آلة البصمة (fingerprint_punches / استيراد ملف البصمة). */
 function schedDaysFor(role, y, m0, lastDay) {
   let days = 0, sats = 0;
   for (let d = 1; d <= lastDay; d++) {
