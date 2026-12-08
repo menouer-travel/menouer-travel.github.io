@@ -2105,7 +2105,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261207-1550";
+const BUILD_ID = "20261208-1560";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6996,7 +6996,7 @@ async function renderNotifications() {
     <div class="card ${n.is_read ? "" : "notif-unread"}" data-read="${n.is_read ? "1" : "0"}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer" data-ntoggle="${n.id}">
         <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70%">${esc(String(n.message || "").split("\n")[0].slice(0, 70))}</div>
-        <div style="display:flex;align-items:center;gap:6px"><span class="muted" style="font-size:12px">${fmtDate(n.created_at)}${n.is_read ? "" : '<span class="nb-new"> — جديد</span>'}</span>${n.is_read ? "" : `<button class="btn small green" type="button" data-notif-read="${n.id}">✔ قراءة</button>`}<button class="btn small" type="button">فتح ▼</button></div>
+        <div style="display:flex;align-items:center;gap:6px"><span class="muted" style="font-size:12px">${fmtDate(n.created_at)}${n.is_read ? "" : '<span class="nb-new"> — جديد</span>'}</span>${(() => { const _wb = n.type === "winback" ? wbParseNotif(n) : null; return _wb ? `<a class="btn small green" style="background:#25D366;border-color:#25D366;color:#fff" target="_blank" rel="noopener" href="https://wa.me/${_wb.phone}?text=${encodeURIComponent(_wb.text)}" data-wb-send="${n.id}">📲 إرسال واتساب</a>` : ""; })()}${n.is_read ? "" : `<button class="btn small green" type="button" data-notif-read="${n.id}">✔ قراءة</button>`}<button class="btn small" type="button">فتح ▼</button></div>
       </div>
       <div class="hidden" id="nbody-${n.id}" style="margin-top:8px">
       <div>${esc(n.message)}</div>
@@ -7026,6 +7026,11 @@ async function renderNotifications() {
     const nid = b.dataset.notifRead; b.disabled = true;
     try { await apiPatch("notifications?id=eq." + nid, { is_read: true }); if (typeof refreshNotifBadge === "function") refreshNotifBadge(); const card = b.closest(".card"); if (card) { if (!window._notifShowRead) card.remove(); else renderNotifications(); } }
     catch (err) { b.disabled = false; toast(err.message); }
+  }));
+  $$("#notifications-list [data-wb-send]").forEach(a => a.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const nid = a.dataset.wbSend;
+    try { await apiPatch("notifications?id=eq." + nid, { is_read: true }); if (typeof refreshNotifBadge === "function") refreshNotifBadge(); } catch (err) {}
   }));
   const srb = document.getElementById("btn-show-read"); if (srb) srb.addEventListener("click", () => { window._notifShowRead = !window._notifShowRead; renderNotifications(); });
   $$("[data-hr-reply]").forEach(b => b.addEventListener("click", () => { const wrap = b.closest("div"); const box = wrap ? wrap.querySelector('[id^="hrreplybox-"]') : null; if (box) box.classList.toggle("hidden"); }));
@@ -7479,7 +7484,7 @@ async function renderHome() {
     $("#home-notifs").innerHTML = rows.length ? rows.map(n => `
       <div class="card ${n.is_read ? "" : "notif-unread"}" style="margin-bottom:8px">
         <div>${esc(n.message)}</div>
-        ${n.is_read ? "" : `<div style="margin-top:8px"><button class="btn small green" type="button" data-notif-read="${n.id}">✔ قراءة — تعليم كمقروء</button></div>`}
+        ${(() => { const _wb = n.type === "winback" ? wbParseNotif(n) : null; return _wb ? `<div style="margin-top:8px"><a class="btn small green" style="background:#25D366;border-color:#25D366;color:#fff" target="_blank" rel="noopener" href="https://wa.me/${_wb.phone}?text=${encodeURIComponent(_wb.text)}" data-wb-send="${n.id}">📲 إرسال واتساب</a></div>` : ""; })()}${n.is_read ? "" : `<div style="margin-top:8px"><button class="btn small green" type="button" data-notif-read="${n.id}">✔ قراءة — تعليم كمقروء</button></div>`}
         <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
         ${n.type === "quality_question" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-notif-quality="${n.id}">❓ فتح أسئلتي والرد عليها</button></div>` : ""}
       ${isManager() ? `<div style="margin-top:8px"><button class="btn small secondary" type="button" data-wa-remind="${n.id}">📤 تذكير موظف بالواتساب</button></div>` : ""}
@@ -7491,6 +7496,10 @@ async function renderHome() {
     const nid = b.dataset.notifRead; b.disabled = true;
     try { await apiPatch("notifications?id=eq." + nid, { is_read: true }); if (typeof refreshNotifBadge === "function") refreshNotifBadge(); const card = b.closest(".card"); if (card) card.remove(); }
     catch (err) { b.disabled = false; toast(err.message); }
+  }));
+  $$("#home-notifs [data-wb-send]").forEach(a => a.addEventListener("click", async () => {
+    const nid = a.dataset.wbSend;
+    try { await apiPatch("notifications?id=eq." + nid, { is_read: true }); if (typeof refreshNotifBadge === "function") refreshNotifBadge(); } catch (err) {}
   }));
   $$("[data-hr-reply]").forEach(b => b.addEventListener("click", () => { const wrap = b.closest("div"); const box = wrap ? wrap.querySelector('[id^="hrreplybox-"]') : null; if (box) box.classList.toggle("hidden"); }));
   $$("[data-hr-replysend]").forEach(b => b.addEventListener("click", async () => {
