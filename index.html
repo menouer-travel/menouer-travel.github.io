@@ -1459,6 +1459,7 @@ nav.tabs button.active{
       <div class="card">
         <h3>حسابات الموظفين</h3>
         <div id="accounts-list"></div>
+        <div class="form-btns" style="margin:12px 0 4px"><button class="btn green" type="button" id="btn-admin-add-emp">➕ إضافة موظف جديد — الاستمارة الكاملة (راتب + تقسيم + بصمة + تفعيل آلي)</button></div>
         <form id="form-add-employee" style="margin-top:14px">
           <label class="flabel">اسم موظف جديد</label>
           <input id="emp-name" class="finput" type="text" required>
@@ -1500,23 +1501,42 @@ nav.tabs button.active{
     <form id="form-emp-card">
       <input type="hidden" id="ne-emp-id" value="">
       <input type="hidden" id="ne-sal-id" value="">
-      <label class="flabel">الاسم واللقب</label>
-      <input id="ne-name" class="finput" type="text" required>
-      <label class="flabel">الدور</label>
+      <label class="flabel">الاسم</label>
+      <input id="ne-first" class="finput" type="text" required>
+      <label class="flabel">اللقب</label>
+      <input id="ne-last" class="finput" type="text">
+      <label class="flabel">المنصب — المقاييس القياسية تاع المنصب تطبق آلياً</label>
       <select id="ne-role" class="finput">
-        <option value="reception">الاستقبال</option>
-            <option value="sales">التسويق والمبيعات</option>
+        <option value="reception">استقبال ومتابعة زبائن</option>
         <option value="accounting">محاسبة</option>
+        <option value="tenders">صفقات وعقود</option>
         <option value="hr">موارد بشرية</option>
-        <option value="tenders">صفقات ومناقصات</option>
-        <option value="archive">أرشيف / عام (زيامة…)</option>
-        <option value="admin">إداري / مسيّر</option>
-        <option value="manager">مدير</option>
+        <option value="media">ميديا ومحتوى</option>
+        <option value="archive">أرشيف</option>
+        <option value="sales">مبيعات</option>
+        <option value="other">أخرى</option>
       </select>
+      <div id="ne-tpl-summary" class="note" style="margin:8px 0"></div>
       <label class="flabel">المنصب</label>
       <input id="ne-title" class="finput" type="text">
       <label class="flabel">الراتب الشهري (دج) — يتسجل في بوابة الرواتب</label>
       <input id="ne-salary" class="finput" type="number" min="0" step="any" value="0">
+      <label class="flabel">تقسيم الراتب — الأساسي (دج)</label>
+      <input id="ne-base" class="finput" type="number" min="0" step="any" value="0">
+      <label class="flabel">تقسيم الراتب — ظرف البريم (دج) — الأساسي + البريم = الراتب الشهري</label>
+      <input id="ne-primeamt" class="finput" type="number" min="0" step="any" value="0">
+      <label class="flabel">رقم البصمة في الجهاز (fp_user)</label>
+      <input id="ne-fp" class="finput" type="text" inputmode="numeric" placeholder="مثال: 12">
+      <label class="flabel">تاريخ البداية (يوم استحقاق الراتب يتحدد منو آلياً)</label>
+      <input id="ne-startdate" class="finput" type="date">
+      <label class="flabel">نسبة العمولة على مبيعاتو الخاصة %</label>
+      <input id="ne-commrate" class="finput" type="number" min="0" max="100" step="any">
+      <label class="flabel">نسبة المشاركة في الأرباح %</label>
+      <input id="ne-profitshare" class="finput" type="number" min="0" max="100" step="any" value="0">
+      <label class="flabel" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="ne-cansell"> يبيع للزبائن (can_sell)</label>
+      <label class="flabel">الرقم السري المؤقت (PIN)</label>
+      <input id="ne-pin" class="finput" type="text" inputmode="numeric" maxlength="12" value="1234">
+      <p class="muted">حالة الحساب عند الإنشاء: <strong style="color:#c0392b">غير مفعّل</strong> — يتفعّل آلياً بأول بصمة على الجهاز، ويظهر نفس النهار في التكوين/التأهيل والمتابعة والرواتب. إذا بقى بلا بصمة حتى الغد: تنبيه أحمر مستعجل للمدير.</p>
       <label class="flabel">يوم استحقاق الراتب</label>
       <input id="ne-payday" class="finput" type="number" min="1" max="28" value="1">
       <label class="flabel">أيام العمل في الشهر</label>
@@ -2132,7 +2152,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1710";
+const BUILD_ID = "20261208-1730";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2319,7 +2339,7 @@ async function enterApp() {
   showView("#view-app");
   $("#hdr-user").textContent = me.name + " — " + (me.job_title || ROLE_LABEL[me.role] || "");
   $("#hdr-sell").classList.toggle("hidden", !(me.role === "accounting" && me.can_sell));
-  await loadStaff(); await loadSettings(); await loadSalarySplits(); fpAutoSync().catch(() => {});
+  await loadStaff(); await loadSettings(); await loadSalarySplits(); fpAutoSync().catch(() => {}); fpActivationCheck().catch(() => {});
   buildNav();
   switchTab("home");
   refreshNotifBadge();
@@ -3743,6 +3763,7 @@ function bulletinMath(o) {
   const bp = o.primeObj || null;
   if (bp && bp.active) { primeActive = true; prime = Math.round(primeInput * bp.total / 100); }
   if (bp && bp.vehicle && bp.quality) prime += bp.quality.earned;
+  if (bp && bp.bonus) prime += bp.bonus.earned;
   if (o.hasPrime === false) { prime = 0; primeActive = false; }
   const autre = Number(o.autre || 0);
   let comm = Number(o.comm || 0);
@@ -3901,8 +3922,10 @@ async function fillBulletinCommissions() {
    والمستحقة = الظرف × مجموع النقاط / 100. النقاط: حضور 40 (نسبة الحضور × 40 ناقص نقطة لكل 30 دقيقة تأخر)،
    إنتاج 30 (ربح الدفعات مقارنة بأحسن بائع في الشهر — صفقات ملف الزبون غير المؤكدة ما تدخلش هنا
    باش التقييم ما يتضخمش، وعمولات الوصل تبقى كيما هي)، جودة 20 (ناقص 5 لكل حادثة/تبرير مرفوض)،
-   تقارير 10 (نسبة أيام التقارير). علاوة الجودة القديمة (3 000) مدمجة هنا في نقطة الجودة —
-   ما تتزادش وحدها فوق البريم. إذا الظرف = 0، البريم تبقى يدوية كيما قبل. */
+   تقارير 10 (نسبة أيام التقارير). علاوة الجودة (من الإعدادات) سطر صريح مستقل في
+   البيلتان (قرار صابر VN544): تُدفع فوق البريم إذا رُبحت وتُعرض «ضائعة» إذا خُسرت —
+   نفس قاعدة evalFigures (أي حادثة أو غياب بلا عذر في الفترة) — ما عادتش مدمجة في
+   نقطة الجودة. إذا الظرف = 0، البريم تبقى يدوية كيما قبل. */
 function elapsedSchedDays(emp, b, sched) {
   /* قرار صابر 05/12/2026: التقييم يتحسب غير على أيام العمل اللي فاتت من الشهر الجاري،
      ماشي على الشهر كامل — والجمعة ما تتحسب لحتى واحد (الوكالة مغلقة)، والسبت ما يتحسبش
@@ -3992,8 +4015,8 @@ async function fillBulletinPrime() {
     if (!anyPay) prodScore = 30;
     else if (myProfit > 0 && maxProfit > 0) prodScore = Math.min(30, 30 * myProfit / maxProfit);
     else prodScore = 30 * attRatio;
-    let errors = 0;
-    try { const incs = await apiGet("incidents?select=id&employee_id=eq." + emp.id + "&incident_date=gte." + b.first + "&incident_date=lt." + b.next + "&limit=200") || []; errors += incs.length; } catch (e) {}
+    let errors = 0, incCount = 0;
+    try { const incs = await apiGet("incidents?select=id&employee_id=eq." + emp.id + "&incident_date=gte." + b.first + "&incident_date=lt." + b.next + "&limit=200") || []; incCount = incs.length; errors += incs.length; } catch (e) {}
     try { const qs = await apiGet("hr_questionnaires?select=id,created_at&employee_id=eq." + emp.id + "&status=eq.unjustified&limit=200") || []; errors += qs.filter(q => { const d = String(q.created_at).slice(0, 10); return d >= b.first && d < b.next; }).length; } catch (e) {}
     let fqAsked = 0, fqAnswered = 0;
     try { const fqs = await apiGet("followup_questions?select=answer,created_at&employee_id=eq." + emp.id + "&limit=500") || []; fqs.forEach(q => { const d = String(q.created_at).slice(0, 10); if (d >= b.first && d < b.next) { fqAsked++; if (q.answer) fqAnswered++; } }); } catch (e) {}
@@ -4008,9 +4031,22 @@ async function fillBulletinPrime() {
     } catch (e) { repScore = 10 * attRatio; }
     const total = attScore + prodScore + qualScore + repScore;
     const earned = Math.round(envelope * total / 100);
-    bulletinPrime = { active: true, envelope, total, earned, scores: { att: attScore, prod: prodScore, qual: qualScore, rep: repScore }, counters: { schedDays: sched, presentDays: attended, absDays: absDays, errors: errors, salesCount: mySales, fqAsked: fqAsked, fqAnswered: fqAnswered } };
+    /* علاوة الجودة — سطر صريح في البيلتان (قرار صابر VN544): نفس قاعدة جدول الرواتب
+       (evalFigures): bonusLost = أي حادثة في الفترة أو أي غياب بلا عذر. إذا رُبحت
+       تُدفع فوق البريم (bulletinMath يزيدها)، وإذا خُسرت تُعرض «ضائعة» بقيمة 0. */
+    let bonusObj = null;
+    try {
+      if (!settings) { try { await loadSettings(); } catch (e) {} }
+      const bonusBase = settings && settings.quality_bonus != null ? Number(settings.quality_bonus) : null;
+      if (bonusBase != null) {
+        const unjustAbs = arows.filter(x => x.status === "absent_unjustified").length;
+        const bonusLost = incCount > 0 || unjustAbs > 0;
+        bonusObj = { base: bonusBase, lost: bonusLost, earned: bonusLost ? 0 : bonusBase, unjustAbs, incidents: incCount };
+      }
+    } catch (e) {}
+    bulletinPrime = { active: true, envelope, total, earned, scores: { att: attScore, prod: prodScore, qual: qualScore, rep: repScore }, counters: { schedDays: sched, presentDays: attended, absDays: absDays, errors: errors, salesCount: mySales, fqAsked: fqAsked, fqAnswered: fqAnswered }, bonus: bonusObj };
     bulletinCtx = { schedDays: sched, presentDays: attended, absDays: absDays };
-    if (noteEl) { const r1 = x => Math.round(x * 10) / 10; noteEl.textContent = "بريم آلية: الظرف " + fmt(envelope) + " دج × " + r1(total) + "/100 (حضور " + r1(attScore) + "/40 · إنتاج " + r1(prodScore) + "/30 · جودة " + r1(qualScore) + "/20 · تقارير " + r1(repScore) + "/10) = المستحقة " + fmt(earned) + " دج — أيام مبرمجة " + sched + " · حضور " + attended + " · غياب " + absDays + " · أخطاء " + errors + " · مبيعات " + mySales + (fqAsked ? " · أسئلة الجودة: أجاب " + fqAnswered + " من " + fqAsked + " (" + Math.round(100 * fqAnswered / fqAsked) + "%)" : ""); }
+    if (noteEl) { const r1 = x => Math.round(x * 10) / 10; noteEl.textContent = "بريم آلية: الظرف " + fmt(envelope) + " دج × " + r1(total) + "/100 (حضور " + r1(attScore) + "/40 · إنتاج " + r1(prodScore) + "/30 · جودة " + r1(qualScore) + "/20 · تقارير " + r1(repScore) + "/10) = المستحقة " + fmt(earned) + " دج — أيام مبرمجة " + sched + " · حضور " + attended + " · غياب " + absDays + " · أخطاء " + errors + " · مبيعات " + mySales + (fqAsked ? " · أسئلة الجودة: أجاب " + fqAnswered + " من " + fqAsked + " (" + Math.round(100 * fqAnswered / fqAsked) + "%)" : "") + (bonusObj ? " · علاوة الجودة (" + fmt(bonusObj.base) + "): " + (bonusObj.lost ? "ضائعة — غياب غير مبرر/حادثة" : "مُستحقة وتُدفع مع الصافي") : ""); }
     bulletinRefresh();
   } catch (e) { bulletinPrime = null; }
 }
@@ -4069,14 +4105,15 @@ function bulletinHtml() {
       ${row("Retenue pour absence — خصم الغياب", fmtFR(f.daily), String(f.days).replace(".", ","), "", (f.retenue - f.lateRetenue) ? fmtFR(f.retenue - f.lateRetenue) : "")}
       ${f.lateMin ? row("Retenue retard / départ anticipé — خصم التأخر / المغادرة المبكرة", fmtFR(f.hourly), fmtFR(f.lateMin / 60) + " h", "", fmtFR(f.lateRetenue)) : ""}
       ${f.extraMin ? row("Heures supplémentaires — الساعات الإضافية", fmtFR(f.extraRate) + " /h", fmtFR(f.extraMin / 60) + " h", fmtFR(f.extraPay), "") : ""}
-      ${empPerms(empForSalaryName(($("#bul-name") || {}).value || "")).has_prime === false ? "" : row("Prime de rendement — علاوة المردودية", "", "", fmtFR(f.prime - ((bulletinPrime && bulletinPrime.quality) ? bulletinPrime.quality.earned : 0)), "")}
+      ${empPerms(empForSalaryName(($("#bul-name") || {}).value || "")).has_prime === false ? "" : row("Prime de rendement — علاوة المردودية", "", "", fmtFR(f.prime - ((bulletinPrime && bulletinPrime.quality) ? bulletinPrime.quality.earned : 0) - ((bulletinPrime && bulletinPrime.bonus) ? bulletinPrime.bonus.earned : 0)), "")}
       ${(bulletinPrime && bulletinPrime.vehicle && bulletinPrime.quality) ? row("Prime de qualité — علاوة الجودة", "1 000 DA", Math.round(bulletinPrime.quality.factor * 100) + " %", fmtFR(bulletinPrime.quality.earned), "") : ""}
+      ${(bulletinPrime && !bulletinPrime.vehicle && bulletinPrime.bonus) ? (bulletinPrime.bonus.lost ? `<tr><td style="padding:6px 8px;border:1px solid #bbb;text-decoration:line-through">Prime de qualité — علاوة الجودة</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right;white-space:nowrap">${String(bulletinPrime.bonus.base).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} DA</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:center;white-space:nowrap"></td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right;white-space:nowrap;color:#b91c1c;font-weight:700">ضائعة — غياب غير مبرر/حادثة</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right;white-space:nowrap"></td></tr>` : row("Prime de qualité — علاوة الجودة", String(bulletinPrime.bonus.base).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " DA", "", fmtFR(bulletinPrime.bonus.earned), "")) : ""}
       ${empPerms(empForSalaryName(($("#bul-name") || {}).value || "")).has_commission === false ? "" : row("Commissions — العمولات", "", "", fmtFR(f.comm), "")}
       ${row("Autre Prime / Indemnité — علاوة أخرى", "", "", fmtFR(f.autre), "")}
       <tr style="background:#dbeafe;font-weight:900"><td colspan="3" style="padding:8px;border:1px solid #999">NET À PAYER — الصافي للدفع</td><td colspan="2" style="padding:8px;border:1px solid #999;text-align:right">${fmtFR(f.net)}</td></tr>
     </table>
     ${(() => { try { const sd = schedDaysForName($("#bul-name").value); const reqH = sd * 7; const actH = reqH - (f.lateMin / 60) - f.days * 7 + (f.extraMin / 60); const diffH = actH - reqH; const fh2 = h => (Math.round(h * 10) / 10).toString().replace(".", ",") + " h"; return `<p style="font-size:12px;margin-top:10px;border:1px dashed #999;padding:6px 8px">Pointage du mois — بوانتاج الشهر — Heures de présence — ساعات الحضور : <b>${fh2(actH)}</b> • Heures requises — الساعات اللازمة : <b>${fh2(reqH)}</b> • Différence — الفرق : <b>${diffH > 0 ? "+" : ""}${fh2(diffH)}</b> • Jours d'absence — أيام الغياب : <b>${String(f.days).replace(".", ",")}</b> • Heures supplémentaires — الساعات الإضافية : <b>${fh2(f.extraMin / 60)}</b> • Jours programmés — الأيام المبرمجة : <b>${bulletinCtx ? bulletinCtx.schedDays : sd}</b> · Jours de présence — أيام الحضور : <b>${bulletinCtx ? bulletinCtx.presentDays : "—"}</b> · Jours d'absence — أيام الغياب : <b>${bulletinCtx ? bulletinCtx.absDays : f.days}</b></p>`; } catch (e) { return ""; } })()}
-    ${(f.primeActive && bulletinPrime && bulletinPrime.vehicle) ? `<p style="font-size:12px;margin-top:8px;border:1px solid #999;padding:6px 8px">Prime d’activité et de rendement — علاوة النشاط والمردودية (متابعة السيارات) — Enveloppe — السقف : <b>${fmtFR(bulletinPrime.envelope)} DA</b> • Score — المجموع : <b>${fmtFR(bulletinPrime.total)} / 100</b> (Achèvement des dossiers — إنجاز الملفات ${fmtFR(bulletinPrime.scores.att)} % × 60 · Enregistrement le jour même — التسجيل الفوري ${fmtFR(bulletinPrime.scores.prod)} % × 25 · Aucun véhicule immobilisé +3 jours — عدم التعطيل ${fmtFR(bulletinPrime.scores.qual)} % × 15) • Dossiers véhicules — ملفات السيارات : <b>${bulletinPrime.counters.vehTotal}</b> · Achevés — مكتملة : <b>${bulletinPrime.counters.vehDone}</b> · Immobilisés — متعطلة : <b>${bulletinPrime.counters.vehIdle}</b> • Prime acquise — العلاوة المستحقة : <b>${fmtFR(f.prime - (bulletinPrime.quality ? bulletinPrime.quality.earned : 0))} DA</b>${bulletinPrime.quality ? " • Prime de qualité — علاوة الجودة : <b>" + fmtFR(bulletinPrime.quality.earned) + " DA</b> (Plafond — السقف : 1 000 DA × Facteur — المعامل : " + bulletinPrime.quality.factor + " · Absences injustifiées — غياب بلا عذر : " + bulletinPrime.quality.absU + " · Retard total — مجموع التأخر والخروج المبكر : " + bulletinPrime.quality.lateTot + " min)" : ""}</p>` : (f.primeActive && bulletinPrime) ? `<p style="font-size:12px;margin-top:8px;border:1px solid #999;padding:6px 8px">Prime de rendement — علاوة المردودية — Enveloppe — السقف : <b>${fmtFR(bulletinPrime.envelope)} DA</b> • Score — المجموع : <b>${fmtFR(bulletinPrime.total)} / 100</b> (Présence — الحضور ${fmtFR(bulletinPrime.scores.att)} / 40 · Production — الإنتاج ${fmtFR(bulletinPrime.scores.prod)} / 30 · Qualité — الجودة ${fmtFR(bulletinPrime.scores.qual)} / 20 · Rapports — التقارير ${fmtFR(bulletinPrime.scores.rep)} / 10) • Prime acquise — البريم المستحقة : <b>${fmtFR(f.prime)} DA</b> • Jours programmés — الأيام المبرمجة : <b>${bulletinPrime.counters.schedDays}</b> · Jours de présence — أيام الحضور : <b>${bulletinPrime.counters.presentDays}</b> · Jours d'absence — أيام الغياب : <b>${bulletinPrime.counters.absDays}</b> · Erreurs — الأخطاء : <b>${bulletinPrime.counters.errors}</b> · Nombre de ventes — عدد المبيعات : <b>${bulletinPrime.counters.salesCount}</b> · Questions qualité — أسئلة نظام الجودة : Posées — المطروحة <b>${bulletinPrime.counters.fqAsked || 0}</b> · Répondues — المجابة <b>${bulletinPrime.counters.fqAnswered || 0}</b> · Taux de réponse — نسبة الرد <b>${bulletinPrime.counters.fqAsked ? Math.round(100 * bulletinPrime.counters.fqAnswered / bulletinPrime.counters.fqAsked) + "%" : "—"}</b></p>` : ""}
+    ${(f.primeActive && bulletinPrime && bulletinPrime.vehicle) ? `<p style="font-size:12px;margin-top:8px;border:1px solid #999;padding:6px 8px">Prime d’activité et de rendement — علاوة النشاط والمردودية (متابعة السيارات) — Enveloppe — السقف : <b>${fmtFR(bulletinPrime.envelope)} DA</b> • Score — المجموع : <b>${fmtFR(bulletinPrime.total)} / 100</b> (Achèvement des dossiers — إنجاز الملفات ${fmtFR(bulletinPrime.scores.att)} % × 60 · Enregistrement le jour même — التسجيل الفوري ${fmtFR(bulletinPrime.scores.prod)} % × 25 · Aucun véhicule immobilisé +3 jours — عدم التعطيل ${fmtFR(bulletinPrime.scores.qual)} % × 15) • Dossiers véhicules — ملفات السيارات : <b>${bulletinPrime.counters.vehTotal}</b> · Achevés — مكتملة : <b>${bulletinPrime.counters.vehDone}</b> · Immobilisés — متعطلة : <b>${bulletinPrime.counters.vehIdle}</b> • Prime acquise — العلاوة المستحقة : <b>${fmtFR(f.prime - (bulletinPrime.quality ? bulletinPrime.quality.earned : 0))} DA</b>${bulletinPrime.quality ? " • Prime de qualité — علاوة الجودة : <b>" + fmtFR(bulletinPrime.quality.earned) + " DA</b> (Plafond — السقف : 1 000 DA × Facteur — المعامل : " + bulletinPrime.quality.factor + " · Absences injustifiées — غياب بلا عذر : " + bulletinPrime.quality.absU + " · Retard total — مجموع التأخر والخروج المبكر : " + bulletinPrime.quality.lateTot + " min)" : ""}</p>` : (f.primeActive && bulletinPrime) ? `<p style="font-size:12px;margin-top:8px;border:1px solid #999;padding:6px 8px">Prime de rendement — علاوة المردودية — Enveloppe — السقف : <b>${fmtFR(bulletinPrime.envelope)} DA</b> • Score — المجموع : <b>${fmtFR(bulletinPrime.total)} / 100</b> (Présence — الحضور ${fmtFR(bulletinPrime.scores.att)} / 40 · Production — الإنتاج ${fmtFR(bulletinPrime.scores.prod)} / 30 · Qualité — الجودة ${fmtFR(bulletinPrime.scores.qual)} / 20 · Rapports — التقارير ${fmtFR(bulletinPrime.scores.rep)} / 10) • Prime acquise — البريم المستحقة : <b>${fmtFR(f.prime - ((bulletinPrime && bulletinPrime.bonus) ? bulletinPrime.bonus.earned : 0))} DA</b>${(bulletinPrime && bulletinPrime.bonus) ? " • Prime de qualité — علاوة الجودة : <b>" + fmtFR(bulletinPrime.bonus.earned) + " DA</b>" + (bulletinPrime.bonus.lost ? " (ضائعة — غياب غير مبرر/حادثة)" : "") : ""} • Jours programmés — الأيام المبرمجة : <b>${bulletinPrime.counters.schedDays}</b> · Jours de présence — أيام الحضور : <b>${bulletinPrime.counters.presentDays}</b> · Jours d'absence — أيام الغياب : <b>${bulletinPrime.counters.absDays}</b> · Erreurs — الأخطاء : <b>${bulletinPrime.counters.errors}</b> · Nombre de ventes — عدد المبيعات : <b>${bulletinPrime.counters.salesCount}</b> · Questions qualité — أسئلة نظام الجودة : Posées — المطروحة <b>${bulletinPrime.counters.fqAsked || 0}</b> · Répondues — المجابة <b>${bulletinPrime.counters.fqAnswered || 0}</b> · Taux de réponse — نسبة الرد <b>${bulletinPrime.counters.fqAsked ? Math.round(100 * bulletinPrime.counters.fqAnswered / bulletinPrime.counters.fqAsked) + "%" : "—"}</b></p>` : ""}
     ${(bulletinPrime && bulletinPrime.quality && bulletinPrime.quality.grace) ? `<p style="color:#c00;font-weight:700;border:1.5px solid #c00;border-radius:8px;padding:8px 12px;margin-top:14px">ملاحظة — Note : علاوة الجودة مُنحت كاملة هذا الشهر لأن الموظف لم يكن على علم بالتقييم؛ ابتداءً من الشهر القادم تُحسب علاوة الجودة وفق القواعد (غيابان بلا عذر في الشهر = إلغاؤها، والتأخر الثقيل ينقصها).</p>` : ""}
     <div style="display:flex;justify-content:space-between;gap:30px;margin-top:36px">
       <div style="flex:1"><p style="font-weight:700;margin:0 0 26px">Préparé par — أُعدّ من طرف : ........................</p><p style="font-weight:700;margin:0">Signature — الإمضاء :</p></div>
@@ -5794,6 +5831,7 @@ async function appendFundingRequests(body) {
 }
 async function renderSalaries() {
   await fpAutoSync().catch(() => {});
+  await fpActivationCheck().catch(() => {});
   await renderSalaryRequests();
   await renderPayroll();
   initBulletin();
@@ -8832,7 +8870,7 @@ async function renderAdmin() {
   $("#accounts-list").innerHTML = all.map(e => `
     <div class="rowline" style="padding:9px 0; border-bottom:2px solid var(--border)">
       <span class="grow"><strong>${esc(e.name)}</strong> <span class="muted">${esc(e.job_title || ROLE_LABEL[e.role] || "")}</span>
-      ${e.can_sell ? '<span class="badge b-paid">تبيع عند التعويض</span>' : ""}${e.active ? "" : '<span class="badge b-canc">موقوف</span>'}</span>
+      ${e.can_sell ? '<span class="badge b-paid">تبيع عند التعويض</span>' : ""}${e.active ? "" : '<span class="badge b-canc">موقوف</span>'}${empPerms(e).fp_activated === false ? '<span class="badge" style="background:#c0392b;color:#fff">🔴 غير مفعّل — بلا بصمة</span>' : ""}</span>
       ${e.role !== "manager" ? `<button class="btn small secondary" data-sell="${e.id}" data-val="${e.can_sell ? "0" : "1"}">${e.can_sell ? "إيقاف البيع" : "تفعيل البيع عند التعويض"}</button>` : ""}
       ${e.role !== "manager" ? `<button class="btn small secondary" data-perm="${e.id}">الصلاحيات</button>` : ""}
       ${e.role !== "manager" ? `<button class="btn small secondary" data-pinreset="${e.id}">إعادة تعيين الرقم السري</button>` : ""}
@@ -8968,20 +9006,126 @@ $("#form-add-employee").addEventListener("submit", async ev => {
 });
 
 
+
+/* ============================================================
+   معالج إضافة موظف جديد — الاستمارة الواحدة (بناء 20261208-1720)
+   المدير يدخل كل شيء مرة وحدة: الاسم، المنصب بمقاييسو القياسية،
+   البصمة، تاريخ البداية (= يوم الدفع)، الراتب وتقسيمو، العمولة
+   والمشاركة في الأرباح — ومن نهار الإنشاء النظام يمشي معاه آلياً:
+   الرواتب (salary_schedule + تقسيم SETTINGS)، الحضور (fpAutoSync
+   يقرأ fp_user)، التكوين/التأهيل (قوائم staff)، وأسئلة الجودة.
+   التفعيل: الحساب يتسجل fp_activated=false ويتفعّل آلياً بأول
+   بصمة (fpActivationCheck) — والباقي بلا بصمة يجي عليه تنبيه
+   أحمر مستعجل للمدير. الحسابات القديمة بلا هاذ الخانة = مفعّلة.
+   ============================================================ */
+const POST_TEMPLATES = {
+  reception: { label: "استقبال ومتابعة زبائن", role: "reception", title: "استقبال ومتابعة زبائن", clients_scope: "own", sched_days: 26, work_start: "08:00", work_end: "16:00", rest_days: [5], has_commission: true, has_prime: true, comm_rate: 10, profit_share: 0, can_sell: true, tabs: { home: true, notifications: true, requests: true, mydash: true, quality: true, procedures: true, evalquality: true, marketing: true, blueprint: true, bookings: true, offers: true, reports: true, commissions: true, training: true, clients: false, payments: false, cashbox: false, salaries: false, hr: false, tenders: false, tendersfeed: false, cahiers: false, archive: false, social: false, director: false } },
+  accounting: { label: "محاسبة", role: "accounting", title: "محاسبة", sched_days: 26, work_start: "08:00", work_end: "16:00", rest_days: [5], has_commission: true, has_prime: true, comm_rate: 10, profit_share: 0, can_sell: true, tabs: { home: true, notifications: true, requests: true, mydash: true, quality: true, procedures: true, evalquality: true, clients: true, bookings: true, offers: true, reports: true, payments: true, cashbox: true, salaries: true, tenders: true, tendersfeed: true, cahiers: true, archive: true, commissions: true, training: true, marketing: false, blueprint: false, social: false, hr: false, director: false } },
+  tenders: { label: "صفقات وعقود", role: "tenders", title: "صفقات وعقود", sched_days: 26, work_start: "08:00", work_end: "16:00", rest_days: [5], has_commission: false, has_prime: true, comm_rate: null, profit_share: 0, can_sell: false, tabs: { home: true, notifications: true, requests: true, mydash: true, quality: true, procedures: true, evalquality: true, bookings: true, offers: true, reports: true, tenders: true, tendersfeed: true, cahiers: true, archive: true, training: true, clients: false, payments: false, cashbox: false, salaries: false, hr: false, commissions: false, marketing: false, blueprint: false, social: false, director: false } },
+  hr: { label: "موارد بشرية", role: "hr", title: "موارد بشرية", sched_days: 26, work_start: "08:00", work_end: "16:00", rest_days: [5], has_commission: false, has_prime: true, comm_rate: null, profit_share: 0, can_sell: false, tabs: { home: true, notifications: true, requests: true, mydash: true, quality: true, procedures: true, evalquality: true, bookings: true, offers: true, reports: true, salaries: true, hr: true, training: true, clients: false, payments: false, cashbox: false, tenders: false, tendersfeed: false, cahiers: false, archive: false, commissions: false, marketing: false, blueprint: false, social: false, director: false } },
+  media: { label: "ميديا ومحتوى", role: "sales", title: "ميديا ومحتوى", sched_days: 26, work_start: "08:00", work_end: "16:00", rest_days: [5], has_commission: false, has_prime: true, comm_rate: null, profit_share: 0, can_sell: false, tabs: { home: true, notifications: true, mydash: true, quality: true, procedures: true, evalquality: true, marketing: true, social: true, bookings: true, offers: true, reports: true, training: true, requests: false, clients: false, payments: false, cashbox: false, salaries: false, hr: false, tenders: false, tendersfeed: false, cahiers: false, archive: false, commissions: false, blueprint: false, director: false } },
+  archive: { label: "أرشيف", role: "archive", title: "أرشيف", sched_days: 26, work_start: "08:00", work_end: "16:00", rest_days: [5], has_commission: false, has_prime: true, comm_rate: null, profit_share: 0, can_sell: false, tabs: { home: true, notifications: true, requests: true, mydash: true, quality: true, procedures: true, evalquality: true, bookings: true, offers: true, reports: true, archive: true, training: true, clients: false, payments: false, cashbox: false, salaries: false, hr: false, tenders: false, tendersfeed: false, cahiers: false, commissions: false, marketing: false, blueprint: false, social: false, director: false } },
+  sales: { label: "مبيعات", role: "sales", title: "مبيعات", clients_scope: "own", sched_days: 26, work_start: "08:00", work_end: "16:00", rest_days: [5], has_commission: true, has_prime: true, comm_rate: 10, profit_share: 0, can_sell: true, tabs: { home: true, notifications: true, requests: true, mydash: true, quality: true, procedures: true, evalquality: true, marketing: true, blueprint: true, clients: true, bookings: true, offers: true, reports: true, commissions: true, training: true, payments: false, cashbox: false, salaries: false, hr: false, tenders: false, tendersfeed: false, cahiers: false, archive: false, social: false, director: false } },
+  other: { label: "أخرى", role: "admin", title: "", sched_days: 26, work_start: "08:00", work_end: "16:00", rest_days: [5], has_commission: false, has_prime: true, comm_rate: null, profit_share: 0, can_sell: false, tabs: { home: true, notifications: true, requests: true, mydash: true, quality: true, procedures: true, evalquality: true, clients: true, bookings: true, offers: true, reports: true, archive: true, training: true, payments: false, cashbox: false, salaries: false, hr: false, tenders: false, tendersfeed: false, cahiers: false, commissions: false, marketing: false, blueprint: false, social: false, director: false } }
+};
+const NE_POST_BY_ROLE = { reception: "reception", sales: "sales", accounting: "accounting", hr: "hr", tenders: "tenders", archive: "archive", admin: "other", manager: "other" };
+const NE_DOW_AR = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+function neTplSummary() {
+  const box = $("#ne-tpl-summary"); if (!box) return;
+  const t = POST_TEMPLATES[($("#ne-role") || {}).value] || POST_TEMPLATES.other;
+  const qb = settings && settings.quality_bonus != null ? Number(settings.quality_bonus) : 3000;
+  box.innerHTML = "📐 <strong>مقاييس المنصب القياسية — «" + t.label + "»</strong> (تتطبق آلياً، وتقدر تعدّل أي قيمة قبل الحفظ):<br>"
+    + "الدوام: " + t.sched_days + " يوم/شهر · من " + t.work_start + " إلى " + t.work_end + " · أيام الراحة: " + t.rest_days.map(d => NE_DOW_AR[d]).join("، ") + "<br>"
+    + (t.has_prime ? "بريم المردودية: بنظام النقاط (حضور/إنتاج/جودة/تقارير) على ظرف البريم · منحة الجودة " + fmt(qb) + " دج — تضيع مع أي غياب غير مبرر (قاعدة المنصة)." : "بريم المردودية: غير مفعّل قياسياً لهذا المنصب.") + "<br>"
+    + (t.has_commission ? "العمولة: " + (t.comm_rate != null ? t.comm_rate : "—") + "% من ربح مبيعاتو الخاصة (إعداد المنصة العام)." : "العمولة: غير مفعّلة قياسياً لهذا المنصب.") + "<br>"
+    + "التبويبات: حسب مقاييس المنصب في المنصة · التكوين/التأهيل: مفتوح من نهار الإنشاء.";
+}
+function applyNeTemplate() {
+  const t = POST_TEMPLATES[($("#ne-role") || {}).value] || POST_TEMPLATES.other;
+  if (!((($("#ne-title") || {}).value || "").trim())) $("#ne-title").value = t.title;
+  $("#ne-days").value = t.sched_days; $("#ne-start").value = t.work_start; $("#ne-end").value = t.work_end;
+  document.querySelectorAll(".ne-rest-day").forEach(cb => { cb.checked = t.rest_days.includes(Number(cb.value)); });
+  $("#ne-comm").checked = t.has_commission; $("#ne-prime").checked = t.has_prime;
+  $("#ne-commrate").value = t.comm_rate != null ? t.comm_rate : "";
+  $("#ne-profitshare").value = t.profit_share != null ? t.profit_share : 0;
+  $("#ne-cansell").checked = t.can_sell;
+  neTplSummary();
+}
+/* حفظ تقسيم راتب باسم الموظف في مخزن SETTINGS-salary-splits (نفس طريقة محرر التقسيم) */
+async function persistSplitForName(name, base, prime) {
+  if (!SALARY_SPLITS_DATA) await loadSalarySplits();
+  const map = Object.assign({}, SALARY_SPLIT_BY_NAME, SALARY_SPLITS_DATA || {});
+  splitKeysForName(name, map).forEach(k => { map[k] = { base: Number(base), prime: Number(prime) }; });
+  await apiPost("activity_log", { log_date: finDateStr(new Date()), axis: "SETTINGS-salary-splits", activity: JSON.stringify(map), party: name, channel: "settings", result: "تقسيم " + base + "+" + prime + " (استمارة موظف)", next_step: null, created_by: me.id });
+  SALARY_SPLITS_DATA = map;
+}
+/* التفعيل الآلي بالبصمة + التنبيه الأحمر المستعجل للمدير (بناء 20261208-1720):
+   - حساب fp_activated === false وصلاتو بصمة برقمو → يتفعّل وحدو + إشعار للموظف.
+   - حساب fp_activated === false أقدم من نهار الإنشاء وبلا بصمة (ولا الرقم غير
+     مربوط) → إشعار أحمر مستعجل للمدير (مرة وحدة في النهار لكل موظف —
+     act_alert_on في صلاحيات الموظف نفسو). الحسابات القديمة بلا الخانة = مفعّلة. */
+async function fpActivationCheck() {
+  try {
+    if (!staff || !staff.length || !me) return;
+    const today = fpzDateStr(new Date());
+    const pending = staff.filter(e => empPerms(e).fp_activated === false);
+    if (!pending.length) return;
+    const fpIds = [...new Set(pending.map(e => String(empPerms(e).fp_user || "")).filter(Boolean))];
+    const punchedDevs = new Set();
+    if (fpIds.length) {
+      const startStr = today.slice(0, 8) + "01";
+      const lo = new Date(startStr + "T00:00:00+01:00").toISOString();
+      const hi = new Date(fpzDateStr(new Date(Date.now() + 86400000)) + "T00:00:00+01:00").toISOString();
+      const rows = await apiGet("fingerprint_punches?select=device_user_id&punch_at=gte." + encodeURIComponent(lo) + "&punch_at=lt." + encodeURIComponent(hi) + "&device_user_id=in.(" + fpIds.join(",") + ")&limit=500") || [];
+      rows.forEach(r => punchedDevs.add(String(r.device_user_id)));
+    }
+    for (const e of pending) {
+      const p = empPerms(e);
+      const dev = String(p.fp_user || "");
+      if (dev && punchedDevs.has(dev)) {
+        const np2 = Object.assign({}, p, { fp_activated: true, fp_activated_on: today });
+        try {
+          await apiPatch("employees?id=eq." + e.id, { permissions: np2 });
+          e.permissions = np2;
+          toast("✅ تفعّل حساب " + e.name + " آلياً — وصلت أول بصمة");
+          try { await apiPost("notifications", [{ employee_id: e.id, type: "activation", message: "✅ تفعّل حسابك في منصة منور ترافل آلياً بعد أول بصمة على الجهاز — مرحبا بيك في الفريق. بدا التأهيل تاعك من تبويب التكوين.", booking_id: null, client_id: null }]); } catch (x) {}
+        } catch (x) {}
+        continue;
+      }
+      const createdOn = p.created_on || today;
+      if (createdOn < today && p.act_alert_on !== today) {
+        const msg = "🔴 تنبيه مستعجل: حساب «" + e.name + "» (" + (e.job_title || POST_TEMPLATES[p.post_key] && POST_TEMPLATES[p.post_key].label || "") + ") مازال غير مفعّل — " + (dev ? "ما وصلاتو حتى بصمة على الرقم " + dev : "رقم البصمة غير مربوط في بطاقتو") + " من نهار تسجيلو (" + createdOn + "). التفعيل لازم يكون فوري: تأكد بلي بصمتو مسجلة في الجهاز والرقم مربوط في بطاقتو من الإدارة.";
+        try {
+          await apiPost("notifications", [{ employee_id: 1, type: "urgent_activation", message: msg, booking_id: null, client_id: null }]);
+          const np3 = Object.assign({}, p, { act_alert_on: today });
+          await apiPatch("employees?id=eq." + e.id, { permissions: np3 });
+          e.permissions = np3;
+        } catch (x) {}
+      }
+    }
+  } catch (e) { /* الفحص صامت — ما يوقفش الدخول */ }
+}
+$("#ne-role") && $("#ne-role").addEventListener("change", applyNeTemplate);
+$("#ne-startdate") && $("#ne-startdate").addEventListener("change", () => { const v = $("#ne-startdate").value; if (v) $("#ne-payday").value = Math.min(28, Math.max(1, Number(v.slice(8, 10)) || 1)); });
+const neSplitSync = () => { const s = Number(($("#ne-salary") || {}).value) || 0, b = Number(($("#ne-base") || {}).value) || 0; if (s > 0 || b > 0) $("#ne-primeamt").value = Math.max(0, s - b); };
+$("#ne-salary") && $("#ne-salary").addEventListener("input", neSplitSync);
+$("#ne-base") && $("#ne-base").addEventListener("input", neSplitSync);
+$("#btn-admin-add-emp") && $("#btn-admin-add-emp").addEventListener("click", () => { const b = $("#btn-sal-add-emp"); if (b) b.click(); });
+
 /* ---------- بطاقة موظف جديد من بوابة الرواتب (قرار صابر 05/12/2026) ---------- */
 $("#btn-pay-add-emp") && $("#btn-pay-add-emp").addEventListener("click", () => { $("#btn-sal-add-emp") && $("#btn-sal-add-emp").click(); });
-$("#btn-sal-add-emp") && $("#btn-sal-add-emp").addEventListener("click", () => { $("#form-emp-card").reset(); $("#ne-emp-id").value = ""; $("#ne-sal-id").value = ""; $("#emp-card-title").textContent = "بطاقة موظف جديد — التسجيل الكامل"; $("#ne-days").value = 26; $("#ne-start").value = "08:00"; $("#ne-end").value = "16:00"; $("#ne-payday").value = 1; $("#ne-comm").checked = true; $("#ne-prime").checked = true; openModal("#modal-emp-card"); });
+$("#btn-sal-add-emp") && $("#btn-sal-add-emp").addEventListener("click", () => { if (!isManager()) { toast("إضافة موظف جديد من صلاحيات المدير برك"); return; } $("#form-emp-card").reset(); $("#ne-emp-id").value = ""; $("#ne-sal-id").value = ""; $("#emp-card-title").textContent = "➕ إضافة موظف جديد — الاستمارة الكاملة"; $("#ne-pin").value = "1234"; const td = fpzDateStr(new Date()); $("#ne-startdate").value = td; $("#ne-payday").value = Math.min(28, Math.max(1, Number(td.slice(8, 10)) || 1)); applyNeTemplate(); openModal("#modal-emp-card"); });
 function openEmpCardFor(r) {
   const emp = empForSalaryName(r.full_name);
   $("#form-emp-card").reset();
   $("#ne-emp-id").value = emp ? emp.id : "";
   $("#ne-sal-id").value = r.id;
-  $("#ne-name").value = r.full_name;
+  { const nm = String(r.full_name || "").trim().split(/\s+/); $("#ne-first").value = nm[0] || ""; $("#ne-last").value = nm.slice(1).join(" "); }
   $("#ne-salary").value = Number(r.amount) || 0;
   $("#ne-payday").value = Number(r.pay_day) || 1;
   if (emp) {
     const p = empPerms(emp);
-    $("#ne-role").value = emp.role || "archive";
+    $("#ne-role").value = p.post_key || NE_POST_BY_ROLE[emp.role] || "other";
     $("#ne-title").value = emp.job_title || "";
     $("#ne-days").value = p.sched_days || 26;
     $("#ne-start").value = p.work_start || "08:00";
@@ -8989,10 +9133,20 @@ function openEmpCardFor(r) {
     { const rd = Array.isArray(p.rest_days) && p.rest_days.length ? p.rest_days.map(Number) : [p.rest_day != null ? Number(p.rest_day) : 5]; document.querySelectorAll(".ne-rest-day").forEach(cb => { cb.checked = rd.includes(Number(cb.value)); }); }
     $("#ne-comm").checked = p.has_commission !== false;
     $("#ne-prime").checked = p.has_prime !== false;
+    $("#ne-fp").value = p.fp_user != null ? p.fp_user : "";
+    $("#ne-startdate").value = p.start_date || "";
+    $("#ne-commrate").value = p.comm_rate != null ? p.comm_rate : "";
+    $("#ne-profitshare").value = p.profit_share != null ? p.profit_share : "";
+    $("#ne-cansell").checked = emp.can_sell === true;
+    { const sp2 = salarySplitForName(r.full_name, r.amount); $("#ne-base").value = sp2.base; $("#ne-primeamt").value = sp2.prime; }
+    $("#ne-pin").value = "";
+    neTplSummary();
     $("#emp-card-title").textContent = "بطاقة الموظف — " + emp.name + " (عرض وتعديل)";
   } else {
     $("#ne-days").value = 26; $("#ne-start").value = "08:00"; $("#ne-end").value = "16:00";
     $("#ne-comm").checked = true; $("#ne-prime").checked = true;
+    { const sp3 = salarySplitForName(r.full_name, r.amount); $("#ne-base").value = sp3.base; $("#ne-primeamt").value = sp3.prime; }
+    $("#ne-pin").value = "1234"; neTplSummary();
     $("#emp-card-title").textContent = "بطاقة الموظف — " + r.full_name + " (إنشاء البطاقة الكاملة)";
   }
   openModal("#modal-emp-card");
@@ -9000,25 +9154,37 @@ function openEmpCardFor(r) {
 $("#form-emp-card") && $("#form-emp-card").addEventListener("submit", async ev => {
   ev.preventDefault();
   try {
+    const fnA = (($("#ne-first") || {}).value || ""), fnB = (($("#ne-last") || {}).value || "");
+    const fullName = (fnA + " " + fnB).trim();
+    if (!fullName) { toast("اكتب اسم الموظف ولقبو"); return; }
+    const postKey = $("#ne-role").value;
+    const tpl = POST_TEMPLATES[postKey] || POST_TEMPLATES.other;
+    const salary = Number($("#ne-salary").value) || 0;
+    const base = Number($("#ne-base").value) || 0;
+    const primeAmt = Number($("#ne-primeamt").value) || 0;
+    const startDate = ($("#ne-startdate").value || "");
+    const payDay = startDate ? Math.min(28, Math.max(1, Number(startDate.slice(8, 10)) || 1)) : (Number($("#ne-payday").value) || 1);
     const editId = Number($("#ne-emp-id").value) || 0;
     if (editId) {
       const emp0 = staff.find(e => e.id === editId) || {};
-      const perms = Object.assign({}, emp0.permissions || {}, { sched_days: Number($("#ne-days").value) || 26, work_start: $("#ne-start").value || "08:00", work_end: $("#ne-end").value || "16:00", rest_days: [...document.querySelectorAll(".ne-rest-day:checked")].map(x => Number(x.value)), rest_day: (document.querySelector(".ne-rest-day:checked") ? Number(document.querySelector(".ne-rest-day:checked").value) : 5), has_commission: $("#ne-comm").checked, has_prime: $("#ne-prime").checked });
-      await apiPatch("employees?id=eq." + editId, { name: $("#ne-name").value.trim(), role: $("#ne-role").value, job_title: $("#ne-title").value.trim(), can_sell: $("#ne-comm").checked, monthly_salary: Number($("#ne-salary").value) || null, permissions: perms });
+      const perms = Object.assign({}, emp0.permissions || {}, { sched_days: Number($("#ne-days").value) || 26, work_start: $("#ne-start").value || "08:00", work_end: $("#ne-end").value || "16:00", rest_days: [...document.querySelectorAll(".ne-rest-day:checked")].map(x => Number(x.value)), rest_day: (document.querySelector(".ne-rest-day:checked") ? Number(document.querySelector(".ne-rest-day:checked").value) : 5), has_commission: $("#ne-comm").checked, has_prime: $("#ne-prime").checked, post_key: postKey, fp_user: ($("#ne-fp").value || "").trim() || null, start_date: startDate || null, comm_rate: $("#ne-commrate").value === "" ? null : Number($("#ne-commrate").value), profit_share: $("#ne-profitshare").value === "" ? null : Number($("#ne-profitshare").value) });
+      await apiPatch("employees?id=eq." + editId, { name: fullName, role: tpl.role, job_title: $("#ne-title").value.trim(), can_sell: $("#ne-cansell").checked, monthly_salary: salary || null, permissions: perms });
       const salId = Number($("#ne-sal-id").value) || 0;
-      if (salId) { try { await apiPatch("salary_schedule?id=eq." + salId, { full_name: $("#ne-name").value.trim(), amount: Number($("#ne-salary").value) || 0, pay_day: Number($("#ne-payday").value) || 1 }); } catch (e2) {} }
+      if (salId) { try { await apiPatch("salary_schedule?id=eq." + salId, { full_name: fullName, amount: salary, pay_day: payDay }); } catch (e2) {} }
+      if (salary > 0 && base + primeAmt === salary) { try { await persistSplitForName(fullName, base, primeAmt); } catch (e3) {} }
       await loadStaff(); toast("تعدلت بطاقة الموظف");
       closeModal($("#form-emp-card")); renderSalaryRequests();
       return;
     }
     const all = await apiGet("employees?select=id&order=id.desc&limit=1");
     const newId = (all && all[0] ? all[0].id : 0) + 1;
-    const role = $("#ne-role").value;
-    const perms = Object.assign((role === "reception" || role === "sales") ? { clients_scope: "own" } : {}, { sched_days: Number($("#ne-days").value) || 26, work_start: $("#ne-start").value || "08:00", work_end: $("#ne-end").value || "16:00", rest_days: [...document.querySelectorAll(".ne-rest-day:checked")].map(x => Number(x.value)), rest_day: (document.querySelector(".ne-rest-day:checked") ? Number(document.querySelector(".ne-rest-day:checked").value) : 5), has_commission: $("#ne-comm").checked, has_prime: $("#ne-prime").checked });
-    await apiPost("employees", { id: newId, name: $("#ne-name").value.trim(), role, job_title: $("#ne-title").value.trim(), can_sell: $("#ne-comm").checked, pin_hash: await sha256("1234"), must_change_pin: true, active: true, monthly_salary: Number($("#ne-salary").value) || null, permissions: perms });
-    const amt = Number($("#ne-salary").value) || 0;
-    if (amt > 0) { try { await apiPost("salary_schedule", { full_name: $("#ne-name").value.trim(), amount: amt, pay_day: Number($("#ne-payday").value) || 1 }); } catch (e2) {} }
-    await loadStaff(); toast("تسجل الموظف ببطاقتو الكاملة — الرقم السري الأولي 1234");
+    const pin = (($("#ne-pin").value || "").trim()) || "1234";
+    const perms = { tabs: Object.assign({}, tpl.tabs), sched_days: Number($("#ne-days").value) || tpl.sched_days, work_start: $("#ne-start").value || tpl.work_start, work_end: $("#ne-end").value || tpl.work_end, rest_days: [...document.querySelectorAll(".ne-rest-day:checked")].map(x => Number(x.value)), rest_day: (document.querySelector(".ne-rest-day:checked") ? Number(document.querySelector(".ne-rest-day:checked").value) : 5), has_commission: $("#ne-comm").checked, has_prime: $("#ne-prime").checked, post_key: postKey, fp_user: ($("#ne-fp").value || "").trim() || null, start_date: startDate || null, comm_rate: $("#ne-commrate").value === "" ? tpl.comm_rate : Number($("#ne-commrate").value), profit_share: $("#ne-profitshare").value === "" ? tpl.profit_share : Number($("#ne-profitshare").value), training: true, fp_activated: false, created_on: fpzDateStr(new Date()) };
+    if (tpl.clients_scope) perms.clients_scope = tpl.clients_scope;
+    await apiPost("employees", { id: newId, name: fullName, role: tpl.role, job_title: $("#ne-title").value.trim() || tpl.title, can_sell: $("#ne-cansell").checked, pin_hash: await sha256(pin), must_change_pin: true, active: true, monthly_salary: salary || null, permissions: perms });
+    if (salary > 0) { try { await apiPost("salary_schedule", { full_name: fullName, amount: salary, pay_day: payDay }); } catch (e2) {} }
+    if (salary > 0 && base + primeAmt === salary) { try { await persistSplitForName(fullName, base, primeAmt); } catch (e3) {} }
+    await loadStaff(); toast("تسجل الموظف «" + fullName + "» — الحساب غير مفعّل ويتفعّل آلياً بأول بصمة. الرقم السري المؤقت: " + pin);
     closeModal($("#form-emp-card")); renderSalaryRequests();
   } catch (err) { toast(err.message); }
 });
