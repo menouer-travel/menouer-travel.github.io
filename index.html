@@ -2109,7 +2109,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1580";
+const BUILD_ID = "20261208-1590";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3126,6 +3126,25 @@ function openWaModal(title, msg, phone) {
   a.href = num ? "https://wa.me/" + num + "?text=" + encodeURIComponent(msg) : "#";
   a.style.opacity = num ? "1" : ".45";
   openModal("#modal-wa");
+}
+/* ===== زر «💬 دخول محادثة واتساب» في الإشعارات المرتبطة بزبون (بناء 20261208-1590) ===== */
+async function notifClientPhones(rows) {
+  const ids = [...new Set((rows || []).map(n => n && n.client_id).filter(x => x !== null && x !== undefined && x !== ""))];
+  const map = {};
+  if (!ids.length) return map;
+  try {
+    const cs = await apiGet("clients?select=id,phone&id=in.(" + ids.join(",") + ")&limit=500") || [];
+    cs.forEach(c => { map[String(c.id)] = c.phone || ""; });
+  } catch (e) {}
+  return map;
+}
+function notifWaChatHtml(n, phones, wrapped) {
+  if (!n || n.client_id === null || n.client_id === undefined || n.client_id === "") return "";
+  if (n.type === "winback" && wbParseNotif(n)) return ""; /* winback عندو زر الإرسال الجاهز */
+  const num = waPhone((phones || {})[String(n.client_id)] || "");
+  if (!num) return "";
+  const a = `<a class="btn small green" style="background:#25D366;border-color:#25D366;color:#fff" target="_blank" rel="noopener" href="https://wa.me/${num}">💬 دخول محادثة واتساب</a>`;
+  return wrapped ? `<div style="margin-top:8px">${a}</div>` : a;
 }
 function clientServiceText(s) {
   return String(s || "").replace(/\s*[—–-]\s*فلاين تريبس/g, "").replace(/فلاين تريبس/g, "").replace(/\s{2,}/g, " ").trim();
@@ -6995,12 +7014,13 @@ async function renderNotifications() {
   const showRead = !!window._notifShowRead;
   const readCount = allN.filter(n => n.is_read).length;
   const rows = showRead ? allN : allN.filter(n => !n.is_read);
+  const _cPhones = await notifClientPhones(rows);
   const head = `<div style="margin-bottom:10px"><button class="btn small secondary" type="button" id="btn-show-read">${showRead ? "إخفاء المقروءة" : "عرض المقروءة (" + readCount + ")"}</button></div>`;
   $("#notifications-list").innerHTML = head + (rows.length ? rows.map(n => `
     <div class="card ${n.is_read ? "" : "notif-unread"}" data-read="${n.is_read ? "1" : "0"}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer" data-ntoggle="${n.id}">
         <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70%">${esc(String(n.message || "").split("\n")[0].slice(0, 70))}</div>
-        <div style="display:flex;align-items:center;gap:6px"><span class="muted" style="font-size:12px">${fmtDate(n.created_at)}${n.is_read ? "" : '<span class="nb-new"> — جديد</span>'}</span>${(() => { const _wb = n.type === "winback" ? wbParseNotif(n) : null; return _wb ? `<a class="btn small green" style="background:#25D366;border-color:#25D366;color:#fff" target="_blank" rel="noopener" href="https://wa.me/${_wb.phone}?text=${encodeURIComponent(_wb.text)}" data-wb-send="${n.id}">📲 إرسال واتساب</a>` : ""; })()}${n.is_read ? "" : `<button class="btn small green" type="button" data-notif-read="${n.id}">✔ قراءة</button>`}<button class="btn small" type="button">فتح ▼</button></div>
+        <div style="display:flex;align-items:center;gap:6px"><span class="muted" style="font-size:12px">${fmtDate(n.created_at)}${n.is_read ? "" : '<span class="nb-new"> — جديد</span>'}</span>${(() => { const _wb = n.type === "winback" ? wbParseNotif(n) : null; return _wb ? `<a class="btn small green" style="background:#25D366;border-color:#25D366;color:#fff" target="_blank" rel="noopener" href="https://wa.me/${_wb.phone}?text=${encodeURIComponent(_wb.text)}" data-wb-send="${n.id}">📲 إرسال واتساب</a>` : ""; })()}${notifWaChatHtml(n, _cPhones, false)}${n.is_read ? "" : `<button class="btn small green" type="button" data-notif-read="${n.id}">✔ قراءة</button>`}<button class="btn small" type="button">فتح ▼</button></div>
       </div>
       <div class="hidden" id="nbody-${n.id}" style="margin-top:8px">
       <div>${esc(n.message)}</div>
@@ -7485,10 +7505,11 @@ async function renderHome() {
   } catch (e) { kpis.innerHTML = ""; }
   try {
     const rows = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=6") || [];
+    const _cPhones = await notifClientPhones(rows);
     $("#home-notifs").innerHTML = rows.length ? rows.map(n => `
       <div class="card ${n.is_read ? "" : "notif-unread"}" style="margin-bottom:8px">
         <div>${esc(n.message)}</div>
-        ${(() => { const _wb = n.type === "winback" ? wbParseNotif(n) : null; return _wb ? `<div style="margin-top:8px"><a class="btn small green" style="background:#25D366;border-color:#25D366;color:#fff" target="_blank" rel="noopener" href="https://wa.me/${_wb.phone}?text=${encodeURIComponent(_wb.text)}" data-wb-send="${n.id}">📲 إرسال واتساب</a></div>` : ""; })()}${n.is_read ? "" : `<div style="margin-top:8px"><button class="btn small green" type="button" data-notif-read="${n.id}">✔ قراءة — تعليم كمقروء</button></div>`}
+        ${(() => { const _wb = n.type === "winback" ? wbParseNotif(n) : null; return _wb ? `<div style="margin-top:8px"><a class="btn small green" style="background:#25D366;border-color:#25D366;color:#fff" target="_blank" rel="noopener" href="https://wa.me/${_wb.phone}?text=${encodeURIComponent(_wb.text)}" data-wb-send="${n.id}">📲 إرسال واتساب</a></div>` : ""; })()}${notifWaChatHtml(n, _cPhones, true)}${n.is_read ? "" : `<div style="margin-top:8px"><button class="btn small green" type="button" data-notif-read="${n.id}">✔ قراءة — تعليم كمقروء</button></div>`}
         <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
         ${n.type === "quality_question" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-notif-quality="${n.id}">❓ فتح أسئلتي والرد عليها</button></div>` : ""}
       ${isManager() ? `<div style="margin-top:8px"><button class="btn small secondary" type="button" data-wa-remind="${n.id}">📤 تذكير موظف بالواتساب</button></div>` : ""}
