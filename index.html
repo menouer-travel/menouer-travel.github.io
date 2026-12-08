@@ -1537,6 +1537,7 @@ nav.tabs button.active{
       <label class="flabel">الرقم السري المؤقت (PIN)</label>
       <input id="ne-pin" class="finput" type="text" inputmode="numeric" maxlength="12" value="1234">
       <p class="muted">حالة الحساب عند الإنشاء: <strong style="color:#c0392b">غير مفعّل</strong> — يتفعّل آلياً بأول بصمة على الجهاز، ويظهر نفس النهار في التكوين/التأهيل والمتابعة والرواتب. إذا بقى بلا بصمة حتى الغد: تنبيه أحمر مستعجل للمدير.</p>
+      <div id="ne-fp-panel"></div>
       <label class="flabel">يوم استحقاق الراتب</label>
       <input id="ne-payday" class="finput" type="number" min="1" max="28" value="1">
       <label class="flabel">أيام العمل في الشهر</label>
@@ -2152,7 +2153,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1730";
+const BUILD_ID = "20261208-1760";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4360,6 +4361,165 @@ $("#form-incident").addEventListener("submit", async ev => {
 /* ---------- بصمات الجهاز أونلاين (الربط المباشر ADMS -> fingerprint_punches) ---------- */
 let fpSpans = {};   // empId|date -> {first,last} "HH:MM"
 function fpEmpForDevice(devId) { return staff.find(e => String(empPerms(e).fp_user || "") === String(devId)) || null; }
+/* ---------- ADMS: دفع اسم الموظف الجديد لأجهزة البصمة (طابور DEVCMD) ---------- */
+const DEVNAME_MAP = {ا:"A",أ:"A",إ:"I",آ:"A",ب:"B",ت:"T",ث:"TH",ج:"DJ",ح:"H",خ:"KH",د:"D",ذ:"DH",ر:"R",ز:"Z",س:"S",ش:"CH",ص:"S",ض:"D",ط:"T",ظ:"Z",ع:"A",غ:"GH",ف:"F",ق:"G",ك:"K",ل:"L",م:"M",ن:"N",ه:"H",ة:"A",ى:"A",ؤ:"I",ئ:"I",ء:""};
+const DEVNAME_WORDS = {شويتن:"CHOUITEN",بن:"BEN"};
+function devTranslitWord(w) {
+  if (DEVNAME_WORDS[w]) return DEVNAME_WORDS[w];
+  const chs = w.split("");
+  const VOW = "اأإآويىة";
+  let out = "";
+  chs.forEach((ch, i) => {
+    if (i === 0 && !VOW.includes(ch) && chs[1] && !VOW.includes(chs[1]) && DEVNAME_MAP[ch]) { out += DEVNAME_MAP[ch] + "A"; return; }
+    if (ch === "و") { out += (i === 0 ? "W" : "OU"); return; }
+    if (ch === "ي") { const nx = chs[i + 1]; out += (i === 0 || nx === "ا" || nx === "و" || nx === "ى") ? "Y" : "I"; return; }
+    out += DEVNAME_MAP[ch] != null ? DEVNAME_MAP[ch] : "";
+  });
+  return out;
+}
+function devCleanName(s) { return String(s || "").toUpperCase().replace(/[^A-Z0-9 ]/g, "").replace(/\s+/g, " ").trim(); }
+function devNameFromText(s) {
+  return String(s || "").trim().split(/\s+/).filter(Boolean).map(w => /[؀-ۿ]/.test(w) ? devTranslitWord(w) : devCleanName(w)).filter(Boolean).join(" ");
+}
+function deviceNameFor(fullName, pin, firstName, lastName) {
+  const f = String(firstName || "").trim(), l = String(lastName || "").trim();
+  let t = "";
+  if ((f || l) && /[؀-ۿ]/.test(f + l)) t = [devNameFromText(l), devNameFromText(f)].filter(Boolean).join(" ");
+  if (!t) t = devNameFromText(fullName);
+  t = devCleanName(t).slice(0, 24).trim();
+  return t || ("EMP " + pin);
+}
+async function queueDeviceUser(pin, fullName, firstName, lastName) {
+  if (!pin) return;
+  const payload = "DATA UPDATE USERINFO PIN=" + pin + "\tName=" + deviceNameFor(fullName, pin, firstName, lastName) + "\tPri=0\tPasswd=\tCard=\tGrp=1\tTZ=0000000000000000";
+  try {
+    await apiPost("activity_log", { log_date: fpzDateStr(new Date()), axis: "DEVCMD-" + pin, activity: payload, party: "ALL", channel: "devicecmd", result: "pending", next_step: null, created_by: me ? me.id : null });
+  } catch (e) { /* الطابور إضافي — ما يوقفش إنشاء الحساب */ }
+}
+/* ---------- 🖐️ تسجيل البصمة — لوحة المراحل الأربعة (بناء 20261208-1760) ----------
+   السلسلة اللي طلبها المدير: استمارة الموظف ← تسجيل البصمة ← تفعيل البصمة ← سجل الدخول.
+   كل مرحلة تتقرا حية من بيانات المنصة نفسها:
+   ① إرسال الاسم والرقم: طابور DEVCMD (pending ← DEVCMD-SENT ← DEVCMD-ACK Return=0)
+   ② وضع الإصبع: أول صف في fingerprint_punches برقم الموظف
+   ③ التفعيل: خانة fp_activated في صلاحيات الموظف (الحسابات القديمة بلا الخانة = مفعّلة)
+   ④ سجل الدخول: عدد صفوف attendance بحالة present/late */
+const FP_DEVICE_SNS = ["FYA1254701277", "FYA1254701278"];
+const FP_CIRCLED = ["⬜", "①", "②", "③", "④"];
+let fpStageData = null;
+function fpFmtPunch(ts) { try { return new Date(ts).toLocaleString("fr-FR", { timeZone: "Africa/Algiers", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }); } catch (e) { return String(ts || ""); } }
+async function fpStageLoadAll(force) {
+  if (fpStageData && !force) return fpStageData;
+  const d = { cmds: {}, sent: {}, ack: {}, voided: {}, firstPunch: {}, attCount: {} };
+  try {
+    const rows = await apiGet("activity_log?select=id,created_at,axis,activity,party,result&channel=eq.devicecmd&axis=like.DEVCMD-*&order=id.asc&limit=1000") || [];
+    rows.forEach(r => {
+      const ax = String(r.axis || ""); let m;
+      if ((m = ax.match(/^DEVCMD-ACK-(\d+)$/))) { (d.ack[m[1]] = d.ack[m[1]] || {})[String(r.party || "")] = String(r.result || ""); }
+      else if ((m = ax.match(/^DEVCMD-SENT-(\d+)$/))) { (d.sent[m[1]] = d.sent[m[1]] || {})[String(r.party || "")] = true; }
+      else if ((m = ax.match(/^DEVCMD-VOID-(\d+)$/))) { d.voided[m[1]] = true; }
+      else if ((m = ax.match(/^DEVCMD-(\d+)$/))) { (d.cmds[m[1]] = d.cmds[m[1]] || []).push(r); }
+    });
+  } catch (e) {}
+  try {
+    const pins = [...new Set((staff || []).map(e => String(empPerms(e).fp_user || "")).filter(Boolean))];
+    if (pins.length) {
+      const prs = await apiGet("fingerprint_punches?select=device_user_id,punch_at&device_user_id=in.(" + pins.join(",") + ")&order=punch_at.asc&limit=3000") || [];
+      prs.forEach(r => { const k = String(r.device_user_id); if (!d.firstPunch[k]) d.firstPunch[k] = r.punch_at; });
+    }
+  } catch (e) {}
+  try {
+    const ars = await apiGet("attendance?select=employee_id&status=in.(present,late)&limit=5000") || [];
+    ars.forEach(r => { d.attCount[r.employee_id] = (d.attCount[r.employee_id] || 0) + 1; });
+  } catch (e) {}
+  fpStageData = d;
+  return d;
+}
+function fpStageState(e, d) {
+  const p = empPerms(e);
+  const pin = String(p.fp_user || "");
+  const cmds = (d.cmds[pin] || []).filter(c => !d.voided[String(c.id)] && String(c.activity || "").indexOf("DATA UPDATE USERINFO") === 0);
+  const s1 = { done: false, label: "غير مرسل بعد", devices: [] };
+  if (cmds.length) {
+    const c = cmds[cmds.length - 1];
+    const targets = String(c.party || "ALL") === "ALL" ? FP_DEVICE_SNS : [String(c.party)];
+    let ackN = 0;
+    s1.devices = targets.map(sn => {
+      const ack = (d.ack[String(c.id)] || {})[sn];
+      if (ack === "Return=0") { ackN++; return { sn, st: "مؤكد ✓" }; }
+      if (ack) return { sn, st: "رد الجهاز: " + ack };
+      if ((d.sent[String(c.id)] || {})[sn]) return { sn, st: "وصل للجهاز ⏳" };
+      return { sn, st: "في الطابور ⬜" };
+    });
+    if (ackN === targets.length) { s1.done = true; s1.label = "مؤكد في الأجهزة كامل"; }
+    else if (ackN > 0) s1.label = "مؤكد في " + ackN + " من " + targets.length + " أجهزة";
+    else if (s1.devices.some(x => x.st.indexOf("وصل") === 0)) s1.label = "وصل للأجهزة — في انتظار التأكيد";
+    else s1.label = "في الطابور — يتبعث مع أول اتصال من الجهاز";
+  }
+  const fp0 = d.firstPunch[pin] || null;
+  const s2 = { done: !!fp0, at: fp0 };
+  const s3 = { done: p.fp_activated !== false, on: p.fp_activated_on || null };
+  const n = d.attCount[e.id] || 0;
+  const s4 = { done: n > 0, n };
+  return { pin, s1, s2, s3, s4, doneCount: [s1.done, s2.done, s3.done, s4.done].filter(Boolean).length };
+}
+function fpStagePanelHtml(e, st) {
+  const devs = st.s1.devices.length ? st.s1.devices.map(x => "الجهاز …" + String(x.sn).slice(-5) + ": " + x.st).join(" · ") : "";
+  const rowsHtml = [
+    { t: "إرسال الاسم والرقم للأجهزة", done: st.s1.done, txt: st.s1.label + (devs ? " — " + devs : "") },
+    { t: "وضع الإصبع على الجهاز", done: st.s2.done, txt: st.s2.done ? "أول بصمة: " + fpFmtPunch(st.s2.at) : "في الانتظار — الموظف يحط صبعو مرة وحدة على الجهاز" },
+    { t: "تفعيل البصمة في المنصة", done: st.s3.done, txt: st.s3.done ? "مفعّل" + (st.s3.on ? " من " + st.s3.on : "") : "غير مفعّل — يتفعّل آلياً بأول بصمة" },
+    { t: "سجل الدخول يتبنى", done: st.s4.done, txt: st.s4.done ? "يبنى تلقائيا — " + st.s4.n + " يوم حضور/تأخر مسجل" : "مازال ما تبناش — يبدا مع أول يوم حضور" }
+  ];
+  let seenTodo = false;
+  const items = rowsHtml.map(r => {
+    const ic = r.done ? "✅" : (seenTodo ? "⬜" : "⏳");
+    if (!r.done) seenTodo = true;
+    return '<div style="padding:3px 0">' + ic + " <strong>" + r.t + '</strong> — <span class="muted">' + esc(r.txt) + "</span></div>";
+  }).join("");
+  return '<div style="border:1.5px solid var(--border);border-radius:10px;padding:10px;margin:8px 0">'
+    + '<div style="margin-bottom:4px"><strong>🖐️ تسجيل البصمة</strong> <span class="muted">— الرقم في الجهاز: ' + esc(st.pin) + " · المراحل: " + st.doneCount + "/4</span></div>"
+    + items
+    + '<div class="form-btns" style="margin-top:6px"><button class="btn small secondary" type="button" data-fpresend="' + e.id + '">🔁 إعادة إرسال للجهاز</button><button class="btn small secondary" type="button" data-fprefresh="' + e.id + '">↻ تحديث الحالة</button></div></div>';
+}
+function fpStageWire(box, e) {
+  const rb = box.querySelector("[data-fpresend]");
+  if (rb) rb.addEventListener("click", async () => {
+    rb.disabled = true; rb.textContent = "جاري الإرسال…";
+    const nm = String(e.name || "").trim().split(/\s+/);
+    try { await queueDeviceUser(String(empPerms(e).fp_user || ""), e.name, nm[0] || "", nm.slice(1).join(" ")); toast("تبعث الاسم والرقم للجهاز — التأكيد يجي مع أول اتصال من الجهاز"); } catch (err) { toast(err.message); }
+    fpStageData = null;
+    try { const d = await fpStageLoadAll(true); box.innerHTML = fpStagePanelHtml(e, fpStageState(e, d)); fpStageWire(box, e); fpStageBadges(); } catch (x) {}
+  });
+  const rf = box.querySelector("[data-fprefresh]");
+  if (rf) rf.addEventListener("click", async () => {
+    fpStageData = null;
+    try { const d = await fpStageLoadAll(true); box.innerHTML = fpStagePanelHtml(e, fpStageState(e, d)); fpStageWire(box, e); fpStageBadges(); } catch (x) {}
+  });
+}
+async function fpStageBadges() {
+  try {
+    const list = (typeof adminEmps !== "undefined" && adminEmps ? adminEmps : []).filter(e => empPerms(e).fp_user);
+    if (!list.length) return;
+    const d = await fpStageLoadAll();
+    list.forEach(e => {
+      const b = $("#fpstage-badge-" + e.id);
+      if (b) { const st = fpStageState(e, d); b.textContent = "البصمة: " + FP_CIRCLED[st.doneCount] + "/④"; }
+    });
+  } catch (e) {}
+}
+/* لوحة المراحل في آخر استمارة الموظف (المعالج): معاينة للجديد، وحالة حية للمعدّل */
+async function renderNeFpPanel() {
+  const box = $("#ne-fp-panel"); if (!box) return;
+  const editId = Number((($("#ne-emp-id") || {}).value) || 0);
+  const emp = editId ? (staff || []).find(x => x.id === editId) || null : null;
+  if (!emp || !empPerms(emp).fp_user) {
+    box.innerHTML = '<div style="border:1.5px dashed var(--border);border-radius:10px;padding:10px;margin:8px 0"><strong>🖐️ تسجيل البصمة</strong><p class="muted" style="margin:4px 0 0">المراحل: ① إرسال الاسم والرقم للأجهزة ← ② وضع الإصبع على الجهاز ← ③ تفعيل البصمة في المنصة ← ④ سجل الدخول يتبنى آلياً — تبدا بعد تسجيل الموظف: الاسم والرقم يتبعثو للجهاز آلياً، والموظف يحط صبعو مرة وحدة على الجهاز.</p></div>';
+    return;
+  }
+  box.innerHTML = '<p class="muted">جاري قراءة حالة البصمة…</p>';
+  try { const d = await fpStageLoadAll(); box.innerHTML = fpStagePanelHtml(emp, fpStageState(emp, d)); fpStageWire(box, emp); }
+  catch (err) { box.innerHTML = '<p class="muted">تعذر قراءة حالة البصمة.</p>'; }
+}
 async function fpLoad() {
   const mEl = $("#fp-month"), note = $("#fp-note"), mapEl = $("#fp-map"), prevEl = $("#fp-preview"), impBtn = $("#fp-import");
   const mv = (mEl && mEl.value) || finDateStr(new Date()).slice(0, 7);
@@ -8870,7 +9030,7 @@ async function renderAdmin() {
   $("#accounts-list").innerHTML = all.map(e => `
     <div class="rowline" style="padding:9px 0; border-bottom:2px solid var(--border)">
       <span class="grow"><strong>${esc(e.name)}</strong> <span class="muted">${esc(e.job_title || ROLE_LABEL[e.role] || "")}</span>
-      ${e.can_sell ? '<span class="badge b-paid">تبيع عند التعويض</span>' : ""}${e.active ? "" : '<span class="badge b-canc">موقوف</span>'}${empPerms(e).fp_activated === false ? '<span class="badge" style="background:#c0392b;color:#fff">🔴 غير مفعّل — بلا بصمة</span>' : ""}</span>
+      ${e.can_sell ? '<span class="badge b-paid">تبيع عند التعويض</span>' : ""}${e.active ? "" : '<span class="badge b-canc">موقوف</span>'}${empPerms(e).fp_activated === false ? '<span class="badge" style="background:#c0392b;color:#fff">🔴 غير مفعّل — بلا بصمة</span>' : ""}</span>${empPerms(e).fp_user ? '<span class="badge" id="fpstage-badge-' + e.id + '">البصمة: …</span> <button class="btn small secondary" type="button" data-fpstage="' + e.id + '">🖐️ تسجيل البصمة</button>' : ""}
       ${e.role !== "manager" ? `<button class="btn small secondary" data-sell="${e.id}" data-val="${e.can_sell ? "0" : "1"}">${e.can_sell ? "إيقاف البيع" : "تفعيل البيع عند التعويض"}</button>` : ""}
       ${e.role !== "manager" ? `<button class="btn small secondary" data-perm="${e.id}">الصلاحيات</button>` : ""}
       ${e.role !== "manager" ? `<button class="btn small secondary" data-pinreset="${e.id}">إعادة تعيين الرقم السري</button>` : ""}
@@ -8883,7 +9043,7 @@ async function renderAdmin() {
       ${e.email ? `<a class="btn small secondary" href="mailto:${esc(e.email)}?subject=${encodeURIComponent("منور ترافل — إدارة")}">✉️ إيمايل</a>` : '<span class="badge b-canc">إيمايل غير مرتبط</span>'}
       <span class="muted">فلاين تريبس:</span><input class="finput" style="max-width:150px" id="fly-${e.id}" value="${esc(e.flyntrips_user || "")}" placeholder="username"><button class="btn small secondary" type="button" data-fly="${e.id}">حفظ</button>
       ${e.flyntrips_user ? '<span class="badge b-paid">فلاين تريبس مرتبط</span>' : '<span class="badge b-canc">فلاين تريبس غير مرتبط</span>'}
-    </div>`).join("");
+    </div>${empPerms(e).fp_user ? '<div id="fpstage-panel-' + e.id + '" class="hidden"></div>' : ""}`).join("");
   $$("#accounts-list [data-sched]").forEach(btn => btn.addEventListener("click", async () => {
     try {
       const e = adminEmps.find(x => x.id === Number(btn.dataset.sched)); if (!e) return;
@@ -8892,6 +9052,16 @@ async function renderAdmin() {
       e.permissions = perms; await loadStaff(); toast("تحفظ الدوام — الراتب والبوانتاج يتحسبو بيه");
     } catch (err) { toast(err.message); }
   }));
+  $$("#accounts-list [data-fpstage]").forEach(btn => btn.addEventListener("click", async () => {
+    const e = adminEmps.find(x => x.id === Number(btn.dataset.fpstage)); if (!e) return;
+    const box = $("#fpstage-panel-" + e.id); if (!box) return;
+    if (!box.classList.contains("hidden")) { box.classList.add("hidden"); return; }
+    box.classList.remove("hidden");
+    box.innerHTML = '<p class="muted">جاري قراءة حالة البصمة…</p>';
+    try { const d = await fpStageLoadAll(true); box.innerHTML = fpStagePanelHtml(e, fpStageState(e, d)); fpStageWire(box, e); }
+    catch (err) { box.innerHTML = '<p class="muted">تعذر قراءة الحالة: ' + esc(err.message) + "</p>"; }
+  }));
+  fpStageBadges();
   $$("#accounts-list [data-sell]").forEach(btn => btn.addEventListener("click", async () => {
     try {
       const val = btn.dataset.val === "1";
@@ -9114,7 +9284,7 @@ $("#btn-admin-add-emp") && $("#btn-admin-add-emp").addEventListener("click", () 
 
 /* ---------- بطاقة موظف جديد من بوابة الرواتب (قرار صابر 05/12/2026) ---------- */
 $("#btn-pay-add-emp") && $("#btn-pay-add-emp").addEventListener("click", () => { $("#btn-sal-add-emp") && $("#btn-sal-add-emp").click(); });
-$("#btn-sal-add-emp") && $("#btn-sal-add-emp").addEventListener("click", () => { if (!isManager()) { toast("إضافة موظف جديد من صلاحيات المدير برك"); return; } $("#form-emp-card").reset(); $("#ne-emp-id").value = ""; $("#ne-sal-id").value = ""; $("#emp-card-title").textContent = "➕ إضافة موظف جديد — الاستمارة الكاملة"; $("#ne-pin").value = "1234"; const td = fpzDateStr(new Date()); $("#ne-startdate").value = td; $("#ne-payday").value = Math.min(28, Math.max(1, Number(td.slice(8, 10)) || 1)); applyNeTemplate(); openModal("#modal-emp-card"); });
+$("#btn-sal-add-emp") && $("#btn-sal-add-emp").addEventListener("click", () => { if (!isManager()) { toast("إضافة موظف جديد من صلاحيات المدير برك"); return; } $("#form-emp-card").reset(); $("#ne-emp-id").value = ""; $("#ne-sal-id").value = ""; $("#emp-card-title").textContent = "➕ إضافة موظف جديد — الاستمارة الكاملة"; $("#ne-pin").value = "1234"; const td = fpzDateStr(new Date()); $("#ne-startdate").value = td; $("#ne-payday").value = Math.min(28, Math.max(1, Number(td.slice(8, 10)) || 1)); applyNeTemplate(); renderNeFpPanel(); openModal("#modal-emp-card"); });
 function openEmpCardFor(r) {
   const emp = empForSalaryName(r.full_name);
   $("#form-emp-card").reset();
@@ -9149,6 +9319,7 @@ function openEmpCardFor(r) {
     $("#ne-pin").value = "1234"; neTplSummary();
     $("#emp-card-title").textContent = "بطاقة الموظف — " + r.full_name + " (إنشاء البطاقة الكاملة)";
   }
+  renderNeFpPanel();
   openModal("#modal-emp-card");
 }
 $("#form-emp-card") && $("#form-emp-card").addEventListener("submit", async ev => {
@@ -9169,6 +9340,8 @@ $("#form-emp-card") && $("#form-emp-card").addEventListener("submit", async ev =
       const emp0 = staff.find(e => e.id === editId) || {};
       const perms = Object.assign({}, emp0.permissions || {}, { sched_days: Number($("#ne-days").value) || 26, work_start: $("#ne-start").value || "08:00", work_end: $("#ne-end").value || "16:00", rest_days: [...document.querySelectorAll(".ne-rest-day:checked")].map(x => Number(x.value)), rest_day: (document.querySelector(".ne-rest-day:checked") ? Number(document.querySelector(".ne-rest-day:checked").value) : 5), has_commission: $("#ne-comm").checked, has_prime: $("#ne-prime").checked, post_key: postKey, fp_user: ($("#ne-fp").value || "").trim() || null, start_date: startDate || null, comm_rate: $("#ne-commrate").value === "" ? null : Number($("#ne-commrate").value), profit_share: $("#ne-profitshare").value === "" ? null : Number($("#ne-profitshare").value) });
       await apiPatch("employees?id=eq." + editId, { name: fullName, role: tpl.role, job_title: $("#ne-title").value.trim(), can_sell: $("#ne-cansell").checked, monthly_salary: salary || null, permissions: perms });
+      const fpChanged = String(perms.fp_user || "") !== String((emp0.permissions || {}).fp_user || "");
+      if (perms.fp_user && fpChanged) { try { await queueDeviceUser(perms.fp_user, fullName, fnA, fnB); } catch (e5) {} }
       const salId = Number($("#ne-sal-id").value) || 0;
       if (salId) { try { await apiPatch("salary_schedule?id=eq." + salId, { full_name: fullName, amount: salary, pay_day: payDay }); } catch (e2) {} }
       if (salary > 0 && base + primeAmt === salary) { try { await persistSplitForName(fullName, base, primeAmt); } catch (e3) {} }
@@ -9182,6 +9355,7 @@ $("#form-emp-card") && $("#form-emp-card").addEventListener("submit", async ev =
     const perms = { tabs: Object.assign({}, tpl.tabs), sched_days: Number($("#ne-days").value) || tpl.sched_days, work_start: $("#ne-start").value || tpl.work_start, work_end: $("#ne-end").value || tpl.work_end, rest_days: [...document.querySelectorAll(".ne-rest-day:checked")].map(x => Number(x.value)), rest_day: (document.querySelector(".ne-rest-day:checked") ? Number(document.querySelector(".ne-rest-day:checked").value) : 5), has_commission: $("#ne-comm").checked, has_prime: $("#ne-prime").checked, post_key: postKey, fp_user: ($("#ne-fp").value || "").trim() || null, start_date: startDate || null, comm_rate: $("#ne-commrate").value === "" ? tpl.comm_rate : Number($("#ne-commrate").value), profit_share: $("#ne-profitshare").value === "" ? tpl.profit_share : Number($("#ne-profitshare").value), training: true, fp_activated: false, created_on: fpzDateStr(new Date()) };
     if (tpl.clients_scope) perms.clients_scope = tpl.clients_scope;
     await apiPost("employees", { id: newId, name: fullName, role: tpl.role, job_title: $("#ne-title").value.trim() || tpl.title, can_sell: $("#ne-cansell").checked, pin_hash: await sha256(pin), must_change_pin: true, active: true, monthly_salary: salary || null, permissions: perms });
+    if (perms.fp_user) { try { await queueDeviceUser(perms.fp_user, fullName, fnA, fnB); } catch (e4) {} }
     if (salary > 0) { try { await apiPost("salary_schedule", { full_name: fullName, amount: salary, pay_day: payDay }); } catch (e2) {} }
     if (salary > 0 && base + primeAmt === salary) { try { await persistSplitForName(fullName, base, primeAmt); } catch (e3) {} }
     await loadStaff(); toast("تسجل الموظف «" + fullName + "» — الحساب غير مفعّل ويتفعّل آلياً بأول بصمة. الرقم السري المؤقت: " + pin);
