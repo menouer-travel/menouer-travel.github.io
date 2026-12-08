@@ -570,6 +570,8 @@ nav.tabs button.active{
       <div id="mkt-robots"></div>
       <h3 style="margin:16px 0 8px">🚀 قسم التطوير والابتكار والأفكار الناشئة</h3>
       <div id="mkt-innovation"></div>
+      <h3 style="margin:16px 0 8px">🏛️ مجلس الإدارة — مجلس إدارة الروبوتات</h3>
+      <div id="mkt-board"></div>
       <h3 style="margin:16px 0 8px">قائمة الجودة (ISO) — لكل منشور</h3>
       <div class="card" id="mkt-checklist"></div>
       <h3 style="margin:16px 0 8px">🗓️ خطة النشر — الإيقاع الأسبوعي لكل قناة</h3>
@@ -2107,7 +2109,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1570";
+const BUILD_ID = "20261208-1580";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -9140,6 +9142,32 @@ function renderInnovation() {
       "<div style=\"margin-top:6px\">" + (r.tasks || []).map(t => "<div style=\"padding:3px 0;border-bottom:1px solid #f0ebe2;font-size:13.5px\">• " + esc(t) + "</div>").join("") + "</div>" +
       "</div>").join("") + "</div>";
 }
+const BOARD_MEMBERS = [
+  { icon: "🏛️", name: "رئيس مجلس الإدارة", role: "يرأس المجلس ويصيغ مذكرات القرار", rhythm: "الاثنين 09:00", st: "ok", stLabel: "يخدم", tasks: ["يجمع مداخلات الأعضاء الخبراء ويوازن بينها", "يبرز الرأي المعارض ولا يخفيه — والمذكرة تحمل: سؤال + توصية + تكلفة + عائد + مخاطر"] },
+  { icon: "💰", name: "روبوت المحاسبة", role: "عضو المالية والخزينة", rhythm: "يومياً 16:00", st: "ok", stLabel: "يخدم", tasks: ["صوت المال الفعلي: الأرباح الحقيقية، المصاريف، الصندوق، والديون", "يقيس كل قرار على مقياس المادة 1: المبيعات المغلقة والربح المحقق"] },
+  { icon: "📣", name: "روبوت إعلانات المنافسين", role: "عضو التسويق", rhythm: "يومياً 09:30", st: "ok", stLabel: "يخدم", tasks: ["عروض المنافسين وأسعارهم وأداء الحملات", "دراسات تبرير الإعلان المدفوع قبل أي صرف — بقرار المدير وحده"] },
+  { icon: "🛡️", name: "المدير الخبير ISO", role: "عضو الجودة والمخاطر", rhythm: "يومياً 08:45", st: "ok", stLabel: "يخدم", tasks: ["عدم المطابقات وطاقة التنفيذ ومخاطر كل قرار على جودة الخدمة", "صوت الحذر الموثق داخل المجلس"] },
+  { icon: "🚀", name: "رادار الابتكار", role: "عضو النمو والفرص", rhythm: "الاثنين 10:30", st: "ok", stLabel: "يخدم", tasks: ["فجوات السوق والأفكار الناشئة ودراسات الجدوى", "الفرص تُعرض دائماً بتكلفتها وعائدها المتوقع"] },
+  { icon: "👥", name: "روبوت قدرة الموارد البشرية", role: "عضو الطاقة البشرية", rhythm: "يومياً 08:15", st: "ok", stLabel: "يخدم", tasks: ["حمل العمل والتوظيف والتكوين", "هل عندنا الناس الكافيون لتنفيذ القرار قبل اعتماده؟"] },
+  { icon: "📑", name: "روبوت دورة حياة الصفقات", role: "عضو الصفقات والعقود", rhythm: "يومياً 08:20", st: "ok", stLabel: "يخدم", tasks: ["آجال المناقصات والاستشارات والملفات الجارية", "قيمة دخل المؤسسات المنتظر ومواعيده"] }
+];
+function renderBoard() {
+  const box = document.querySelector("#mkt-board");
+  if (!box) return;
+  const flow = ["💰 مبيعات مغلقة + ربح محقق", "📊 أرقام الأسبوع الحقيقية", "🗣️ تداول الأعضاء + الرأي المعارض", "📝 مذكرة قرار", "✍️ قرار المدير", "📈 قياس النتيجة مقابل المتوقع"];
+  box.innerHTML =
+    "<div class=\"card\" style=\"border:2px solid var(--accent);margin-bottom:10px\">" +
+    "<div style=\"font-weight:800;font-size:16px\">🏛️ مجلس إدارة الروبوتات — ميثاق BD-MT-01</div>" +
+    "<div class=\"muted\" style=\"margin-top:4px\"><strong>المادة 1 — مهمة إبقاء الحياة:</strong> بقاء المؤسسة أولاً، والمقياس الواحد لكل تقييم وقرار هو <strong>المبيعات المغلقة والربح المحقق</strong> — لا ربح محقق يعني كل شيء يتوقف. المجلس هيئة دراسة وتوصية لمجموعة المؤسسات كاملة (منور ترافل، ZIAMA GROUP، Solution Algérie وG.S.K): <strong>المجلس يوصي والمدير يقرر</strong> — لا صرف ولا توظيف ولا إطلاق بقرار المجلس.</div>" +
+    "<div style=\"margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center\">" + flow.map((f, i) => (i ? "<span class=\"muted\">←</span>" : "") + "<span style=\"background:var(--surface2,#f3efe7);border:1px solid var(--border);border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:700\">" + f + "</span>").join("") + "</div></div>" +
+    "<div style=\"display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px\">" +
+    BOARD_MEMBERS.map(r =>
+      "<div class=\"card\" style=\"margin-bottom:0\">" +
+      "<div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:8px\"><strong style=\"font-size:15px\">" + r.icon + " " + esc(r.name) + "</strong>" + mktBadge(r.st, r.stLabel) + "</div>" +
+      "<div class=\"muted\" style=\"font-size:12.5px;margin-top:2px\">الدور: " + esc(r.role) + " · ⏰ " + esc(r.rhythm) + "</div>" +
+      "<div style=\"margin-top:6px\">" + (r.tasks || []).map(t => "<div style=\"padding:3px 0;border-bottom:1px solid #f0ebe2;font-size:13.5px\">• " + esc(t) + "</div>").join("") + "</div>" +
+      "</div>").join("") + "</div>";
+}
 const MKT_CHECKLIST = [
   "السعر واضح في المنشور (ابتداءً من … دج) ومطابق لأسعار المنصة",
   "أرقام الوكالة فقط: واتساب 0799 99 02 07 — اتصال 0660 13 03 45 (ممنوع الأرقام الشخصية)",
@@ -9344,6 +9372,7 @@ async function renderMarketing() {
   renderMktAccounts();
   renderMktRobots();
   renderInnovation();
+  renderBoard();
   renderMktChecklist();
   renderMktPubplan();
   renderMktRoadmap();
