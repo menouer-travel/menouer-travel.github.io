@@ -568,6 +568,8 @@ nav.tabs button.active{
       <div id="mkt-channels"><p class="muted">جارٍ التحميل…</p></div>
       <h3 style="margin:16px 0 8px">🤖 فريق التسويق الذكي — الروبوتات وأعمالهم</h3>
       <div id="mkt-robots"></div>
+      <h3 style="margin:16px 0 8px">🚀 قسم التطوير والابتكار والأفكار الناشئة</h3>
+      <div id="mkt-innovation"></div>
       <h3 style="margin:16px 0 8px">قائمة الجودة (ISO) — لكل منشور</h3>
       <div class="card" id="mkt-checklist"></div>
       <h3 style="margin:16px 0 8px">🗓️ خطة النشر — الإيقاع الأسبوعي لكل قناة</h3>
@@ -2105,7 +2107,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1560";
+const BUILD_ID = "20261208-1570";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -9114,6 +9116,30 @@ const MKT_ROBOTS = [
   { icon: "👀", name: "مراقب العروض الجديدة", role: "التغذية", rhythm: "كل 30 دقيقة", st: "ok", stLabel: "يخدم", tasks: ["أي عرض جديد في المنصة يتغذى بيه كامل الفريق فوراً", "يعلن للفريق بكل عرض جديد"] },
   { icon: "🛡️", name: "مدير الروبوتات وخبير ISO", role: "المراقبة والجودة", rhythm: "يومياً 08:30 / 08:45", st: "ok", stLabel: "يخدم", tasks: ["يفحص صحة كل الروبوتات ويسمّي أي فشل في التقرير", "يراقب أسئلة الجودة والتراكم ويرسل التوجيهات"] }
 ];
+const INNOV_POSTS = [
+  { icon: "🌍", name: "رادار السوق العالمي", role: "المنصب الخبير أ — الرصد والمقارنة العالمية", rhythm: "أسبوعياً", st: "ok", stLabel: "يخدم", tasks: ["يرصد ترندات السفر والسياحة والخدمات والتقنية في العالم كله", "يقارن نماذج الأعمال الناجحة ويذكر المصادر مع كل معلومة"] },
+  { icon: "🧭", name: "محلل فجوات السوق الجزائري", role: "المنصب الخبير ب — تحليل الفجوات", rhythm: "أسبوعياً", st: "ok", stLabel: "يخدم", tasks: ["يسقط ترندات العالم على الواقع الجزائري: التنظيم، الدفع، الأسعار، الثقة", "يحدد الفجوة الحقيقية القابلة للاستغلال من طرف المجموعة"] },
+  { icon: "⚖️", name: "مقيّم الجدوى", role: "المنصب الخبير ج — التكلفة والعائد", rhythm: "عند كل فكرة", st: "ok", stLabel: "يخدم", tasks: ["كل فكرة بتكلفتها وعائدها المتوقع من البداية — بلا استثناء", "الخيار المجاني أولاً، وأرخص طريق عند الحاجة الحقيقية للدفع"] },
+  { icon: "🧪", name: "حاضنة المشاريع", role: "المنصب الخبير د — التجارب العملية", rhythm: "عند اعتماد فكرة", st: "wip", stLabel: "تُفعّل بقرار المدير", tasks: ["تحوّل الفكرة المعتمدة إلى خطة تجربة 30 يوماً بسقف ميزانية", "معيار نجاح رقمي ومعيار إيقاف واضح — الفاشل يتوقف بكري والدرس يتوثق"] },
+  { icon: "🚀", name: "روبوت رادار الابتكار", role: "محرك القسم — التقرير الأسبوعي", rhythm: "الاثنين 10:30", st: "ok", stLabel: "يخدم", tasks: ["يقترح 3–5 أفكار مشاريع مكيّفة مع الجزائر كل أسبوع", "تقرير للمدير + إشعار في المنصة — الإطلاق والإنفاق دائماً بقرار المدير"] }
+];
+function renderInnovation() {
+  const box = document.querySelector("#mkt-innovation");
+  if (!box) return;
+  const flow = ["🌍 رصد عالمي", "🧭 فجوة السوق الجزائري", "⚖️ الجدوى (تكلفة + عائد)", "✍️ قرار المدير", "🧪 تجربة 30 يوماً", "📈 تعميم أو إيقاف"];
+  box.innerHTML =
+    "<div class=\"card\" style=\"border:2px solid var(--accent);margin-bottom:10px\">" +
+    "<div style=\"font-weight:800;font-size:16px\">🚀 قسم التطوير والابتكار والأفكار الناشئة — ميثاق IN-MT-01</div>" +
+    "<div class=\"muted\" style=\"margin-top:4px\">قسم يشتغل بمبادئ ISO (التنظيم والهيكلة والترتيب): يبحث في العالم كله، يكتشف فجوات السوق الجزائري، ويقترح مشاريع ناشئة لمجموعة المؤسسات كاملة — منور ترافل، ZIAMA GROUP، Solution Algérie وG.S.K. التكلفة: <strong>0 دج إضافية</strong> — القسم يخدم على بنية المنصة والروبوتات الحالية.</div>" +
+    "<div style=\"margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;align-items:center\">" + flow.map((f, i) => (i ? "<span class=\"muted\">←</span>" : "") + "<span style=\"background:var(--surface2,#f3efe7);border:1px solid var(--border);border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:700\">" + f + "</span>").join("") + "</div></div>" +
+    "<div style=\"display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px\">" +
+    INNOV_POSTS.map(r =>
+      "<div class=\"card\" style=\"margin-bottom:0\">" +
+      "<div style=\"display:flex;justify-content:space-between;align-items:flex-start;gap:8px\"><strong style=\"font-size:15px\">" + r.icon + " " + esc(r.name) + "</strong>" + mktBadge(r.st, r.stLabel) + "</div>" +
+      "<div class=\"muted\" style=\"font-size:12.5px;margin-top:2px\">الدور: " + esc(r.role) + " · ⏰ " + esc(r.rhythm) + "</div>" +
+      "<div style=\"margin-top:6px\">" + (r.tasks || []).map(t => "<div style=\"padding:3px 0;border-bottom:1px solid #f0ebe2;font-size:13.5px\">• " + esc(t) + "</div>").join("") + "</div>" +
+      "</div>").join("") + "</div>";
+}
 const MKT_CHECKLIST = [
   "السعر واضح في المنشور (ابتداءً من … دج) ومطابق لأسعار المنصة",
   "أرقام الوكالة فقط: واتساب 0799 99 02 07 — اتصال 0660 13 03 45 (ممنوع الأرقام الشخصية)",
@@ -9317,6 +9343,7 @@ function renderMktRoadmap() {
 async function renderMarketing() {
   renderMktAccounts();
   renderMktRobots();
+  renderInnovation();
   renderMktChecklist();
   renderMktPubplan();
   renderMktRoadmap();
