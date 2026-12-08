@@ -857,7 +857,7 @@ nav.tabs button.active{
         <div id="invoices-list" class="hidden" style="margin-top:8px"></div>
       </div>
       <div class="card acct-only">
-        <div class="rowline"><h3 class="grow" style="margin:0">الديون</h3><button class="btn small" type="button" id="btn-new-debt">+ دين جديد</button></div>
+        <div class="rowline"><h3 class="grow" style="margin:0">📌 الديون المبرمجة</h3><button class="btn small" type="button" id="btn-new-debt">+ دين جديد</button></div>
         <div id="debts-summary" style="margin-top:8px"></div>
         <div id="debts-list"></div>
       </div>
@@ -1896,8 +1896,8 @@ nav.tabs button.active{
       <input id="debt-total" class="finput" type="number" min="0" step="any" required>
       <label class="flabel">المسدد حتى الآن (دج)</label>
       <input id="debt-paid" class="finput" type="number" min="0" step="any" value="0">
-      <label class="flabel">تاريخ تسديد الدين (يخرج كتنبيه في الرادار اليومي للمحاسبة)</label>
-      <input id="debt-due" class="finput" type="date">
+      <label class="flabel">تاريخ الاسترداد المبرمج (إلزامي — يبان بالأحمر في المحاسبة نهار الاستحقاق، ويوصلك تنبيه)</label>
+      <input id="debt-due" class="finput" type="date" required>
       <label class="flabel">ملاحظات</label>
       <input id="debt-notes" class="finput" type="text">
       <div class="form-btns">
@@ -2108,7 +2108,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1600";
+const BUILD_ID = "20261208-1610";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3339,13 +3339,27 @@ async function renderDebts() {
     $("#debts-summary").innerHTML = `<div class="rowline muted"><span>ديون لنا (باقي): <strong>${fmt(recRem)}</strong></span><span>ديون علينا (باقي): <strong>${fmt(payRem)}</strong></span></div>`;
     const today = finDateStr(new Date());
     const in2 = finDateStr(new Date(Date.now() + 2 * 864e5));
-    $("#debts-list").innerHTML = cacheDebts.length ? cacheDebts.map(d => {
+    /* بناء 20261208-1610 — الديون المبرمجة: ترتيب حسب تاريخ الاسترداد، واتساب مباشر */
+    if (!(cacheClients || []).length) { try { cacheClients = await apiGet("clients?select=*&order=created_at.desc&limit=1000") || cacheClients || []; } catch (e) {} }
+    const debtWa = d => { const c = d.client_id ? (cacheClients || []).find(x => x.id === d.client_id) : null; if (!c || !c.phone) return ""; const msg = "السلام عليكم " + fullName(c) + "، معاك وكالة منور ترافل (المحاسبة). تذكير بخصوص مبلغ مستحق للوكالة: الباقي " + fmt(rem(d)) + (d.label ? " — " + d.label : "") + "، وتاريخ الاسترداد المبرمج " + (d.due_date || "") + ". شكرا لتفهمك، ومرحبا بيك في أي وقت."; return "https://wa.me/" + waPhone(c.phone) + "?text=" + encodeURIComponent(msg); };
+    const sortedDebts = [...cacheDebts].sort((a, b) => {
+      const ao = rem(a) > 0 ? 0 : 1, bo = rem(b) > 0 ? 0 : 1;
+      if (ao !== bo) return ao - bo;
+      const ad = a.due_date || "9999-12-31", bd = b.due_date || "9999-12-31";
+      if (ad !== bd) return ad < bd ? -1 : 1;
+      return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+    });
+    $("#debts-list").innerHTML = sortedDebts.length ? sortedDebts.map(d => {
       const r = rem(d);
-      const dueBadge = r > 0 && d.due_date ? (d.due_date < today ? '<span class="badge b-canc">متأخر</span>' : (d.due_date <= in2 ? '<span class="badge b-pre">قريب الاستحقاق</span>' : "")) : "";
-      return `<div class="rowline" style="padding:11px 0;border-bottom:2px solid var(--border)">
+      const dueState = r > 0 && d.due_date ? (d.due_date < today ? "over" : (d.due_date === today ? "today" : (d.due_date <= in2 ? "soon" : ""))) : "";
+      const dueBadge = dueState === "over" ? '<span class="badge b-canc">متأخر</span>' : (dueState === "today" ? '<span class="badge b-canc">استرداد الدين اليوم</span>' : (dueState === "soon" ? '<span class="badge b-pre">قريب الاستحقاق</span>' : ""));
+      const rowBg = (dueState === "over" || dueState === "today") ? "background:rgba(220,38,38,.08);" : "";
+      const dueTxt = d.due_date ? ' — الاسترداد <span class="ltr"' + ((dueState === "over" || dueState === "today") ? ' style="color:#dc2626;font-weight:bold"' : "") + '>' + esc(d.due_date) + "</span>" : "";
+      return `<div class="rowline" style="padding:11px 0;border-bottom:2px solid var(--border);${rowBg}">
         <span class="badge ${d.direction === "receivable" ? "b-paid" : "b-conf"}">${d.direction === "receivable" ? "لنا" : "علينا"}</span>
         <span class="grow"><strong>${esc(d.party_name)}</strong> ${esc(d.label || "")} ${dueBadge}<br>
-        <span class="muted">الكلي ${fmt(Number(d.amount_total))} — مسدد ${fmt(Number(d.amount_paid))} — <strong>الباقي ${fmt(r)}</strong>${d.due_date ? ' — الاستحقاق <span class="ltr">' + esc(d.due_date) + "</span>" : ""}</span></span>
+        <span class="muted">الكلي ${fmt(Number(d.amount_total))} — مسدد ${fmt(Number(d.amount_paid))} — <strong>الباقي ${fmt(r)}</strong>${dueTxt}</span></span>
+        ${r > 0 && debtWa(d) ? `<a class="btn small green" target="_blank" rel="noopener" href="${debtWa(d)}">💬 واتساب</a>` : ""}
         ${r > 0 ? `<button class="btn small" type="button" data-debtpay="${d.id}">تسديد</button>` : '<span class="badge b-conf">مسدد</span>'}
         ${(isManager() || d.recorded_by_id === me.id) ? `<button class="btn small red" type="button" data-debtdel="${d.id}">حذف</button>` : ""}
       </div>`;
@@ -3377,6 +3391,7 @@ $("#debt-client") && $("#debt-client").addEventListener("change", () => {
 });
 $("#form-debt").addEventListener("submit", async ev => {
   ev.preventDefault();
+  if (!$("#debt-due").value) { toast("لازم تعمّر تاريخ الاسترداد المبرمج"); return; }
   try {
     await apiPost("debts", {
       direction: $("#debt-direction").value, client_id: $("#debt-client").value ? Number($("#debt-client").value) : null, party_name: $("#debt-party").value.trim(),
