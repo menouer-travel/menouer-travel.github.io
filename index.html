@@ -1214,6 +1214,21 @@ nav.tabs button.active{
         </div>
         <div id="repl-list" style="margin-top:10px"></div>
       </div>
+      <div class="card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0;display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('recruit-body','recruit-tg')"><span>🧲 فتح توظيف — سجل المناصب المفتوحة</span><button type="button" class="btn small" id="recruit-tg">فتح ▼</button></h3>
+        <div id="recruit-body" class="hidden">
+          <p class="muted">المناصب اللي أطلقتها المؤسسة ولا تحتاجها: كل منصب يبقى «مفتوح» حتى يتوظّف، وكي يتعيّن المرشح يتقفل هذاك المنصب برك بزر «قفل التوظيف» — المناصب الأخرى ما تتأثرش.</p>
+          <div id="recruit-list"><p class="muted">جارٍ التحميل…</p></div>
+          <form id="form-recruit-add" style="margin-top:10px">
+            <div class="rowline" style="flex-wrap:wrap;gap:6px;align-items:flex-end">
+              <span><label class="flabel">المنصب</label><input id="recruit-title" class="finput" type="text" required placeholder="مثال: محاسب"></span>
+              <span><label class="flabel">القسم / الشركة</label><input id="recruit-dept" class="finput" type="text" placeholder="مثال: المحاسبة — منور ترافل"></span>
+              <span><label class="flabel">ملاحظة</label><input id="recruit-notes" class="finput" type="text" placeholder="اختياري"></span>
+              <button class="btn small" type="submit">+ فتح منصب جديد</button>
+            </div>
+          </form>
+        </div>
+      </div>
       <div class="card">
         <h3>مراجعة الرواتب والبريما والغيابات</h3>
         <div class="rowline"><label class="flabel" style="margin:0">الشهر</label><input id="hr-month" class="finput" type="month" style="max-width:200px"><button class="btn small" type="button" id="btn-hr-refresh">تحديث المراجعة</button></div>
@@ -2115,7 +2130,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1670";
+const BUILD_ID = "20261208-1690";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3641,7 +3656,7 @@ function posteFr(emp) {
   if (/أرشيف/.test(jt)) return "Archives et Gestion des Documents";
   return POSTE_FR[emp.role] || jt || "";
 }
-const SALARY_SPLIT_BY_NAME = { "MAROUA": { base: 30000, prime: 15000 }, "MARWA": { base: 30000, prime: 15000 }, "SIDALI": { base: 30000, prime: 12000 }, "SID ALI": { base: 30000, prime: 12000 }, "سيدعلي": { base: 30000, prime: 12000 }, "سيد علي": { base: 30000, prime: 12000 }, "مروة": { base: 30000, prime: 15000 } };
+const SALARY_SPLIT_BY_NAME = { "MAROUA": { base: 30000, prime: 15000 }, "MARWA": { base: 30000, prime: 15000 }, "SIDALI": { base: 30000, prime: 12000 }, "SID ALI": { base: 30000, prime: 12000 }, "سيدعلي": { base: 30000, prime: 12000 }, "سيد علي": { base: 30000, prime: 12000 }, "مروة": { base: 30000, prime: 15000 }, "INSAF": { base: 26000, prime: 13000 }, "انصاف": { base: 26000, prime: 13000 } };
 /* تطبيع الاسم لمطابقة تركيبة الراتب (بناء 20261208-1660): حذف التشكيل والتطويل وتوحيد الألف والياء */
 function normSplitName(s) { return String(s || "").replace(/[\u064B-\u0652\u0670\u0640]/g, "").replace(/[إأآ]/g, "ا").replace(/ى/g, "ي").replace(/\s+/g, " ").trim(); }
 function salarySplitForName(name, amount) {
@@ -7680,6 +7695,87 @@ async function renderDashboard() {
 /* ============================================================
    الموارد البشرية — مصادقات المحاسبة ومراجعة الرواتب والغيابات
    ============================================================ */
+/* ============================================================
+   فتح توظيف — سجل المناصب المفتوحة للتوظيف
+   التخزين: activity_log بمحور RECRUIT-<id> (ما كاش جدول توظيف في القاعدة) —
+   كل منصب صفوف حالة JSON، وآخر صف هو الحالة الحالية. القفل يزيد صف حالة
+   «closed» لهذاك المنصب برك.
+   ============================================================ */
+const RECRUIT_SEEDS = [
+  { kind: "recruit_opening", id: "seed-md", title: "مدير التسويق", dept: "التسويق — منور ترافل", opened_on: "2026-12-08", status: "open", closed_on: null, notes: "منصب قيادي لبناء مديرية التسويق — التوظيف مفتوح حتى يتعيّن المرشح المناسب." },
+  { kind: "recruit_opening", id: "seed-reception", title: "موظفة استقبال ومتابعة زبائن", dept: "الاستقبال — منور ترافل", opened_on: "2026-12-08", status: "open", closed_on: null, notes: "حملة الاستخلاف الجارية (بديلة نور الهدى) — إعلان فيسبوك منشور 2026-12-08، والطلبات على menouertravel+recrutement@gmail.com." }
+];
+let recruitSeedBusy = false;
+async function recruitFetch() {
+  const rows = await apiGet("activity_log?select=id,log_date,axis,activity,created_at&axis=like.RECRUIT-*&order=created_at.asc&limit=200") || [];
+  const byId = {};
+  rows.forEach(r => { try { const o = JSON.parse(r.activity); if (o && o.kind === "recruit_opening" && o.id) byId[o.id] = o; } catch (e) {} });
+  return Object.values(byId);
+}
+async function recruitSave(o) {
+  o.updated_by = me ? me.id : null;
+  await apiPost("activity_log", { log_date: new Date().toISOString().slice(0, 10), axis: "RECRUIT-" + o.id, activity: JSON.stringify(o), party: o.dept || null, channel: "recruitment", result: o.status === "closed" ? "مقفل" : "مفتوح", next_step: null, created_by: me ? me.id : null });
+}
+async function renderRecruit() {
+  const box = $("#recruit-list"); if (!box) return;
+  const form = $("#form-recruit-add");
+  if (form && !form.dataset.bound) {
+    form.dataset.bound = "1";
+    form.addEventListener("submit", async ev => {
+      ev.preventDefault();
+      const title = ($("#recruit-title").value || "").trim();
+      if (!title) { toast("اكتب اسم المنصب"); return; }
+      const o = { kind: "recruit_opening", id: "r" + Date.now(), title: title, dept: ($("#recruit-dept").value || "").trim(), opened_on: new Date().toISOString().slice(0, 10), status: "open", closed_on: null, notes: ($("#recruit-notes").value || "").trim() };
+      try {
+        await recruitSave(o);
+        ["#recruit-title", "#recruit-dept", "#recruit-notes"].forEach(s => { const el = $(s); if (el) el.value = ""; });
+        toast("تفتح المنصب ✅ — يبقى مفتوح حتى يتوظّف ويتقفل");
+        renderRecruit();
+      } catch (e) { toast("تعذر فتح المنصب: " + (e.message || e)); }
+    });
+  }
+  try {
+    let items = await recruitFetch();
+    if (!items.length && (isManager() || isHR()) && !recruitSeedBusy) {
+      recruitSeedBusy = true;
+      for (const s of RECRUIT_SEEDS) { try { await recruitSave({ ...s }); } catch (e) {} }
+      items = await recruitFetch();
+      recruitSeedBusy = false;
+    }
+    if (!items.length) { box.innerHTML = "<p class='muted'>لا توجد مناصب مسجلة بعد — افتح أول منصب من النموذج تحت.</p>"; return; }
+    items.sort((a, b) => (a.status === b.status ? String(a.opened_on || "").localeCompare(String(b.opened_on || "")) : (a.status === "open" ? -1 : 1)));
+    const nOpen = items.filter(x => x.status !== "closed").length;
+    box.innerHTML =
+      "<p style=\"margin:0 0 8px\">المناصب المفتوحة: <strong style=\"color:#16a34a\">" + nOpen + "</strong> · المقفلة: <strong>" + (items.length - nOpen) + "</strong></p>" +
+      "<div style=\"overflow-x:auto\"><table style=\"min-width:660px\"><tr><th>المنصب</th><th>القسم / الشركة</th><th>تاريخ الفتح</th><th>الحالة</th><th>ملاحظات</th><th></th></tr>" +
+      items.map(o => {
+        const closed = o.status === "closed";
+        return "<tr" + (closed ? " style=\"opacity:.6\"" : "") + ">" +
+          "<td><strong>" + esc(o.title || "") + "</strong></td>" +
+          "<td>" + esc(o.dept || "—") + "</td>" +
+          "<td><span class=\"ltr\">" + esc(o.opened_on || "") + "</span></td>" +
+          "<td>" + (closed ? '<span class="badge b-canc">مقفل</span>' + (o.closed_on ? '<div class="muted" style="font-size:12px">تقفّل <span class="ltr">' + esc(o.closed_on) + "</span></div>" : "") : '<span class="badge b-conf">مفتوح</span>') + "</td>" +
+          "<td>" + esc(o.notes || "") + "</td>" +
+          "<td>" + (!closed && (isManager() || isHR()) ? '<button class="btn small secondary" type="button" data-recruit-close="' + esc(o.id) + '">🔒 قفل التوظيف</button>' : "") + "</td></tr>";
+      }).join("") +
+      "</table></div>";
+    $$("#recruit-list [data-recruit-close]").forEach(b => { if (!b.dataset.bound) { b.dataset.bound = "1"; b.addEventListener("click", () => recruitClose(b.dataset.recruitClose)); } });
+  } catch (e) { box.innerHTML = "<p class='muted'>تعذر تحميل سجل التوظيف.</p>"; }
+}
+async function recruitClose(id) {
+  try {
+    const items = await recruitFetch();
+    const o = items.find(x => x.id === id);
+    if (!o || o.status === "closed") { renderRecruit(); return; }
+    if (!confirm("قفل التوظيف لمنصب «" + o.title + "»؟ يتقفل هذا المنصب برك، والمناصب الأخرى تبقى مفتوحة.")) return;
+    o.status = "closed";
+    o.closed_on = new Date().toISOString().slice(0, 10);
+    await recruitSave(o);
+    try { const others = [1, 5].filter(x => !me || x !== Number(me.id)); if (others.length) await notify(others, "message", "🔒 تُقفل التوظيف لمنصب «" + o.title + "» (" + (o.dept || "") + ") — المنصب توظّف.", null, null); } catch (e) {}
+    toast("تقفل التوظيف لهذا المنصب ✅");
+    renderRecruit();
+  } catch (e) { toast("تعذر القفل: " + (e.message || e)); }
+}
 const HR_STATUS = { pending: "بانتظار المصادقة", approved: "تمت المصادقة", returned: "مرجع بملاحظة" };
 async function renderHR() {
   renderJobCardsList();
@@ -7687,6 +7783,7 @@ async function renderHR() {
   renderHRQuestionnaires();
   renderHRRequests();
   renderHRReplacements();
+  renderRecruit();
   const box = $("#hr-approvals");
   try {
     const rows = await apiGet("hr_approvals?select=*&order=created_at.desc&limit=50") || [];
