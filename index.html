@@ -565,7 +565,7 @@ nav.tabs button.active{
       <p class="muted">مديرية تسيير التسويق (ISO — التوجه نحو الزبون): كل قنوات وحسابات الوكالة من بلاصة وحدة، أرقام التسويق الحية من المنصة، روبوتات المديرية، وقائمة جودة أسبوعية لكل منشور.</p>
       <h3 style="margin:14px 0 8px">الحسابات المرتبطة</h3>
       <div id="mkt-accounts"><p class="muted">جارٍ التحميل…</p></div>
-      <h3 style="margin:16px 0 8px">🎬 مديرية إنشاء المحتوى والسوشيال ميديا — روابط مباشرة</h3>
+      <h3 style="margin:16px 0 8px">🎬 مديرية إنشاء المحتوى — أدوات الإنشاء</h3>
       <div id="mkt-tools"><p class="muted">جارٍ التحميل…</p></div>
       <h3 style="margin:16px 0 8px">أرقام التسويق — مباشرة من المنصة</h3>
       <div class="kpis" id="mkt-kpis"><p class="muted" style="padding:6px">جارٍ التحميل…</p></div>
@@ -2115,7 +2115,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1660";
+const BUILD_ID = "20261208-1670";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -9287,12 +9287,6 @@ const MKT_TOOLS = [
   { g: "Cl", bg: "#D97757", name: "Claude", role: "كتابة المحتوى والسيناريوهات", url: "https://claude.ai" },
   { g: "GPT", bg: "#10A37F", name: "ChatGPT", role: "أفكار ومسودات", url: "https://chat.openai.com" },
   { g: "Hg", bg: "#6C4CF1", name: "HeyGen", role: "فيديوهات الأفاتار", url: "https://app.heygen.com" },
-  { g: "Ka", bg: "#25D366", name: "Kapso", role: "روبوت واتساب", url: "https://app.kapso.ai" },
-  { g: "f", bg: "#1877F2", name: "Facebook", role: "صفحة منور ترافل", url: "https://www.facebook.com/profile.php?id=824203201311667" },
-  { g: "Ig", bg: "#E1306C", name: "Instagram", role: "@menouer.travel", url: "https://www.instagram.com/menouer.travel" },
-  { g: "Tk", bg: "#161823", name: "TikTok", role: "حساب الوكالة", url: "https://www.tiktok.com" },
-  { g: "Yt", bg: "#FF0000", name: "YouTube", role: "قناة الوكالة", url: "https://www.youtube.com" },
-  { g: "Ads", bg: "#0082FB", name: "Meta Ads Manager", role: "الإعلانات", url: "https://business.facebook.com/adsmanager" },
   { g: "Cv", bg: "#00C4CC", name: "Canva", role: "التصاميم", url: "https://www.canva.com" }
 ];
 function renderMktTools() {
