@@ -2115,7 +2115,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1650";
+const BUILD_ID = "20261208-1660";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3628,7 +3628,7 @@ const SCHED_DAYS_BY_EMP = { 2: 26, 3: 24, 4: 22 };
    يتسجلو في permissions تاع الحساب (من تبويب الإدارة: إضافة موظف ولا تعديل دوامو)،
    والراتب والبوانتاج يتحسبو بناءً عليهم. القيم الافتراضية: 26 يوم، 08:00–16:00. */
 function empPerms(e) { return (e && e.permissions && typeof e.permissions === "object") ? e.permissions : {}; }
-function empSchedDays(emp, name) { const p = empPerms(emp); if (Number(p.sched_days) > 0) return Number(p.sched_days); if (emp && SCHED_DAYS_BY_EMP[emp.id]) return SCHED_DAYS_BY_EMP[emp.id]; return schedDaysForName(name || (emp && emp.name) || ""); }
+function empSchedDays(emp, name) { if (emp && SCHED_DAYS_BY_EMP[emp.id]) return SCHED_DAYS_BY_EMP[emp.id]; const p = empPerms(emp); if (Number(p.sched_days) > 0) return Number(p.sched_days); return schedDaysForName(name || (emp && emp.name) || ""); }
 function empRestDay(emp) { const r = Number(empPerms(emp).rest_day); return (r >= 0 && r <= 6) ? r : 5; }
 function empRestDays(emp) { const a = empPerms(emp).rest_days; if (Array.isArray(a) && a.length) { const v = [...new Set(a.map(Number).filter(x => x >= 0 && x <= 6))]; if (v.length) return v; } return [empRestDay(emp)]; }
 function empWorkStart(emp) { const m = /^(\d{1,2}):(\d{2})/.exec(String(empPerms(emp).work_start || "")); return m ? Number(m[1]) * 60 + Number(m[2]) : 480; }
@@ -3641,11 +3641,14 @@ function posteFr(emp) {
   if (/أرشيف/.test(jt)) return "Archives et Gestion des Documents";
   return POSTE_FR[emp.role] || jt || "";
 }
-const SALARY_SPLIT_BY_NAME = { "MAROUA": { base: 30000, prime: 15000 }, "MARWA": { base: 30000, prime: 15000 }, "SIDALI": { base: 30000, prime: 12000 }, "SID ALI": { base: 30000, prime: 12000 } };
+const SALARY_SPLIT_BY_NAME = { "MAROUA": { base: 30000, prime: 15000 }, "MARWA": { base: 30000, prime: 15000 }, "SIDALI": { base: 30000, prime: 12000 }, "SID ALI": { base: 30000, prime: 12000 }, "سيدعلي": { base: 30000, prime: 12000 }, "سيد علي": { base: 30000, prime: 12000 }, "مروة": { base: 30000, prime: 15000 } };
+/* تطبيع الاسم لمطابقة تركيبة الراتب (بناء 20261208-1660): حذف التشكيل والتطويل وتوحيد الألف والياء */
+function normSplitName(s) { return String(s || "").replace(/[\u064B-\u0652\u0670\u0640]/g, "").replace(/[إأآ]/g, "ا").replace(/ى/g, "ي").replace(/\s+/g, " ").trim(); }
 function salarySplitForName(name, amount) {
   const total = Number(amount || 0);
   const up = String(name || "").toUpperCase().replace(/\s+/g, " ");
-  for (const k of Object.keys(SALARY_SPLIT_BY_NAME)) { if (up.includes(k)) { const sp = SALARY_SPLIT_BY_NAME[k]; if (total === sp.base + sp.prime) return { base: sp.base, prime: sp.prime }; } }
+  const ar = normSplitName(name);
+  for (const k of Object.keys(SALARY_SPLIT_BY_NAME)) { const hit = /[\u0600-\u06FF]/.test(k) ? ar.includes(normSplitName(k)) : up.includes(k); if (hit) { const sp = SALARY_SPLIT_BY_NAME[k]; if (total === sp.base + sp.prime) return { base: sp.base, prime: sp.prime }; } }
   return { base: total, prime: 0 };
 }
 function schedDaysForName(name) {
@@ -3654,30 +3657,53 @@ function schedDaysForName(name) {
   return 26;
 }
 function isAgreementPaid(name) { return /SABRINA|ADEL/i.test(String(name || "")); }
-function bulletinFigures() {
-  const base = Number($("#bul-base").value || 0);
-  const days = Number($("#bul-abs").value || 0);
+/* محرك البيلتان الرسمي — الحساب النقي مستخرج من bulletinFigures (بناء 20261208-1660)
+   باش جدول الرواتب المبسط يستعمل نفس الأرقام: الأساسي/26 للخصم، وسعر الزايدة
+   = (الأساسي + ظرف البريم) ÷ الأيام المبرمجة ÷ 8 (قرار صابر 03/12/2026). */
+function bulletinMath(o) {
+  const base = Number(o.base || 0);
+  const days = Number(o.absDays || 0);
   const daily = base / 26;
   const hourly = daily / 8;
-  const lateMin = Number(($("#bul-late-min") || {}).value || 0);
-  const extraMin = Number(($("#bul-extra-min") || {}).value || 0);
+  const lateMin = Number(o.lateMin || 0);
+  const extraMin = Number(o.extraMin || 0);
   const lateRetenue = Math.round(hourly * (lateMin / 60) * 100) / 100;
   const retenue = Math.round((daily * days + lateRetenue) * 100) / 100;
-  const primeInput = Number($("#bul-prime").value || 0);
+  const primeInput = Number(o.primeInput || 0);
   let prime = primeInput, primeActive = false;
-  if (bulletinPrime && bulletinPrime.active) { primeActive = true; prime = Math.round(primeInput * bulletinPrime.total / 100); }
-  if (bulletinPrime && bulletinPrime.vehicle && bulletinPrime.quality) prime += bulletinPrime.quality.earned;
-  { const eF = empForSalaryName(($("#bul-name") || {}).value || ""); const pF = empPerms(eF); if (pF.has_prime === false) { prime = 0; primeActive = false; } if (pF.has_commission === false) { /* comm forced below */ } }
-  const autre = Number($("#bul-autre").value || 0);
-  let comm = Number(($("#bul-comm") || {}).value || 0);
-  { const eF2 = empForSalaryName(($("#bul-name") || {}).value || ""); if (empPerms(eF2).has_commission === false) comm = 0; }
-  /* الساعات الإضافية (قرار صابر 03/12/2026 — تحديث): تتستخرج من البوانتاج وتتدفع في الصافي.
-     السعر = (الأساسي + ظرف البريم) ÷ الأيام المبرمجة ÷ 8. خصم التأخر/الغياب يبقى على الأساسي وحده كيما كان. */
-  let sdB = 26;
-  try { const eB = empForSalaryName($("#bul-name").value); sdB = eB ? empSchedDays(eB, $("#bul-name").value) : schedDaysForName($("#bul-name").value); } catch (err) {}
+  const bp = o.primeObj || null;
+  if (bp && bp.active) { primeActive = true; prime = Math.round(primeInput * bp.total / 100); }
+  if (bp && bp.vehicle && bp.quality) prime += bp.quality.earned;
+  if (o.hasPrime === false) { prime = 0; primeActive = false; }
+  const autre = Number(o.autre || 0);
+  let comm = Number(o.comm || 0);
+  if (o.hasCommission === false) comm = 0;
+  const sdB = Number(o.sdB || 26) || 26;
   const extraRate = (base + primeInput) / sdB / 8;
   const extraPay = Math.round(extraRate * (extraMin / 60) * 100) / 100;
   return { base, days, daily, hourly, lateMin, extraMin, lateRetenue, retenue, prime, primeInput, primeActive, sdB, extraRate, extraPay, extraValue: extraPay, autre, comm, net: base - retenue + prime + autre + comm + extraPay };
+}
+function bulletinFigures() {
+  const nameVal = ($("#bul-name") || {}).value || "";
+  const eF = empForSalaryName(nameVal);
+  const pF = empPerms(eF);
+  let sdB = 26;
+  try { sdB = eF ? empSchedDays(eF, nameVal) : schedDaysForName(nameVal); } catch (err) {}
+  return bulletinMath({ base: Number($("#bul-base").value || 0), absDays: Number($("#bul-abs").value || 0), lateMin: Number(($("#bul-late-min") || {}).value || 0), extraMin: Number(($("#bul-extra-min") || {}).value || 0), primeInput: Number($("#bul-prime").value || 0), primeObj: bulletinPrime, hasPrime: pF.has_prime !== false, hasCommission: pF.has_commission !== false, autre: Number($("#bul-autre").value || 0), comm: Number(($("#bul-comm") || {}).value || 0), sdB });
+}
+/* أرقام جدول الرواتب المبسط — نفس محرك البيلتان (bulletinMath). الفرق الوحيد مع
+   البيلتان الرسمي: نسبة بريم المردودية الآلية (bulletinPrime) تتحسب غير في شاشة
+   البيلتان، هنا الظرف يتحسب كامل — الصافي هنا تقريبي والبيلتان هو المرجع. */
+let payrollAmtBy = {};
+function payrollFigures(e, c, comm) {
+  const total = e.monthly_salary != null ? Number(e.monthly_salary) : (payrollAmtBy[e.id] != null ? payrollAmtBy[e.id] : null);
+  if (total == null) return { salary: null, base: null, prime: 0, bonus: null, deduction: null, extraPay: 0, net: null };
+  const split = salarySplitForName(e.name, total);
+  const p = empPerms(e);
+  const hasComm = p.has_commission !== false;
+  if (isAgreementPaid(e.name) || c.agreement) return { salary: split.base, base: split.base, prime: split.prime, bonus: split.prime, deduction: 0, extraPay: 0, net: split.base + split.prime + (hasComm ? (comm || 0) : 0) };
+  const m = bulletinMath({ base: split.base, absDays: (c.justAbs || 0) + (c.unjustAbs || 0), lateMin: (c.lateMin || 0) + (c.earlyMin || 0), extraMin: c.extraMin || 0, primeInput: split.prime, primeObj: null, hasPrime: p.has_prime !== false, hasCommission: hasComm, autre: 0, comm: comm || 0, sdB: empSchedDays(e, e.name) });
+  return { salary: split.base, base: split.base, prime: m.prime, bonus: m.prime, deduction: m.retenue, extraPay: m.extraPay, net: m.net };
 }
 function bulletinRefresh() {
   const f = bulletinFigures();
@@ -3744,7 +3770,7 @@ async function fillBulletinAttendance() {
     const em = $("#bul-extra-min"); if (em) em.value = extraEff;
     if (absDays) $("#bul-abs").value = absDays;
     const ntEl = $("#bul-att-note");
-    if (ntEl) ntEl.textContent = rows.length ? ("أيام العمل في بطاقة الوظيفة: " + schedDaysForName(nameEl.value) + " يوم — من البوانتاج تاع الشهر: " + present + " يوم حضور — التأخر " + late + " دقيقة، الخروج المبكر " + early + " دقيقة، الساعات الإضافية " + extraEff + " دقيقة (تتدفع في الصافي)، الغياب " + absDays + " يوم. الخصم يتحسب غير على الناقصين." + (fullCols ? "" : " تنبيه: الخروج المبكر ما يتحسبش حتى يتفعل تحديث قاعدة البيانات؛ الساعات الإضافية تتحسب من وسم ملف البصمة المستورد.")) : "ما كاش بيانات بوانتاج لهذا الموظف في هذا الشهر — تأكد من شهر الفترة، ولا حمّل ملف آلة البصمة في كارت الرواتب والبوانتاج الفوق أولا.";
+    if (ntEl) ntEl.textContent = rows.length ? ("أيام العمل في بطاقة الوظيفة: " + bulletinCtx.schedDays + " يوم — من البوانتاج تاع الشهر: " + present + " يوم حضور — التأخر " + late + " دقيقة، الخروج المبكر " + early + " دقيقة، الساعات الإضافية " + extraEff + " دقيقة (تتدفع في الصافي)، الغياب " + absDays + " يوم. الخصم يتحسب غير على الناقصين." + (fullCols ? "" : " تنبيه: الخروج المبكر ما يتحسبش حتى يتفعل تحديث قاعدة البيانات؛ الساعات الإضافية تتحسب من وسم ملف البصمة المستورد.")) : "ما كاش بيانات بوانتاج لهذا الموظف في هذا الشهر — تأكد من شهر الفترة، ولا حمّل ملف آلة البصمة في كارت الرواتب والبوانتاج الفوق أولا.";
     bulletinRefresh();
   } catch (e) {}
 }
@@ -4589,7 +4615,7 @@ $("#pay-file") && $("#pay-file").addEventListener("change", async ev => {
 
 /* ---------- الرواتب ---------- */
 function payslipHtml(e, c, f, commSum, ym) {
-  const net = (f.salary || 0) + (f.bonus || 0) + commSum - (f.deduction || 0);
+  const net = (f.salary || 0) + (f.bonus || 0) + commSum + (f.extraPay || 0) - (f.deduction || 0);
   const row = (k, v) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid #eee"><span style="color:#666">${k}</span><strong>${v}</strong></div>`;
   return `<div style="direction:rtl;font-family:sans-serif;max-width:430px;margin:0 auto;border:2px solid #5b21b6;border-radius:12px;padding:18px;background:#fff">
     <div style="text-align:center;border-bottom:1px dashed #999;padding-bottom:10px;margin-bottom:8px">
@@ -4612,6 +4638,7 @@ function payslipHtml(e, c, f, commSum, ym) {
     ${row("الغياب", "مبرر " + c.justAbs + " — بلا عذر " + c.unjustAbs)}
     ${row("خصم التأخر والغياب", "− " + fmt(f.deduction || 0))}
     ${row("البريما الخاصة", "+ " + fmt(f.bonus || 0))}
+    ${f.extraPay ? row("أجر الساعات الإضافية", "+ " + fmt(f.extraPay)) : ""}
     ${row("عمولات الشهر", "+ " + fmt(commSum))}
     <div style="text-align:center;margin:12px 0 4px"><div style="color:#666;font-size:13px">الصافي المستحق</div><div style="font-size:26px;font-weight:900;color:#5b21b6">${fmt(net)}</div></div>
     <div style="text-align:center;color:#666;font-size:12px;margin-top:10px">وصل داخلي مبسط — البيلتان الرسمي (CNAS/IRG) عند المحاسبة</div>
@@ -4644,19 +4671,21 @@ async function renderPayroll() {
         paidEmps = paidEmps.concat(extra);
       } catch (e) {}
     }
+    payrollAmtBy = {};
+    try { const srows = cacheSalary && cacheSalary.length ? cacheSalary : (await apiGet("salary_schedule?select=*&limit=100") || []); srows.forEach(r => { const m = empForSalaryName(r.full_name); if (m && payrollAmtBy[m.id] == null) payrollAmtBy[m.id] = Number(r.amount || 0); }); } catch (e) {}
     payrollCache = { emps: paidEmps, ctxBy, commBy, ym };
-    bodyEl.innerHTML = paidEmps.length ? `<table class="btable"><tr><th>الموظفة</th><th>الأساسي</th><th>ساعات لازمة</th><th>ساعات فعلية</th><th>الفرق</th><th>الخصم</th><th>البريما</th><th>العمولات</th><th>الصافي</th><th></th></tr>` +
+    bodyEl.innerHTML = paidEmps.length ? `<table class="btable"><tr><th>الموظفة</th><th>الأساسي</th><th>ساعات لازمة</th><th>ساعات فعلية</th><th>الفرق</th><th>الخصم</th><th>البريما</th><th>العمولات</th><th>أجر الزايدة</th><th>الصافي (تقريبي)</th><th></th></tr>` +
       paidEmps.map(e => {
-        const c = ctxBy[e.id], f = evalFigures(e, c), comm = commBy[e.id] || 0, hc = hoursCompare(c);
-        const net = f.salary == null ? null : (f.salary || 0) + (f.bonus || 0) + comm - (f.deduction || 0);
+        const c = ctxBy[e.id], comm = commBy[e.id] || 0, f = payrollFigures(e, c, comm), hc = hoursCompare(c);
+        const net = f.salary == null ? null : f.net;
         const diffTxt = hc.diffH < -0.01 ? "ناقصة " + fmtH(-hc.diffH) : hc.diffH > 0.01 ? "زايدة " + fmtH(hc.diffH) : "كاملة";
-        return `<tr><td>${esc(e.name)}</td><td class="money">${f.salary == null ? "غير مضبوط" : fmt(f.salary)}</td><td>${fmtH(hc.reqH)}</td><td>${fmtH(hc.actH)}</td><td>${diffTxt}</td><td class="money">${f.deduction == null ? "—" : fmt(f.deduction)}</td><td class="money">${f.bonus == null ? "—" : fmt(f.bonus)}</td><td class="money">${fmt(comm)}</td><td class="money"><strong>${net == null ? "—" : fmt(net)}</strong></td><td>${net == null ? "" : `<button class="btn small secondary" type="button" data-payslip="${e.id}">وصل الراتب</button>`}</td></tr>`;
-      }).join("") + "</table><p class='muted'>يظهر هنا غير الموظفين اللي عندهم راتب مسجل في بوابة الرواتب — المالك والحسابات التقنية (الروبوتات) والمتعاونون بالاتفاق ما يدخلوش في حساب الرواتب الشهري. الساعات اللازمة = أيام العمل في بطاقة الوظيفة × 7 ساعات. الفعلية = اللازمة − (التأخر + الخروج المبكر + الغياب) + الساعات الإضافية. الناقص يتخصم والزايد يخرج كساعات إضافية.</p>" : "<p class='muted'>لا توجد موظفات.</p>";
+        return `<tr><td>${esc(e.name)}</td><td class="money">${f.salary == null ? "غير مضبوط" : fmt(f.salary)}</td><td>${fmtH(hc.reqH)}</td><td>${fmtH(hc.actH)}</td><td>${diffTxt}</td><td class="money">${f.deduction == null ? "—" : fmt(f.deduction)}</td><td class="money">${f.bonus == null ? "—" : fmt(f.bonus)}</td><td class="money">${fmt(comm)}</td><td class="money">${fmt(f.extraPay || 0)}</td><td class="money"><strong>${net == null ? "—" : fmt(net)}</strong></td><td>${net == null ? "" : `<button class="btn small secondary" type="button" data-payslip="${e.id}">وصل الراتب</button>`}</td></tr>`;
+      }).join("") + "</table><p class='muted'>يظهر هنا غير الموظفين اللي عندهم راتب مسجل في بوابة الرواتب — المالك والحسابات التقنية (الروبوتات) والمتعاونون بالاتفاق ما يدخلوش في حساب الرواتب الشهري. الساعات اللازمة = أيام العمل في بطاقة الوظيفة × 7 ساعات. الفعلية = اللازمة − (التأخر + الخروج المبكر + الغياب) + الساعات الإضافية. الناقص يتخصم والزايد يخرج كساعات إضافية. الصافي (تقريبي) يتحسب بنفس محرك البيلتان الرسمي (التركيبة أساسي/بريم + خصم البوانتاج + أجر الساعات الإضافية) — صافي تقريبي، البيلتان الرسمي هو المرجع، لأن نسبة بريم المردودية الآلية (نقاط الجودة/السيارات) تتحسب في شاشة البيلتان وحدها.</p>" : "<p class='muted'>لا توجد موظفات.</p>";
     $$("#payroll-body [data-payslip]").forEach(btn => btn.addEventListener("click", () => {
       const e = payrollCache.emps.find(x => x.id === Number(btn.dataset.payslip));
       if (!e) return;
-      const c = payrollCache.ctxBy[e.id], f = evalFigures(e, c);
-      openPrintDoc("وصل راتب — " + e.name, payslipHtml(e, c, f, payrollCache.commBy[e.id] || 0, payrollCache.ym));
+      const c = payrollCache.ctxBy[e.id], comm = payrollCache.commBy[e.id] || 0, f = payrollFigures(e, c, comm);
+      openPrintDoc("وصل راتب — " + e.name, payslipHtml(e, c, f, comm, payrollCache.ym));
     }));
   } catch (err) { bodyEl.innerHTML = "<p class='muted'>الرواتب تتفعل بعد تشغيل ترحيل KPI: " + esc(err.message) + "</p>"; }
 }
