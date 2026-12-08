@@ -908,6 +908,7 @@ nav.tabs button.active{
     <!-- الرواتب -->
     <section id="tab-salaries" class="tabview hidden">
       <h2 class="viewtitle">الرواتب</h2>
+      <div style="background:#ecfdf5;border:1.5px solid #059669;color:#065f46;border-radius:12px;padding:10px 14px;margin-bottom:12px;font-weight:700">🤖 النظام الآلي: البصمة ← الحضور ← الرواتب — يعمل داخل المنصة <span id="sal-autosync-when" class="muted" style="font-weight:400"></span></div>
       <div class="card">
         <h3>الرواتب والبوانتاج — آلة البصمة</h3>
         <div class="form-btns" style="margin:0 0 10px"><button class="btn" type="button" id="btn-pay-add-emp">+ إضافة موظف (بطاقة كاملة)</button></div>
@@ -924,6 +925,7 @@ nav.tabs button.active{
           <div id="fp-map" style="margin-top:8px"></div>
           <div id="fp-preview" style="margin-top:8px"></div>
           <p class="muted" id="fp-note" style="margin-top:6px"></p>
+          <div style="margin-top:8px"><span class="muted" id="fp-autosync-line">🔄 مزامنة البصمة الآلية: —</span> <button class="btn small" type="button" id="fp-autosync-btn">🔄 مزامنة البصمة الآن</button></div>
         </div>
         <div style="margin-top:14px;border-top:1px dashed var(--border);padding-top:10px">
           <h4 style="margin:0 0 6px">تسجيل يدوي مبرر — يوم إضافي / غياب مبرر / إلغاء تأخر / ساعات إضافية</h4>
@@ -2130,7 +2132,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1700";
+const BUILD_ID = "20261208-1710";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2317,7 +2319,7 @@ async function enterApp() {
   showView("#view-app");
   $("#hdr-user").textContent = me.name + " — " + (me.job_title || ROLE_LABEL[me.role] || "");
   $("#hdr-sell").classList.toggle("hidden", !(me.role === "accounting" && me.can_sell));
-  await loadStaff(); await loadSettings();
+  await loadStaff(); await loadSettings(); await loadSalarySplits(); fpAutoSync().catch(() => {});
   buildNav();
   switchTab("home");
   refreshNotifBadge();
@@ -3553,7 +3555,7 @@ async function renderSalaryRequests() {
           : daysLeft <= 5 ? `<span class="badge b-pre">باقي ${daysLeft} يوم</span>`
           : `<span class="muted">باقي ${daysLeft} يوم</span>`;
         const shown = window.__salShown && window.__salShown.has(r.id);
-        return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)${dueNow && !received ? ";background:rgba(220,38,38,.10);border:1px solid #dc2626;border-radius:8px;padding:6px 8px" : ""}"><span class="grow"><strong>${esc(r.full_name)}</strong> — اليوم ${Number(r.pay_day)} من الشهر — <strong>${shown ? fmt(Number(r.amount)) : "••••••"}</strong> <button class="btn small secondary" type="button" data-saleye="${r.id}">${shown ? "🙈" : "👁"}</button> — الاستحقاق الجاي <span class="ltr">${finDateStr(cyc.due)}</span> ${badge}</span><span>${cyc.paidThisCycle ? "" : (received ? `<button class="btn small green" type="button" data-saldeliver="${r.id}">تم التسليم</button> ` : `<button class="btn small" type="button" data-salreceive="${r.id}">تم الاستلام</button> <button class="btn small green" type="button" data-saldeliver="${r.id}">تم التسليم</button> `)}<button class="btn small secondary" type="button" data-salbulletin="${r.id}">وصل الراتب</button> <button class="btn small" type="button" data-salcard="${r.id}">🪪 بطاقة الموظف</button> <button class="btn small red" type="button" data-saldel="${r.id}">حذف</button></span></div>`;
+        return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)${dueNow && !received ? ";background:rgba(220,38,38,.10);border:1px solid #dc2626;border-radius:8px;padding:6px 8px" : ""}"><span class="grow"><strong>${esc(r.full_name)}</strong> — اليوم ${Number(r.pay_day)} من الشهر — <strong>${shown ? fmt(Number(r.amount)) : "••••••"}</strong> <button class="btn small secondary" type="button" data-saleye="${r.id}">${shown ? "🙈" : "👁"}</button> — الاستحقاق الجاي <span class="ltr">${finDateStr(cyc.due)}</span> ${badge}</span><span>${cyc.paidThisCycle ? "" : (received ? `<button class="btn small green" type="button" data-saldeliver="${r.id}">تم التسليم</button> ` : `<button class="btn small" type="button" data-salreceive="${r.id}">تم الاستلام</button> <button class="btn small green" type="button" data-saldeliver="${r.id}">تم التسليم</button> `)}<button class="btn small secondary" type="button" data-salbulletin="${r.id}">وصل الراتب</button> <button class="btn small" type="button" data-salcard="${r.id}">🪪 بطاقة الموظف</button> <button class="btn small red" type="button" data-saldel="${r.id}">حذف</button>${isManager() ? ` <button class="btn small secondary" type="button" data-salsplit="${r.id}">✏️ تعديل التقسيم</button>` : ""}</span></div>${isManager() ? splitEditorHtml(r) : ""}`;
       }).join("") : "<p class='muted'>لا توجد رواتب مسجلة بعد — زيديهم من الاستمارة تحت.</p>");
     $$("#salary-req-body [data-salreceive]").forEach(btn => btn.addEventListener("click", async () => {
       const r = cacheSalary.find(x => x.id === Number(btn.dataset.salreceive));
@@ -3591,6 +3593,8 @@ async function renderSalaryRequests() {
       const r = cacheSalary.find(x => x.id === Number(btn.dataset.salcard)); if (!r) return;
       openEmpCardFor(r);
     }));
+    $$("#salary-req-body [data-salsplit]").forEach(btn => btn.addEventListener("click", () => { const ed = $("#split-ed-" + btn.dataset.salsplit); if (ed) ed.classList.toggle("hidden"); }));
+    $$("#salary-req-body [data-salsplitsave]").forEach(btn => btn.addEventListener("click", () => saveSalarySplitForRow(Number(btn.dataset.salsplitsave))));
     initBulletin();
     vehInit();
   } catch (e) { el.innerHTML = "<p class='muted'>طلبات الرواتب تتفعل بعد ترحيل قاعدة البيانات.</p>"; }
@@ -3642,7 +3646,7 @@ const SCHED_DAYS_BY_EMP = { 2: 26, 3: 24, 4: 22 };
 /* دوام كل موظف (قرار صابر 05/12/2026): أيام العمل في الشهر + ساعة الدخول والخروج
    يتسجلو في permissions تاع الحساب (من تبويب الإدارة: إضافة موظف ولا تعديل دوامو)،
    والراتب والبوانتاج يتحسبو بناءً عليهم. القيم الافتراضية: 26 يوم، 08:00–16:00. */
-function empPerms(e) { return (e && e.permissions && typeof e.permissions === "object") ? e.permissions : {}; }
+function empPerms(e) { let p = e && e.permissions; if (typeof p === "string") { try { p = JSON.parse(p); } catch (x) { p = {}; } } return (p && typeof p === "object") ? p : {}; }
 function empSchedDays(emp, name) { if (emp && SCHED_DAYS_BY_EMP[emp.id]) return SCHED_DAYS_BY_EMP[emp.id]; const p = empPerms(emp); if (Number(p.sched_days) > 0) return Number(p.sched_days); return schedDaysForName(name || (emp && emp.name) || ""); }
 function empRestDay(emp) { const r = Number(empPerms(emp).rest_day); return (r >= 0 && r <= 6) ? r : 5; }
 function empRestDays(emp) { const a = empPerms(emp).rest_days; if (Array.isArray(a) && a.length) { const v = [...new Set(a.map(Number).filter(x => x >= 0 && x <= 6))]; if (v.length) return v; } return [empRestDay(emp)]; }
@@ -3663,8 +3667,58 @@ function salarySplitForName(name, amount) {
   const total = Number(amount || 0);
   const up = String(name || "").toUpperCase().replace(/\s+/g, " ");
   const ar = normSplitName(name);
-  for (const k of Object.keys(SALARY_SPLIT_BY_NAME)) { const hit = /[\u0600-\u06FF]/.test(k) ? ar.includes(normSplitName(k)) : up.includes(k); if (hit) { const sp = SALARY_SPLIT_BY_NAME[k]; if (total === sp.base + sp.prime) return { base: sp.base, prime: sp.prime }; } }
+  const SRC = Object.assign({}, SALARY_SPLIT_BY_NAME, SALARY_SPLITS_DATA || {});
+  for (const k of Object.keys(SRC)) { const hit = /[\u0600-\u06FF]/.test(k) ? ar.includes(normSplitName(k)) : up.includes(k); if (hit) { const sp = SRC[k]; if (total === Number(sp.base) + Number(sp.prime)) return { base: Number(sp.base), prime: Number(sp.prime) }; } }
   return { base: total, prime: 0 };
+}
+/* تقسيمات الرواتب كمعطيات داخل المنصة (بناء 20261208-1710): تُحفظ في قاعدة المنصة
+   نفسها (activity_log بمحور SETTINGS-salary-splits) وتُقرأ عند الدخول — الخريطة
+   المبرمجة SALARY_SPLIT_BY_NAME غير Bootstrap احتياطي. المنصة تخدم وحدها. */
+let SALARY_SPLITS_DATA = null;
+async function loadSalarySplits() {
+  try {
+    const rows = await apiGet("activity_log?select=activity,created_at&axis=eq.SETTINGS-salary-splits&order=created_at.desc&limit=1");
+    if (rows && rows.length) { const p = JSON.parse(rows[0].activity || "{}"); if (p && typeof p === "object" && Object.keys(p).length) SALARY_SPLITS_DATA = p; }
+  } catch (e) { /* نبقاو على الـ Bootstrap */ }
+  if (!SALARY_SPLITS_DATA) SALARY_SPLITS_DATA = Object.assign({}, SALARY_SPLIT_BY_NAME);
+  return SALARY_SPLITS_DATA;
+}
+function splitKeysForName(name, map) {
+  const up = String(name || "").toUpperCase().replace(/\s+/g, " ").trim();
+  const ar = normSplitName(name);
+  const hits = Object.keys(map || {}).filter(k => /[\u0600-\u06FF]/.test(k) ? (ar && ar.includes(normSplitName(k))) : (up && up.includes(k)));
+  if (hits.length) return hits;
+  const keys = [];
+  if (up) { keys.push(up); const t = up.split(" ")[0]; if (t && t !== up) keys.push(t); }
+  if (ar) { keys.push(ar); const t2 = ar.split(" ")[0]; if (t2 && t2 !== ar) keys.push(t2); }
+  return [...new Set(keys)];
+}
+async function saveSalarySplitForRow(rowId) {
+  const r = cacheSalary.find(x => x.id === rowId); if (!r) return;
+  const base = Number(($("#split-base-" + rowId) || {}).value), prime = Number(($("#split-prime-" + rowId) || {}).value);
+  if (!(base >= 0) || !(prime >= 0)) { toast("أدخل أرقاما صحيحة للأساسي والبريم"); return; }
+  if (base + prime !== Number(r.amount)) { toast("المجموع (أساسي + بريم) لازم يساوي مبلغ الراتب: " + fmt(Number(r.amount))); return; }
+  if (!SALARY_SPLITS_DATA) await loadSalarySplits();
+  const map = Object.assign({}, SALARY_SPLIT_BY_NAME, SALARY_SPLITS_DATA || {});
+  splitKeysForName(r.full_name, map).forEach(k => { map[k] = { base, prime }; });
+  try {
+    await apiPost("activity_log", { log_date: finDateStr(new Date()), axis: "SETTINGS-salary-splits", activity: JSON.stringify(map), party: r.full_name, channel: "settings", result: "تقسيم " + base + "+" + prime, next_step: null, created_by: me.id });
+    SALARY_SPLITS_DATA = map;
+    toast("تحفظ التقسيم داخل المنصة — يتطبق آليا في الكشوفات");
+    renderSalaryRequests();
+  } catch (e) { toast(e.message); }
+}
+function splitEditorHtml(r) {
+  const sp = salarySplitForName(r.full_name, r.amount);
+  return `<div id="split-ed-${r.id}" class="hidden" style="padding:8px 10px;border:1px dashed var(--border);border-radius:8px;margin:2px 0 10px">
+    <span class="muted">التقسيم الحالي: أساسي <strong>${fmt(sp.base)}</strong> + ظرف بريم <strong>${fmt(sp.prime)}</strong> — المجموع لازم يساوي مبلغ الراتب (${fmt(Number(r.amount))}).</span>
+    <div class="frow" style="margin-top:6px">
+      <span><label class="flabel">الأساسي (دج)</label><input id="split-base-${r.id}" class="finput" type="number" min="0" step="any" value="${sp.base}"></span>
+      <span><label class="flabel">ظرف البريم (دج)</label><input id="split-prime-${r.id}" class="finput" type="number" min="0" step="any" value="${sp.prime}"></span>
+      <span style="align-self:end"><button class="btn small green" type="button" data-salsplitsave="${r.id}">حفظ التقسيم</button></span>
+    </div>
+    <p class="muted" style="margin:4px 0 0">التقسيم معطيات داخل المنصة (قاعدة البيانات) — يتعدل من هنا بلا كود وبلا روبوت خارجي.</p>
+  </div>`;
 }
 function schedDaysForName(name) {
   const up = String(name || "").toUpperCase().replace(/\s+/g, " ");
@@ -4352,6 +4406,96 @@ async function fpImport() {
   toast("استيراد البصمات أونلاين: تزاد " + inserted + " · تحدّث " + updated + " · تخطى " + skipped + " (أيام غياب/عطلة محفوظة)");
 }
 { const b1 = $("#fp-load"); if (b1) b1.addEventListener("click", fpLoad); const b2 = $("#fp-import"); if (b2) b2.addEventListener("click", fpImport); const mi = $("#fp-month"); if (mi && !mi.value) mi.value = finDateStr(new Date()).slice(0, 7); }
+/* ---------- مزامنة البصمة الآلية داخل المنصة (بناء 20261208-1710) ----------
+   نفس منطق الروبوت الخارجي fp_attendance_sync.py حرفيا، بصح يخدم داخل المنصة
+   وبمعطياتها هي (Supabase تاعها): البصمات UTC -> حضور Africa/Algiers، غياب آلي
+   [fp-sync]، وحماية الغياب المبرر/اليدوي. الروبوت الخارجي يبقى نسخة احتياطية برك —
+   المنصة ما تحتاجوش. خنق 10 دقائق في localStorage غير باش ما تتعاودش العملية بلا
+   فايدة؛ مسحو يعاود الحساب من القاعدة ويعطي نفس النتيجة (الحساب كامل من القاعدة). */
+const FP_SYNC_MARK = "[fp-sync]";
+const FP_ABS_NOTE = "غياب آلي — لا بصمة مسجلة في هذا اليوم " + FP_SYNC_MARK;
+const FP_PUNCH_NOTE = "بصمة أونلاين — جهاز البصمة";
+const FPZ_FMT = new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+function fpzParts(d) { const p = {}; FPZ_FMT.formatToParts(d).forEach(x => { p[x.type] = x.value; }); return p; }
+function fpzDateStr(d) { const p = fpzParts(d); return p.year + "-" + p.month + "-" + p.day; }
+let fpAutoSyncRunning = false;
+async function fpAutoSync(force) {
+  const line = $("#fp-autosync-line"), when = $("#sal-autosync-when");
+  const lastTxt = localStorage.getItem("mt_fp_autosync_txt") || "";
+  if (!force && Date.now() - Number(localStorage.getItem("mt_fp_autosync_at") || 0) < 600000) {
+    if (line) line.textContent = "🔄 مزامنة البصمة الآلية: " + (lastTxt || "—");
+    if (when) when.textContent = lastTxt ? ("آخر مزامنة: " + lastTxt) : "";
+    return { skipped: "throttled" };
+  }
+  if (fpAutoSyncRunning) return { skipped: "running" };
+  fpAutoSyncRunning = true;
+  try {
+    const nowD = new Date();
+    const todayStr = fpzDateStr(nowD);
+    const startStr = todayStr.slice(0, 8) + "01";
+    const lo = new Date(startStr + "T00:00:00+01:00").toISOString();
+    const hi = new Date(fpzDateStr(new Date(nowD.getTime() + 86400000)) + "T00:00:00+01:00").toISOString();
+    const punches = await apiGet("fingerprint_punches?select=device_user_id,punch_at&punch_at=gte." + encodeURIComponent(lo) + "&punch_at=lt." + encodeURIComponent(hi) + "&order=punch_at.asc&limit=10000") || [];
+    const spans = {};
+    punches.forEach(r => {
+      const dt = new Date(r.punch_at); if (isNaN(dt)) return;
+      const p = fpzParts(dt), key = String(r.device_user_id) + "|" + p.year + "-" + p.month + "-" + p.day, t = p.hour + ":" + p.minute;
+      if (!spans[key]) spans[key] = { first: t, last: t };
+      if (t < spans[key].first) spans[key].first = t;
+      if (t > spans[key].last) spans[key].last = t;
+    });
+    const existingRows = await apiGet("attendance?select=id,employee_id,work_date,status,note&work_date=gte." + startStr + "&work_date=lte." + todayStr + "&limit=5000") || [];
+    const existing = {}; existingRows.forEach(r => { existing[r.employee_id + "|" + r.work_date] = r; });
+    const mapped = staff.filter(e => { const fp = empPerms(e).fp_user; return fp != null && String(fp) !== ""; });
+    const np = fpzParts(nowD), nowMin = Number(np.hour) * 60 + Number(np.minute);
+    const toMin = t => { const a = t.split(":").map(Number); return a[0] * 60 + a[1]; };
+    const lite = o => { const c = Object.assign({}, o); delete c.check_out; delete c.early_minutes; delete c.extra_minutes; return c; };
+    const upsert = async (ex, empId, dayIso, payload) => {
+      if (ex) { try { await apiPatch("attendance?id=eq." + ex.id, payload); } catch (e) { await apiPatch("attendance?id=eq." + ex.id, lite(payload)); } return "updated"; }
+      const body = Object.assign({ employee_id: empId, work_date: dayIso, recorded_by_id: me.id }, payload);
+      try { await apiPost("attendance", body); } catch (e) { await apiPost("attendance", lite(body)); } return "inserted";
+    };
+    const punchPayload = (emp, dayIso, first, last) => {
+      const ws = empWorkStart(emp), we = empWorkEnd(emp), f = toMin(first), l = toMin(last);
+      const late = Math.max(0, f - ws - 10);
+      const hasOut = last > first;
+      const early = hasOut ? Math.max(0, we - l) : 0;
+      const extra = hasOut ? Math.max(0, ws - f) + Math.max(0, l - we) : 0;
+      return { check_in: dayIso + "T" + first + ":00", check_out: hasOut ? dayIso + "T" + last + ":00" : null, late_minutes: late, early_minutes: early, extra_minutes: extra, status: late > 0 ? "late" : "present", note: FP_PUNCH_NOTE + (extra > 0 ? " [extraMin:" + extra + "]" : "") };
+    };
+    const days = []; { const a = startStr.split("-").map(Number), b = todayStr.split("-").map(Number); let cur = Date.UTC(a[0], a[1] - 1, a[2]); const end = Date.UTC(b[0], b[1] - 1, b[2]); while (cur <= end) { const d = new Date(cur); days.push({ iso: d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0"), dow: d.getUTCDay() }); cur += 86400000; } }
+    let inserted = 0, updated = 0, absences = 0, skipped = 0;
+    for (const day of days) {
+      for (const emp of mapped) {
+        if (day.dow === 5 || empRestDays(emp).includes(day.dow)) continue;
+        const ex = existing[emp.id + "|" + day.iso];
+        const sp = spans[String(empPerms(emp).fp_user) + "|" + day.iso];
+        if (sp) {
+          if (ex && (ex.status === "absent_justified" || ex.status === "leave")) { skipped++; continue; }
+          if (ex && ex.status === "absent_unjustified" && !String(ex.note || "").includes(FP_SYNC_MARK)) { skipped++; continue; }
+          const res = await upsert(ex, emp.id, day.iso, punchPayload(emp, day.iso, sp.first, sp.last));
+          if (res === "inserted") inserted++; else updated++;
+        } else {
+          if (day.iso === todayStr && nowMin <= empWorkEnd(emp)) continue;
+          if (ex) continue;
+          await upsert(null, emp.id, day.iso, { check_in: null, check_out: null, late_minutes: 0, early_minutes: 0, extra_minutes: 0, status: "absent_unjustified", note: FP_ABS_NOTE });
+          absences++;
+        }
+      }
+    }
+    const txt = todayStr + " " + np.hour + ":" + np.minute + " — جديدة " + inserted + " · تحديث " + updated + " · غياب آلي " + absences + " · محمية " + skipped;
+    localStorage.setItem("mt_fp_autosync_at", String(Date.now()));
+    localStorage.setItem("mt_fp_autosync_txt", txt);
+    if (line) line.textContent = "🔄 مزامنة البصمة الآلية: " + txt;
+    if (when) when.textContent = "آخر مزامنة: " + txt;
+    return { inserted, updated, absences, skipped };
+  } catch (e) {
+    if (line) line.textContent = "🔄 مزامنة البصمة الآلية: خطأ — " + e.message;
+    return { error: e.message };
+  } finally { fpAutoSyncRunning = false; }
+}
+{ const b = $("#fp-autosync-btn"); if (b) b.addEventListener("click", () => fpAutoSync(true)); }
+
 
 /* ---------- استيراد بوانتاج آلة البصمة (Excel) ---------- */
 let pointageParsed = [];
@@ -5649,6 +5793,7 @@ async function appendFundingRequests(body) {
   }));
 }
 async function renderSalaries() {
+  await fpAutoSync().catch(() => {});
   await renderSalaryRequests();
   await renderPayroll();
   initBulletin();
