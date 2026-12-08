@@ -2130,7 +2130,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1690";
+const BUILD_ID = "20261208-1700";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3656,7 +3656,7 @@ function posteFr(emp) {
   if (/أرشيف/.test(jt)) return "Archives et Gestion des Documents";
   return POSTE_FR[emp.role] || jt || "";
 }
-const SALARY_SPLIT_BY_NAME = { "MAROUA": { base: 30000, prime: 15000 }, "MARWA": { base: 30000, prime: 15000 }, "SIDALI": { base: 30000, prime: 12000 }, "SID ALI": { base: 30000, prime: 12000 }, "سيدعلي": { base: 30000, prime: 12000 }, "سيد علي": { base: 30000, prime: 12000 }, "مروة": { base: 30000, prime: 15000 }, "INSAF": { base: 26000, prime: 13000 }, "انصاف": { base: 26000, prime: 13000 } };
+const SALARY_SPLIT_BY_NAME = { "MAROUA": { base: 30000, prime: 15000 }, "MARWA": { base: 30000, prime: 15000 }, "SIDALI": { base: 30000, prime: 12000 }, "SID ALI": { base: 30000, prime: 12000 }, "سيدعلي": { base: 30000, prime: 12000 }, "سيد علي": { base: 30000, prime: 12000 }, "مروة": { base: 30000, prime: 15000 }, "INSAF": { base: 26000, prime: 13000 }, "انصاف": { base: 26000, prime: 13000 }, "NOUR": { base: 30000, prime: 8000 }, "نور": { base: 30000, prime: 8000 } };
 /* تطبيع الاسم لمطابقة تركيبة الراتب (بناء 20261208-1660): حذف التشكيل والتطويل وتوحيد الألف والياء */
 function normSplitName(s) { return String(s || "").replace(/[\u064B-\u0652\u0670\u0640]/g, "").replace(/[إأآ]/g, "ا").replace(/ى/g, "ي").replace(/\s+/g, " ").trim(); }
 function salarySplitForName(name, amount) {
