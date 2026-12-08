@@ -521,6 +521,11 @@ nav.tabs button.active{
         </div>
         <div id="home-hotdir" style="margin-top:8px"><p class="muted">جارٍ التحميل…</p></div>
       </div>
+      <div class="card hidden" id="home-dead-card">
+        <h3 style="margin-top:0">💀 الزبائن الميتة — قائمة المدير</h3>
+        <p class="muted" style="margin:0 0 8px">زبائن واتساب ركّدوا بلا تحويل — «ميت متقدم» = بعث وثائق/جوازات ولا أعطى تواريخ ونية حجز قبل ما يموت الملف. اللقطة يحدّثها روبوت الزبائن الميتة يومياً 08:45.</p>
+        <div id="home-dead" style="margin-top:8px"><p class="muted">جارٍ التحميل…</p></div>
+      </div>
       <div class="card" id="home-notifs-card">
         <h3>آخر الإشعارات</h3>
         <div id="home-notifs"></div>
@@ -560,6 +565,8 @@ nav.tabs button.active{
       <p class="muted">مديرية تسيير التسويق (ISO — التوجه نحو الزبون): كل قنوات وحسابات الوكالة من بلاصة وحدة، أرقام التسويق الحية من المنصة، روبوتات المديرية، وقائمة جودة أسبوعية لكل منشور.</p>
       <h3 style="margin:14px 0 8px">الحسابات المرتبطة</h3>
       <div id="mkt-accounts"><p class="muted">جارٍ التحميل…</p></div>
+      <h3 style="margin:16px 0 8px">🎬 مديرية إنشاء المحتوى والسوشيال ميديا — روابط مباشرة</h3>
+      <div id="mkt-tools"><p class="muted">جارٍ التحميل…</p></div>
       <h3 style="margin:16px 0 8px">أرقام التسويق — مباشرة من المنصة</h3>
       <div class="kpis" id="mkt-kpis"><p class="muted" style="padding:6px">جارٍ التحميل…</p></div>
       <div id="mkt-campaign"></div>
@@ -2108,7 +2115,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1610";
+const BUILD_ID = "20261208-1650";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7381,7 +7388,7 @@ function initHomeMsg() {
   });
 }
 function homeCollapse() {
-  ["home-radar-card", "myq-card", "home-msg-card", "home-hot-card", "home-hotdir-card", "home-notifs-card", "home-fisca-card"].forEach(function (id) {
+  ["home-radar-card", "myq-card", "home-msg-card", "home-hot-card", "home-hotdir-card", "home-dead-card", "home-notifs-card", "home-fisca-card"].forEach(function (id) {
     var card = document.getElementById(id);
     if (!card || card.dataset.hc) return;
     var h3 = card.querySelector("h3");
@@ -7413,6 +7420,7 @@ async function renderHome() {
   renderHotClients().catch(() => {});
   { const lc = document.getElementById("home-link-card"), sb = document.querySelector("#modal-settings .box"); if (lc && sb && lc.parentElement !== sb) { lc.classList.remove("card"); lc.style.marginTop = "14px"; sb.appendChild(lc); } }
   if (isManager()) { const hc = document.getElementById("home-hotdir-card"); if (hc) hc.classList.remove("hidden"); renderHotDir().catch(() => {}); }
+  if (me && Number(me.id) === 1) { const dc = document.getElementById("home-dead-card"); if (dc) dc.classList.remove("hidden"); renderDeadClients().catch(() => {}); }
   renderQualityBadge();
   const kpis = $("#home-kpis");
   try {
@@ -8254,6 +8262,35 @@ async function renderHotDir() {
     _hdLast = {}; ans.forEach(a => { if (!_hdLast[a.client_id]) _hdLast[a.client_id] = a; });
     paintHotDir();
   } catch (e) { box.innerHTML = "<p class='muted'>تعذر تحميل القائمة.</p>"; }
+}
+async function renderDeadClients() {
+  const box = $("#home-dead"); if (!box) return;
+  try {
+    const rows = await apiGet("activity_log?select=id,log_date,activity,created_at&axis=like.DEADLIST-*&order=log_date.desc,created_at.asc&limit=80") || [];
+    if (!rows.length) { box.innerHTML = "<p class='muted'>لا توجد لقطة بعد — أول لقطة يصنعها روبوت الزبائن الميتة (يومياً 08:45).</p>"; return; }
+    const latest = rows[0].log_date;
+    const chunks = [];
+    rows.forEach(r => { if (r.log_date !== latest) return; try { const ch = JSON.parse(r.activity); if (ch && ch.kind === "deadlist_snapshot") chunks.push(ch); } catch (e) {} });
+    chunks.sort((a, b) => (a.part || 0) - (b.part || 0));
+    const items = chunks.reduce((acc, ch) => acc.concat(ch.items || []), []);
+    if (!items.length) { box.innerHTML = "<p class='muted'>لا توجد لقطة بعد.</p>"; return; }
+    const adv = items.filter(x => x.class === "advanced").length;
+    box.innerHTML =
+      "<p style=\"margin:0 0 8px\">لقطة <strong>" + esc(latest) + "</strong> — المجموع: <strong>" + items.length + "</strong> · ميت متقدم: <strong style=\"color:#dc2626\">" + adv + "</strong> · ميت عادي: <strong>" + (items.length - adv) + "</strong></p>" +
+      "<div style=\"overflow-x:auto\"><table style=\"min-width:780px\"><tr><th>الاسم</th><th>المسؤول</th><th>آخر محادثة</th><th>ميت منذ</th><th>الدليل</th><th>التصنيف</th><th></th></tr>" +
+      items.map(x => {
+        const num = waPhone(String(x.phone || "").split("/")[0]);
+        return "<tr" + (x.class === "advanced" ? " style=\"background:rgba(220,38,38,.08)\"" : "") + ">" +
+          "<td><strong>" + esc(x.name || "") + "</strong>" + (x.interest ? "<div class=\"muted\" style=\"font-size:12px\">" + esc(x.interest) + "</div>" : "") + "</td>" +
+          "<td>" + esc(x.assignee || "بلا مسند") + "</td>" +
+          "<td><span class=\"ltr\">" + esc(fmtDate(x.last_activity)) + "</span></td>" +
+          "<td>" + (x.dead_days != null ? x.dead_days + " يوم" : "—") + "</td>" +
+          "<td>" + esc(x.evidence || "") + "</td>" +
+          "<td>" + (x.class === "advanced" ? '<span class="badge b-canc">ميت متقدم</span>' : '<span class="badge">ميت</span>') + "</td>" +
+          "<td>" + (num ? '<a class="btn small green" style="background:#25D366;border-color:#25D366;color:#fff" target="_blank" rel="noopener" href="https://wa.me/' + num + '">💬 واتساب</a>' : "") + "</td></tr>";
+      }).join("") +
+      "</table></div>";
+  } catch (e) { box.innerHTML = "<p class='muted'>تعذر تحميل قائمة الزبائن الميتة.</p>"; }
 }
 async function renderHomeLink() {
   const box = $("#home-link-body"); if (!box) return;
@@ -9216,6 +9253,29 @@ function renderMktAccounts() {
     "<p style=\"margin:10px 0 0\"><a class=\"btn small secondary\" href=\"" + a.url + "\" target=\"_blank\" rel=\"noopener\">فتح الحساب ↗</a>" + (a.url2 ? " <a class=\"btn small\" href=\"" + a.url2 + "\" target=\"_blank\" rel=\"noopener\">" + (a.url2Label || "رابط إضافي") + "</a>" : "") + "</p>" +
     "</div>").join("") + "</div>";
 }
+const MKT_TOOLS = [
+  { g: "Cc", bg: "#111111", name: "CapCut", role: "تحرير الفيديو", url: "https://www.capcut.com" },
+  { g: "Cl", bg: "#D97757", name: "Claude", role: "كتابة المحتوى والسيناريوهات", url: "https://claude.ai" },
+  { g: "GPT", bg: "#10A37F", name: "ChatGPT", role: "أفكار ومسودات", url: "https://chat.openai.com" },
+  { g: "Hg", bg: "#6C4CF1", name: "HeyGen", role: "فيديوهات الأفاتار", url: "https://app.heygen.com" },
+  { g: "Ka", bg: "#25D366", name: "Kapso", role: "روبوت واتساب", url: "https://app.kapso.ai" },
+  { g: "f", bg: "#1877F2", name: "Facebook", role: "صفحة منور ترافل", url: "https://www.facebook.com/profile.php?id=824203201311667" },
+  { g: "Ig", bg: "#E1306C", name: "Instagram", role: "@menouer.travel", url: "https://www.instagram.com/menouer.travel" },
+  { g: "Tk", bg: "#161823", name: "TikTok", role: "حساب الوكالة", url: "https://www.tiktok.com" },
+  { g: "Yt", bg: "#FF0000", name: "YouTube", role: "قناة الوكالة", url: "https://www.youtube.com" },
+  { g: "Ads", bg: "#0082FB", name: "Meta Ads Manager", role: "الإعلانات", url: "https://business.facebook.com/adsmanager" },
+  { g: "Cv", bg: "#00C4CC", name: "Canva", role: "التصاميم", url: "https://www.canva.com" }
+];
+function renderMktTools() {
+  const box = document.querySelector("#mkt-tools");
+  if (!box) return;
+  box.innerHTML = "<div style=\"display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px\">" + MKT_TOOLS.map(t =>
+    "<div class=\"card\" style=\"margin-bottom:0;display:flex;align-items:center;gap:10px\">" +
+    "<span dir=\"ltr\" style=\"flex:0 0 auto;width:44px;height:44px;border-radius:10px;background:" + t.bg + ";color:#fff;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:" + (t.g.length > 2 ? "12px" : "17px") + "\">" + t.g + "</span>" +
+    "<span class=\"grow\"><strong dir=\"ltr\" style=\"display:inline-block\">" + esc(t.name) + "</strong><br><span class=\"muted\" style=\"font-size:12.5px\">" + esc(t.role) + "</span></span>" +
+    "<a class=\"btn small secondary\" href=\"" + t.url + "\" target=\"_blank\" rel=\"noopener\">فتح ↗</a>" +
+    "</div>").join("") + "</div>";
+}
 function renderMktRobots() {
   const box = document.querySelector("#mkt-robots");
   if (!box) return;
@@ -9391,6 +9451,7 @@ function renderMktRoadmap() {
 }
 async function renderMarketing() {
   renderMktAccounts();
+  renderMktTools();
   renderMktRobots();
   renderInnovation();
   renderBoard();
