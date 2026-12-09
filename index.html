@@ -779,6 +779,10 @@ nav.tabs button.active{
 
     <section id="tab-clients" class="tabview hidden">
       <h2 class="viewtitle">سجل الزبائن</h2>
+      <div class="card hidden" id="sellers-card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">البائعات — مبيعات وعمولات كل وحدة</h3>
+        <div id="sellers-body"><p class="muted">جارٍ التحميل…</p></div>
+      </div>
       <div class="card" id="reactivation-card" style="border:1.5px solid var(--amber)">
         <h3 style="margin-top:0">إعادة التنشيط — حتى زبون ما يتنسى</h3>
         <div id="reactivation-body"></div>
@@ -878,10 +882,6 @@ nav.tabs button.active{
           <button class="btn small" type="button" data-freport="monthly">إرسال التقرير الشهري</button>
         </div>
         <div class="muted" id="fin-reports-status" style="margin-top:8px"></div>
-      </div>
-      <div class="card hidden" id="sellers-card" style="border:1.5px solid var(--violet)">
-        <h3 style="margin-top:0">البائعات — مبيعات وعمولات كل وحدة</h3>
-        <div id="sellers-body"><p class="muted">جارٍ التحميل…</p></div>
       </div>
       <h2 class="viewtitle">دفعات بانتظار التسجيل</h2>
       <div id="payments-queue"></div>
@@ -1244,7 +1244,6 @@ nav.tabs button.active{
       <div class="card">
         <h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('cdocs-body','cdocs-tg')"><span>وثائق الشركة وصلاحياتها</span><button type="button" class="btn small" id="cdocs-tg">فتح ▼</button></h3>
         <div id="cdocs-body" class="hidden">
-        <div style="display:flex;gap:10px;margin:12px 0 4px"><button type="button" id="cd-f-menouer" style="flex:1;padding:18px 10px;font-size:18px;font-weight:700;border:2px solid var(--border);border-radius:14px;background:var(--card);cursor:pointer">✈️ منور ترافل<br><span style="font-size:13px;font-weight:400">وثائق الوكالة</span></button><button type="button" id="cd-f-ziama" style="flex:1;padding:18px 10px;font-size:18px;font-weight:700;border:2px solid var(--border);border-radius:14px;background:var(--card);cursor:pointer">🏢 ZIAMA GROUP<br><span style="font-size:13px;font-weight:400">وثائق الشركة</span></button><button type="button" id="cd-f-all" style="padding:18px 14px;font-size:15px;font-weight:700;border:2px solid var(--border);border-radius:14px;background:var(--card);cursor:pointer">الكل</button></div>
         <div id="company-docs-list"></div>
         <form id="form-company-doc" style="margin-top:10px">
           <label class="flabel">اسم الوثيقة</label><input id="cd-name" class="finput" required placeholder="مثال: شهادة السوابق القضائية / مستخرج الضرائب / شهادة CNAS">
@@ -2163,7 +2162,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261209-1830";
+const BUILD_ID = "20261209-1840";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2496,7 +2495,7 @@ function acctDashSetPreset(p) {
   const iso = x => x.getFullYear() + "-" + p2(x.getMonth() + 1) + "-" + p2(x.getDate());
   if (p === "all") acctDashRange = null;
   else if (p === "today") acctDashRange = { from: iso(d), to: iso(d) };
-  else if (p === "week") { const s = new Date(d); s.setDate(d.getDate() - d.getDay()); acctDashRange = { from: iso(s), to: iso(d) }; }
+  else if (p === "week") { const s = new Date(d); s.setDate(d.getDate() - ((d.getDay() + 1) % 7)); const e = new Date(s); e.setDate(s.getDate() + 6); acctDashRange = { from: iso(s), to: iso(e) }; }
   else acctDashRange = { from: iso(new Date(d.getFullYear(), d.getMonth(), 1)), to: iso(d) };
   if ($("#ad-from")) $("#ad-from").value = acctDashRange ? acctDashRange.from : "";
   if ($("#ad-to")) $("#ad-to").value = acctDashRange ? acctDashRange.to : "";
@@ -7747,7 +7746,7 @@ function currentHomeRange() {
 function setHomeRange(kind) {
   const now = new Date(); now.setHours(0, 0, 0, 0);
   if (kind === "today") homeRange = { from: new Date(now), to: new Date(now.getTime() + 864e5), label: "اليوم" };
-  else if (kind === "week") { const f = new Date(now); f.setDate(f.getDate() - f.getDay()); homeRange = { from: f, to: new Date(f.getTime() + 7 * 864e5), label: "هذا الأسبوع" }; }
+  else if (kind === "week") { const f = new Date(now); f.setDate(f.getDate() - ((f.getDay() + 1) % 7)); homeRange = { from: f, to: new Date(f.getTime() + 7 * 864e5), label: "هذا الأسبوع" }; }
   else if (kind === "half") {
     const f = new Date(now);
     if (now.getDate() <= 15) { f.setDate(1); homeRange = { from: f, to: new Date(f.getTime() + 15 * 864e5), label: "النصف الأول من الشهر" }; }
@@ -8365,7 +8364,7 @@ async function renderTenders() {
       <button class="btn small" type="button" data-cd-upload="${d.id}" data-cd-company="${esc(d.company)}">${d.file_url ? "📤 تغيير الملف" : "📤 تحميل الملف"}</button>
       <button class="btn small danger" type="button" data-cd-del="${d.id}">حذف</button>
     </div>`;
-  $("#company-docs-list").innerHTML = (window.__cdFilter ? docs.filter(d => d.company === window.__cdFilter || d.company === "both") : docs).length ? (window.__cdFilter ? [window.__cdFilter, "both"] : ["menouer", "ziama", "both"]).map(comp => {
+  $("#company-docs-list").innerHTML = docs.length ? ["menouer", "ziama", "both"].map(comp => {
     const cd = docs.filter(d => d.company === comp);
     if (!cd.length) return "";
     return `<h4 style="margin:12px 0 2px">${COMPANY_LABEL[comp] || comp}</h4>` + ["إداري", "تقني", "مالي"].map(part => {
@@ -8380,7 +8379,6 @@ async function renderTenders() {
     inp.addEventListener("change", async () => { const f = inp.files && inp.files[0]; if (!f) return; try { toast("يتحمّل الملف..."); await uploadDocScan(Number(b.dataset.cdUpload), b.dataset.cdCompany, f); toast("تحمّلت الوثيقة"); renderTenders(); } catch (e) { toast(e.message); } });
     inp.click();
   }));
-  [["cd-f-menouer", "menouer"], ["cd-f-ziama", "ziama"], ["cd-f-all", null]].forEach(([bid, comp]) => { const b = document.getElementById(bid); if (!b) return; b.onclick = () => { window.__cdFilter = comp; renderTenders().catch(e => toast(e.message)); }; const act = (comp || null) === (window.__cdFilter || null); b.style.borderColor = act ? "#2563eb" : ""; b.style.background = act ? "#eff6ff" : ""; });
   const tenders = (await apiGet("tenders?select=*&order=created_at.desc&limit=100") || []).sort((a, b) => ((TENDER_PRIO_W[a.priority] != null ? TENDER_PRIO_W[a.priority] : 4) - (TENDER_PRIO_W[b.priority] != null ? TENDER_PRIO_W[b.priority] : 4)) || String(a.deposit_deadline || "9999") < String(b.deposit_deadline || "9999") ? -1 : 1);
   $("#tenders-list").innerHTML = tenders.length ? tenders.map(t => {
     const dl = t.deposit_deadline ? Math.round((new Date(t.deposit_deadline) - new Date(today)) / 864e5) : null;
