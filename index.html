@@ -2163,7 +2163,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261209-1870";
+const BUILD_ID = "20261209-1880";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -5224,6 +5224,36 @@ async function renderMissions(targetBody) {
     const trips = mine.filter(b => b.stage === "confirmed" && b.trip_date && (b.trip_date === today || b.trip_date === tomorrow));
     const waBtn = phone => phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(phone)}">واتساب</a>` : "";
     const sec = (title, items) => secBoxHtml(title, items);
+    let myStatsHtml = "";
+    try {
+      const mPrefix = today.slice(0, 7);
+      const wsRows = await apiGet("activity_log?select=activity&channel=eq.wastats&axis=like.WASTATS-" + me.id + "-" + mPrefix + "-%") || [];
+      const ws = { "in": 0, robot: 0, human: 0, "new": 0 };
+      wsRows.forEach(r => { try { const a = JSON.parse(r.activity || "{}"); ws.in += a.in || 0; ws.robot += a.robot || 0; ws.human += a.human || 0; ws.new += a.new || 0; } catch (e) {} });
+      const myClientIds = new Set(clients.map(c => c.id));
+      const wchats = await apiGet("whatsapp_chats?select=client_id,last_in_at,last_out_at&limit=1000") || [];
+      const waiting = wchats.filter(ch => myClientIds.has(ch.client_id) && ch.last_in_at && (!ch.last_out_at || ch.last_in_at > ch.last_out_at)).length;
+      const slRows = await apiGet("activity_log?select=axis&channel=eq.selflog&created_by=eq." + me.id + "&log_date=gte." + mPrefix + "-01") || [];
+      const callsN = slRows.filter(r => r.axis === "CALLS-" + me.id).length;
+      const visitsN = slRows.filter(r => r.axis === "VISITS-" + me.id).length;
+      const closedCount = mine.filter(b => b.stage === "confirmed" && (b.created_at || "") >= mPrefix).length;
+      let collected = 0, profit = 0;
+      mine.forEach(b => (b.payments || []).forEach(p => { if ((p.created_at || "") >= mPrefix) { collected += Number(p.amount) || 0; profit += (Number(p.amount) || 0) - (Number(p.cost) || 0); } }));
+      const commission = Math.round(profit * 0.10 * 100) / 100;
+      myStatsHtml = `<div class="card" style="margin-bottom:12px"><h3 style="margin-top:0">📊 نشاطي — هاذ الشهر</h3><div class="kpis">`
+        + finCard("users", "زبائني المسندين", clients.length, "منهم واتساب " + clients.filter(c => c.channel === "whatsapp").length)
+        + finCard("chat", "زبائن واتساب جدد", ws.new, "")
+        + finCard("chat", "رسائل الزبائن الواصلة", ws.in, "")
+        + finCard("robot", "ردود الروبوت على زبائني", ws.robot, "")
+        + finCard("users", "ردود الفريق على زبائني", ws.human, "")
+        + finCard("bell", "زبائن في الانتظار", waiting, "آخر رسالة منهم وما تردش عليهم")
+        + finCard("phone", "مكالماتي الهاتفية", callsN, "")
+        + finCard("users", "استقبالات في المكتب", visitsN, "")
+        + finCard("check", "مبيعات مغلقة (حجوزات مؤكدة)", closedCount, "")
+        + finCard("money", "المداخيل على حجوزاتي", collected, "")
+        + finCard("percent", "عمولتي هاذ الشهر", commission, "10% من ربح حجوزاتي — نفس رقم وصل الراتب")
+        + `</div><div class="rowline" style="margin-top:10px"><button class="btn small" type="button" id="btn-log-call">+ سجل مكالمة هاتفية</button><button class="btn small" type="button" id="btn-log-visit">+ سجل استقبال زبون في المكتب</button></div></div>`;
+    } catch (e) {}
     let owing = [];
     try {
       const allC = await apiGet("clients?select=id,first_name,last_name,phone,interest,deal_sell,assigned_employee_id&deal_sell=not.is.null&limit=500") || [];
@@ -5231,7 +5261,7 @@ async function renderMissions(targetBody) {
       owing = allC.map(c => ({ c, rest: Number(c.deal_sell) - clientPaidInfo(c).paidSum })).filter(x => x.rest > 0 && confClientIds.has(x.c.id)).sort((a, b) => b.rest - a.rest);
     } catch (e) {}
     secOpenKeys.add("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن");
-    body.innerHTML =
+    body.innerHTML = myStatsHtml +
       sec("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن", owing.slice(0, 12).map(x => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(x.c))}</strong> — ${esc(x.c.interest || "")} — الباقي: <strong style="color:#dc2626">${fmt(x.rest)}</strong> <span class="muted">— عند: ${esc(staffName(x.c.assigned_employee_id))}</span></span>${waBtn(x.c.phone)}</div>`)) +
       sec("حجوزات أولية عالقة أكثر من 48 ساعة — تابعيها اليوم", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
       sec("دفعات مسجلة تستنى تأكيدك للبيع النهائي", paidWait.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span><span class="muted">من تبويب الحجوزات: تأكيد البيع النهائي</span></div>`)) +
@@ -5242,6 +5272,9 @@ async function renderMissions(targetBody) {
       const b = cacheBookings.find(x => x.id === Number(btn.dataset.mtrip));
       if (b) openWaModal("تذكير بالرحلة — رسالة جاهزة للزبون", waRemindMsg(b), (b.clients || {}).phone);
     }));
+    const lcBtn = body.querySelector("#btn-log-call"), lvBtn = body.querySelector("#btn-log-visit");
+    if (lcBtn) lcBtn.addEventListener("click", async () => { try { await apiPost("activity_log", { axis: "CALLS-" + me.id, channel: "selflog", log_date: finDateStr(new Date()), activity: "مكالمة هاتفية", created_by: me.id }); toast("تسجلت المكالمة"); renderMissions(currentRadarBody()); } catch (e) { toast(e.message); } });
+    if (lvBtn) lvBtn.addEventListener("click", async () => { try { await apiPost("activity_log", { axis: "VISITS-" + me.id, channel: "selflog", log_date: finDateStr(new Date()), activity: "استقبال زبون في المكتب", created_by: me.id }); toast("تسجل الاستقبال"); renderMissions(currentRadarBody()); } catch (e) { toast(e.message); } });
     await appendPlannedTasks(body);
     await appendFundingRequests(body);
   } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; }
