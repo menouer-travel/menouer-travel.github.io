@@ -1338,6 +1338,7 @@ nav.tabs button.active{
         <form id="form-tender-doc" style="margin-top:10px">
           <label class="flabel">اسم الوثيقة المطلوبة</label><input id="tdd-name" class="finput" required>
           <label class="flabel">جزء الملف</label><select id="tdd-part" class="finput"><option value="administratif">الملف الإداري</option><option value="technique">الملف التقني</option><option value="financier">الملف المالي</option></select>
+          <label class="flabel">ملف الوثيقة (اختياري)</label><input id="tdd-file" type="file" class="finput">
           <button class="btn" type="submit" style="margin-top:8px">إضافة للقائمة</button>
         </form>
       </div>
@@ -2161,7 +2162,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1780";
+const BUILD_ID = "20261209-1800";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2417,7 +2418,7 @@ const TABS = [
   { id: "offers",        label: "عروض الوكالة", show: () => canTab("offers") },
   { id: "payments",      label: "المحاسبة",     show: () => canTab("payments") },
   { id: "salaries",      label: "الرواتب",      show: () => canTab("salaries") },
-  { id: "cashbox",       label: "الصندوق",      show: () => false },
+  { id: "cashbox",       label: "الصندوق",      show: () => canTab("cashbox") },
   { id: "commissions",   label: "العمولات",     show: () => false },
   { id: "reports",       label: "التقارير",     show: () => canTab("reports") },
   { id: "requests",      label: "طلبات البحث",  show: () => canTab("requests") },
@@ -4307,7 +4308,7 @@ $("#form-company-doc") && $("#form-company-doc").addEventListener("submit", asyn
   ev.target.reset(); toast("تسجلت الوثيقة" + (file ? " وتحمّل ملفها" : "")); renderTenders();
 } catch (e) { toast(e.message); } });
 $("#form-tender") && $("#form-tender").addEventListener("submit", async ev => { ev.preventDefault(); try { const num = id => $("#" + id).value === "" ? null : Number($("#" + id).value); const body = { title: $("#td-title").value.trim(), client_org: $("#td-org").value.trim() || null, reference: $("#td-ref").value.trim() || null, deposit_deadline: $("#td-deadline").value || null, notes: $("#td-notes").value.trim() || null, kind: $("#td-kind").value, status: $("#td-status").value, priority: $("#td-priority").value, amount: num("td-amount"), profit: num("td-profit"), loss_cost: num("td-loss"), source: $("#td-source").value, cahier_amount: num("td-cahier"), pay_account: $("#td-payaccount").value.trim() || null, pay_method: $("#td-paymethod").value || null, contact_email: $("#td-email").value.trim() || null, wilaya: $("#td-wilaya").value.trim() || null, contact_phone: $("#td-phone").value.trim() || null, offer_date: $("#td-offerdate").value || null, cahier_pickup: $("#td-pickup").value.trim() || null }; if (editingTenderId) { await apiPatch("tenders?id=eq." + editingTenderId, body); editingTenderId = null; $("#td-submit").textContent = "إضافة صفقة"; toast("تعدلت الصفقة"); } else { body.created_by_id = me.id; await apiPost("tenders", body); toast("تزادت الصفقة"); } ev.target.reset(); renderTenders(); } catch (e) { toast(e.message); } });
-$("#form-tender-doc") && $("#form-tender-doc").addEventListener("submit", async ev => { ev.preventDefault(); if (!selectedTenderId) { toast("افتح صفقة أولا"); return; } try { await apiPost("tender_documents", { tender_id: selectedTenderId, name: $("#tdd-name").value.trim(), file_part: $("#tdd-part").value, status: "missing" }); ev.target.reset(); renderTenders(); } catch (e) { toast(e.message); } });
+$("#form-tender-doc") && $("#form-tender-doc").addEventListener("submit", async ev => { ev.preventDefault(); if (!selectedTenderId) { toast("افتح صفقة أولا"); return; } try { const tddFile = $("#tdd-file").files && $("#tdd-file").files[0]; const created = await apiPost("tender_documents", { tender_id: selectedTenderId, name: $("#tdd-name").value.trim(), file_part: $("#tdd-part").value, status: tddFile ? "present" : "missing" }); const tddRow = Array.isArray(created) ? created[0] : created; if (tddFile && tddRow && tddRow.id) { const tddUrl = await uploadTenderDocFile(selectedTenderId, tddFile); await apiPatch("tender_documents?id=eq." + tddRow.id, { notes: tddUrl }); toast("تزادت الوثيقة وتحمّل ملفها"); } ev.target.reset(); renderTenders(); } catch (e) { toast(e.message); } });
 $("#btn-dash-notify") && $("#btn-dash-notify").addEventListener("click", async () => {
   const txt = ($("#dash-notify-text").value || "").trim();
   if (!txt) { toast("اكتب نص الإشعار أولا"); return; }
@@ -6005,7 +6006,7 @@ async function renderSalaries() {
   initBulletin();
 }
 async function renderPayments() {
-  { const cbS = document.getElementById("tab-cashbox"), pS = document.getElementById("tab-payments"); if (cbS && pS && cbS.parentElement !== pS) { cbS.classList.remove("tabview", "hidden"); pS.appendChild(cbS); } }
+  { const cbS = document.getElementById("tab-cashbox"); if (cbS) { cbS.classList.add("tabview"); if (typeof currentTab === "undefined" || currentTab !== "cashbox") cbS.classList.add("hidden"); const nt = document.getElementById("tab-notifications"); if (nt && nt.parentElement && (cbS.parentElement !== nt.parentElement || cbS.previousElementSibling !== nt)) nt.after(cbS); } }
   if (typeof renderSellerIcons === "function") renderSellerIcons().catch(() => {});
   await loadBookingsJoined();
   cachePayments = await apiGet("payments?select=*,bookings(service,specialty,trip_date,clients(first_name,last_name))&order=created_at.desc&limit=100");
@@ -9065,6 +9066,13 @@ async function renderCahiers() {
   $$("#cahiers-list [data-ch-steps]").forEach(b => b.addEventListener("click", () => toggleTenderSteps(Number(b.dataset.chSteps))));
   $$("#cahiers-list [data-ch-del]").forEach(b => b.addEventListener("click", async () => { const t = (window._cahiersCache || []).find(x => x.id === Number(b.dataset.chDel)); if (!t) return; if (!confirm("حذف دفتر الشروط هذا نهائيا؟\n" + t.title)) return; try { await apiDelete("tender_documents?tender_id=eq." + t.id).catch(() => {}); await apiDelete("tender_steps?tender_id=eq." + t.id).catch(() => {}); await apiDelete("activity_log?axis=eq." + encodeURIComponent("CAHIER-" + t.id)).catch(() => {}); await apiDelete("tenders?id=eq." + t.id); toast("تحذف الدفتر"); renderCahiers(); } catch (e) { toast(e.message); } }));
 }
+async function uploadTenderDocFile(tenderId, file) {
+  const safe = (file.name || "doc").replace(/[^A-Za-z0-9._-]+/g, "_");
+  const path = "tenders/" + tenderId + "/" + Date.now() + "-" + safe;
+  const up = await fetch(SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/company-docs/" + path, { method: "POST", headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": file.type || "application/octet-stream", "x-upsert": "true" }, body: file });
+  if (!up.ok) throw new Error("فشل رفع الملف — عاودوا المحاولة");
+  return SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/public/company-docs/" + path;
+}
 async function renderTenderDocs(tenders) {
   const t = (tenders || []).find(x => x.id === selectedTenderId);
   const card = $("#tender-docs-card");
@@ -9087,13 +9095,15 @@ async function renderTenderDocs(tenders) {
     if (!pr.length) return "";
     return `<h4 style="margin:10px 0 4px">${PART_LABEL[part]}</h4>` + pr.map(r => `
       <div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)">
-        <span class="grow">${esc(r.name)}${r.notes ? ` <span class="muted">— ${esc(r.notes)}</span>` : ""}</span>
+        <span class="grow">${esc(r.name)}${r.notes ? (String(r.notes).indexOf("http") === 0 ? ` <a class="btn small secondary" href="${esc(r.notes)}" target="_blank" rel="noopener">📎 فتح الملف</a>` : ` <span class="muted">— ${esc(r.notes)}</span>`) : ""}</span>
+        <label class="btn small secondary" style="cursor:pointer">📤 ملف<input type="file" data-tdd-file="${r.id}" style="display:none"></label>
         <button class="btn small ${r.status === "present" ? "" : "danger"}" type="button" data-tdd-toggle="${r.id}" data-cur="${r.status}">${r.status === "present" ? "موجودة ✓" : "ناقصة"}</button>
         <button class="btn small danger" type="button" data-tdd-del="${r.id}">حذف</button>
       </div>`).join("");
   }).join("");
   $$("#tender-docs-list [data-tdd-toggle]").forEach(b => b.addEventListener("click", async () => { await apiPatch("tender_documents?id=eq." + b.dataset.tddToggle, { status: b.dataset.cur === "present" ? "missing" : "present" }); renderTenders().catch(e => toast(e.message)); }));
   $$("#tender-docs-list [data-tdd-del]").forEach(b => b.addEventListener("click", async () => { await apiDelete("tender_documents?id=eq." + b.dataset.tddDel); renderTenders().catch(e => toast(e.message)); }));
+  $$("#tender-docs-list [data-tdd-file]").forEach(inp => inp.addEventListener("change", async () => { const f = inp.files && inp.files[0]; if (!f) return; try { const url = await uploadTenderDocFile(selectedTenderId, f); await apiPatch("tender_documents?id=eq." + inp.dataset.tddFile, { notes: url, status: "present" }); toast("تحمّل الملف وتربط بالوثيقة"); renderTenders().catch(e => toast(e.message)); } catch (e) { toast(e.message); } }));
 }
 async function renderAdmin() {
   await loadSettings();
