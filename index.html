@@ -813,8 +813,9 @@ nav.tabs button.active{
         <button class="btn secondary" id="btn-clients-view" type="button">عرض: جدول</button>
         <button class="btn secondary" id="btn-clients-xlsx" type="button">تصدير Excel</button>
         <button class="btn secondary" id="btn-clients-pdf" type="button">تصدير PDF</button>
+        <button class="btn secondary" id="btn-clients-toggle" type="button" onclick="clientsListToggle(this)">فتح الجدول ▼</button>
       </div>
-      <div id="clients-list"></div>
+      <div id="clients-list" class="hidden"></div>
     </section>
 
     <!-- الحجوزات / مسار البيع -->
@@ -2162,7 +2163,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261209-1860";
+const BUILD_ID = "20261209-1870";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2543,6 +2544,7 @@ async function renderClients() {
   renderReactivation();
   renderSellerIcons().catch(() => {});
   cacheClients = await apiGet("clients?select=*&order=created_at.desc&limit=500");
+  try { const wcs = await apiGet("whatsapp_chats?select=client_id,history,last_in_at,last_out_at&client_id=not.is.null&order=updated_at.desc&limit=1000") || []; window._waChats = {}; wcs.forEach(ch => { if (ch.client_id && !window._waChats[ch.client_id]) window._waChats[ch.client_id] = ch; }); } catch (e) {}
   await loadShares();
   if (clientsScope() === "own") cacheClients = (cacheClients || []).filter(c => c.assigned_employee_id === me.id || sharedWithMe(c.id));
   if (sellerFilter != null) cacheClients = (cacheClients || []).filter(c => c.assigned_employee_id === sellerFilter);
@@ -2581,7 +2583,7 @@ function renderClientsCards(list) {
     <div class="card">
       <div class="rowline">
         <strong class="grow">${esc(fullName(c))}</strong>
-        <span class="badge ${PRIORITY_CLASS[c.priority]}">${PRIORITY_LABEL[c.priority]}</span>
+        <span class="badge ${PRIORITY_CLASS[c.priority]}">${PRIORITY_LABEL[c.priority]}</span>${waReplyBadge(c)}
         ${c.assigned_employee_id !== me.id && sharedWithMe(c.id) ? '<span class="badge b-paid">مفوَّض لي</span>' : ""}
       </div>
       <div class="rowline muted" style="margin-top:5px">
@@ -2737,12 +2739,24 @@ function clientPaidInfo(c) {
   const settled = paidSum > 0 && ((c.deal_sell != null && Number(c.deal_sell) > 0 && paidSum >= Number(c.deal_sell)) || clientDealStatus(c) === "تم البيع");
   return { paidSum, settled };
 }
+function waBadgeHtml(ch, assigneeId) {
+  if (!ch) return "";
+  const lines = String(ch.history || "").split("\n");
+  let lastOut = null, anyTeam = false;
+  lines.forEach(l => { if (l.indexOf("الفريق: ") === 0) { lastOut = "team"; anyTeam = true; } else if (l.indexOf("الروبوت: ") === 0) { lastOut = "robot"; } });
+  let h = ' <span class="badge b-int">💬 واتساب</span>';
+  if (lastOut === "team") h += ' <span class="badge b-conf">👩 آخر رد: ' + esc((staffName(assigneeId) || "الفريق").split(" ")[0]) + '</span>';
+  else if (lastOut === "robot") { h += ' <span class="badge">🤖 آخر رد: الروبوت</span>'; if (anyTeam) h += ' <span class="badge b-paid">👩 رد الفريق قبل</span>'; }
+  else h += ' <span class="badge" style="background:#f59e0b;color:#fff">⏳ بلا رد بعد</span>';
+  return h;
+}
+function waReplyBadge(c) { return waBadgeHtml((window._waChats || {})[c.id], c.assigned_employee_id); }
 function renderClientsTable(list) {
   $("#clients-list").innerHTML = list.length ? `
     <div style="overflow-x:auto"><table class="btable">
       <tr><th>الزبون</th><th>الهاتف</th><th>القناة</th><th>الاهتمام</th><th>تاريخ الطلب (من/إلى)</th><th>الشراء</th><th>البيع</th><th>الباقي</th><th>الربح</th><th>حالة البيع</th><th>التذكير</th><th>التصنيف</th><th>المتابعة</th><th>مسند إلى</th><th>اتصال</th>${canAccount() ? "<th>الدفع والوصل</th>" : ""}</tr>
       ${list.slice(0, clientsShownCount).map(c => `<tr data-crow="${c.id}" style="cursor:pointer">
-        <td><strong>${esc(fullName(c))}</strong></td>
+        <td><strong>${esc(fullName(c))}</strong>${waReplyBadge(c)}</td>
         <td class="ltr">${esc(c.phone || "")}</td>
         <td>${CHANNEL_LABEL[c.channel] || ""}</td>
         <td>${esc(c.interest || "")}</td>
@@ -5213,7 +5227,8 @@ async function renderMissions(targetBody) {
     let owing = [];
     try {
       const allC = await apiGet("clients?select=id,first_name,last_name,phone,interest,deal_sell,assigned_employee_id&deal_sell=not.is.null&limit=500") || [];
-      owing = allC.map(c => ({ c, rest: Number(c.deal_sell) - clientPaidInfo(c).paidSum })).filter(x => x.rest > 0).sort((a, b) => b.rest - a.rest);
+      const confClientIds = new Set(cacheBookings.filter(b => b.stage === "confirmed").map(b => b.client_id));
+      owing = allC.map(c => ({ c, rest: Number(c.deal_sell) - clientPaidInfo(c).paidSum })).filter(x => x.rest > 0 && confClientIds.has(x.c.id)).sort((a, b) => b.rest - a.rest);
     } catch (e) {}
     secOpenKeys.add("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن");
     body.innerHTML =
@@ -7387,6 +7402,18 @@ async function openMyQuality(notifId) {
   if (typeof refreshNotifBadge === "function") { try { refreshNotifBadge(); } catch (e) {} }
   switchTab("quality");
 }
+async function notifWaBadges(rows) {
+  const ids = [...new Set(rows.map(n => n.client_id).filter(Boolean))];
+  if (!ids.length) return {};
+  const map = {};
+  try {
+    const cls = await apiGet("clients?select=id,priority,assigned_employee_id&id=in.(" + ids.join(",") + ")") || [];
+    const chats = await apiGet("whatsapp_chats?select=client_id,history&client_id=in.(" + ids.join(",") + ")&order=updated_at.desc") || [];
+    const chatBy = {}; chats.forEach(ch => { if (!chatBy[ch.client_id]) chatBy[ch.client_id] = ch; });
+    cls.forEach(c => { const b = waBadgeHtml(chatBy[c.id], c.assigned_employee_id); if (b) map[c.id] = b + ' <span class="badge ' + (PRIORITY_CLASS[c.priority] || "") + '">' + (PRIORITY_LABEL[c.priority] || "") + '</span>'; });
+  } catch (e) {}
+  return map;
+}
 async function renderNotifications() {
   try {
     const allrows = await apiGet("notifications?select=*&type=in.(message,message_sent)&order=created_at.desc&limit=600") || [];
@@ -7440,6 +7467,7 @@ async function renderNotifications() {
   const readCount = allN.filter(n => n.is_read).length;
   const rows = showRead ? allN : allN.filter(n => !n.is_read);
   const _cPhones = await notifClientPhones(rows);
+  const _waB = await notifWaBadges(rows);
   const head = `<div style="margin-bottom:10px"><button class="btn small secondary" type="button" id="btn-show-read">${showRead ? "إخفاء المقروءة" : "عرض المقروءة (" + readCount + ")"}</button></div>`;
   $("#notifications-list").innerHTML = head + (rows.length ? rows.map(n => `
     <div class="card ${n.is_read ? "" : "notif-unread"}" data-read="${n.is_read ? "1" : "0"}">
@@ -7449,6 +7477,7 @@ async function renderNotifications() {
       </div>
       <div class="hidden" id="nbody-${n.id}" style="margin-top:8px">
       <div>${esc(n.message)}</div>
+      ${n.client_id && _waB[n.client_id] ? `<div style="margin-top:6px">${_waB[n.client_id]}</div>` : ""}
       <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
       ${n.type === "quality_question" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-notif-quality="${n.id}">❓ فتح أسئلتي والرد عليها</button></div>` : ""}
       ${isManager() ? `<div style="margin-top:8px"><button class="btn small secondary" type="button" data-wa-remind="${n.id}">📤 تذكير موظف بالواتساب</button></div>` : ""}
@@ -7932,9 +7961,11 @@ async function renderHome() {
   try {
     const rows = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=6") || [];
     const _cPhones = await notifClientPhones(rows);
+    const _waB = await notifWaBadges(rows);
     $("#home-notifs").innerHTML = rows.length ? rows.map(n => `
       <div class="card ${n.is_read ? "" : "notif-unread"}" style="margin-bottom:8px">
         <div>${esc(n.message)}</div>
+        ${n.client_id && _waB[n.client_id] ? `<div style="margin-top:6px">${_waB[n.client_id]}</div>` : ""}
         ${(() => { const _wb = n.type === "winback" ? wbParseNotif(n) : null; return _wb ? `<div style="margin-top:8px"><a class="btn small green" style="background:#25D366;border-color:#25D366;color:#fff" target="_blank" rel="noopener" href="https://wa.me/${_wb.phone}?text=${encodeURIComponent(_wb.text)}" data-wb-send="${n.id}">📲 إرسال واتساب</a></div>` : ""; })()}${notifWaChatHtml(n, _cPhones, true)}${n.is_read ? "" : `<div style="margin-top:8px"><button class="btn small green" type="button" data-notif-read="${n.id}">✔ قراءة — تعليم كمقروء</button></div>`}
         <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
         ${n.type === "quality_question" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-notif-quality="${n.id}">❓ فتح أسئلتي والرد عليها</button></div>` : ""}
@@ -9787,6 +9818,7 @@ async function renderFiscaCard() {
     }));
   } catch (e) { body.innerHTML = "<p class='muted'>القائمة ما تحملتش درك — أعد فتح الصفحة.</p>"; }
 }
+function clientsListToggle(btn) { const b = document.getElementById("clients-list"); if (!b) return; const hid = b.classList.toggle("hidden"); if (btn) btn.textContent = hid ? "فتح الجدول ▼" : "إغلاق الجدول ▲"; }
 function acctSecToggle(bid, tid) { const b = document.getElementById(bid); if (!b) return; const hid = b.classList.toggle("hidden"); const t = document.getElementById(tid); if (t) t.textContent = hid ? "فتح ▼" : "إغلاق ▲"; }
 function payRecentToggle() { const b = document.querySelector("#payments-recent"); if (!b) return; const hid = b.classList.toggle("hidden"); const t = document.querySelector("#payrecent-tg"); if (t) t.textContent = hid ? "فتح ▼" : "إغلاق ▲"; }
 function qAnsToggle() { const b = document.querySelector("#qans-body"); if (!b) return; const hid = b.classList.toggle("hidden"); const t = document.querySelector("#qans-tg"); if (t) t.textContent = hid ? "فتح ▼" : "إغلاق ▲"; }
