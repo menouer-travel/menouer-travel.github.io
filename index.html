@@ -779,6 +779,10 @@ nav.tabs button.active{
 
     <section id="tab-clients" class="tabview hidden">
       <h2 class="viewtitle">سجل الزبائن</h2>
+      <div class="card hidden" id="sellers-card" style="border:1.5px solid var(--violet)">
+        <h3 style="margin-top:0">البائعات — مبيعات وعمولات كل وحدة</h3>
+        <div id="sellers-body"><p class="muted">جارٍ التحميل…</p></div>
+      </div>
       <div class="card" id="reactivation-card" style="border:1.5px solid var(--amber)">
         <h3 style="margin-top:0">إعادة التنشيط — حتى زبون ما يتنسى</h3>
         <div id="reactivation-body"></div>
@@ -878,10 +882,6 @@ nav.tabs button.active{
           <button class="btn small" type="button" data-freport="monthly">إرسال التقرير الشهري</button>
         </div>
         <div class="muted" id="fin-reports-status" style="margin-top:8px"></div>
-      </div>
-      <div class="card hidden" id="sellers-card" style="border:1.5px solid var(--violet)">
-        <h3 style="margin-top:0">البائعات — مبيعات وعمولات كل وحدة</h3>
-        <div id="sellers-body"><p class="muted">جارٍ التحميل…</p></div>
       </div>
       <h2 class="viewtitle">دفعات بانتظار التسجيل</h2>
       <div id="payments-queue"></div>
@@ -2162,7 +2162,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261209-1820";
+const BUILD_ID = "20261209-1830";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
