@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261209-1900";
+const BUILD_ID = "20261210-1910";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2375,6 +2375,7 @@ function permTab(emp, id) {
   if (emp.role === "manager") return id !== "mydash";
   if (emp.role === "owner" || (emp.permissions && emp.permissions.owner_view)) return id === "home" || id === "notifications" || id === "owner" || id === "quality" || id === "social";
   const p = emp.permissions || {};
+  if (p.training_trainee) return id === "home" || id === "training" || id === "notifications" || (id === "clients" && !!p.clients_stage);
   if (p.tabs && Object.prototype.hasOwnProperty.call(p.tabs, id)) return !!p.tabs[id];
   switch (id) {
     case "home": case "notifications": case "requests": return true;
@@ -7261,7 +7262,7 @@ async function renderTraining() {
   const isTrainee = !!myPerms.training_trainee;
   const track = window._trTrack || "vol";
   const T = TR_TRACKS[track];
-  let html = "<p class='muted'>التكوين العملي حسب PR-MT-04: مسارات متدرجة، المراحل ما تتفتحش حتى تتجاوز بوابة العبور، والتقييم آلي (الخطوات والسرعة) + تأكيد المدرب للدقة. القاعدة الذهبية: أسماء تجريبية (TEST) والتوقف دائماً قبل الدفع — وحساب Flyntrips «stage» مراقب: أي حجز حقيقي يلغى فوراً.</p>";
+  let html = isTrainee ? "<p class='muted'>🎓 تكوينك العملي: اختر تمرين من القائمة، نفذو في Flyntrips بحساب «stage»، توقف دائماً قبل الدفع، وبعدها سجل النتيجة هنا. القاعدة الذهبية: أسماء تجريبية (TEST) فقط — أي حجز حقيقي يلغى فوراً.</p>" : "<p class='muted'>التكوين العملي حسب PR-MT-04: مسارات متدرجة، المراحل ما تتفتحش حتى تتجاوز بوابة العبور، والتقييم آلي (الخطوات والسرعة) + تأكيد المدرب للدقة. القاعدة الذهبية: أسماء تجريبية (TEST) والتوقف دائماً قبل الدفع — وحساب Flyntrips «stage» مراقب: أي حجز حقيقي يلغى فوراً.</p>";
   html += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${Object.keys(TR_TRACKS).map(k => `<button class="btn small ${k === track ? "green" : "secondary"}" type="button" data-tr-track="${k}">${TR_TRACKS[k].label} (${TR_TRACKS[k].levels * TR_TRACKS[k].per})</button>`).join("")}</div>`;
   if (isTrainee || !isTrainer) {
     const results = await trLoadResults(me.id);
@@ -7302,8 +7303,23 @@ async function renderTraining() {
     } else if (cur <= T.levels) {
       const exs = trExercises(track).filter(e => e.lvl === cur);
       const doneNums = new Set(results.filter(r => r.track === track && r.lvl === cur && r.status !== "ko").map(r => r.ex));
-      const next = exs.find(e => !doneNums.has(e.n));
+      const picked = exs.find(e => e.n === Number(window._trPick || 0) && !doneNums.has(e.n));
+      const next = picked || exs.find(e => !doneNums.has(e.n));
       const pend = results.filter(r => r.status === "pending").length;
+      {
+        const resByEx = new Map(); results.filter(r => r.track === track).forEach(r => resByEx.set(r.ex, r));
+        html += "<div class='card'><h3>📋 قائمة تمارين المستوى " + cur + " — " + T.label + "</h3><p class='muted'>اضغط على أي تمرين ما كملتوش باش تبداه من هنا.</p>";
+        for (const e of exs) {
+          const r = resByEx.get(e.n);
+          let badge, click = "";
+          if (r && r.status === "ok") badge = `<span class="badge b-ok">مؤكد ✔ ${r.final}/20</span>`;
+          else if (r && r.status === "pending") badge = `<span class="badge b-warn">في الانتظار — آلي ${r.auto}/10</span>`;
+          else if (r && r.status === "ko") { badge = `<span class="badge b-canc">خطأ جسيم — يعاد</span>`; click = ` data-tr-pick="${e.n}" style="cursor:pointer"`; }
+          else { badge = (next && e.n === next.n) ? `<span class="badge b-warn">▶ ابدأ من هنا</span>` : `<span class="badge">لم يبدأ</span>`; click = ` data-tr-pick="${e.n}" style="cursor:pointer"`; }
+          html += `<div class="rowline"${click}><span class="grow"><strong>تمرين ${e.n}</strong> — ${esc(e.task.slice(0, 80))}</span>${badge}</div>`;
+        }
+        html += "</div>";
+      }
       if (next) {
         const F = T.fields;
         html += `<div class='card'><h3>📝 التمرين ${next.n} — ${T.label} · المستوى ${cur}</h3><p><strong>${esc(next.task)}</strong></p><p class='muted'>${esc(next.detail)}</p>
@@ -7322,7 +7338,8 @@ async function renderTraining() {
           </div>
         </div></div>`;
         setTimeout(() => {
-          $$("#training-body [data-tr-track]").forEach(b => b.addEventListener("click", () => { window._trTrack = b.dataset.trTrack; renderTraining(); }));
+          $$("#training-body [data-tr-track]").forEach(b => b.addEventListener("click", () => { window._trTrack = b.dataset.trTrack; window._trPick = 0; renderTraining(); }));
+          $$("#training-body [data-tr-pick]").forEach(b => b.addEventListener("click", () => { window._trPick = Number(b.dataset.trPick); renderTraining(); }));
           const sb = $("#tr-start"); if (!sb) return;
           sb.addEventListener("click", () => { window._trStart = Date.now(); $("#tr-form").classList.remove("hidden"); sb.classList.add("hidden"); });
           const sub = $("#tr-submit"); if (!sub) return;
@@ -7356,6 +7373,10 @@ async function renderTraining() {
       }
     } else {
       html += "<div class='card'><p>🏆 كملت هذا المسار كاملاً — مبروك!</p></div>";
+    }
+    {
+      const allEx1910 = trExercises(track); const resMap1910 = new Map(); results.filter(r => r.track === track).forEach(r => resMap1910.set(r.ex, r));
+      html += `<details class="card"><summary style="cursor:pointer;font-weight:bold">📊 الجدول الكامل — كل تمارين ${T.label} (${allEx1910.length}) — اضغط للفتح</summary><div style="margin-top:8px">` + allEx1910.map(e => { const r = resMap1910.get(e.n); const badge = r && r.status === "ok" ? `<span class="badge b-ok">مؤكد ✔ ${r.final}/20</span>` : r && r.status === "pending" ? `<span class="badge b-warn">في الانتظار — آلي ${r.auto}/10</span>` : r && r.status === "ko" ? `<span class="badge b-canc">خطأ جسيم — يعاد</span>` : `<span class="badge">لم ينجز</span>`; return `<div class="rowline"><span class="grow"><strong>تمرين ${e.n}</strong> · المستوى ${e.lvl} — ${esc(e.task.slice(0, 80))}</span>${badge}</div>`; }).join("") + "</div></details>";
     }
     if (myPerms.clients_stage) html += "<div class='card'><h3>🤝 مرحلة استقبال الزبائن</h3><p>تفعلت لك مرحلة الزبائن: تلقى زبائن حقيقيين في تبويب «الزبائن» وترد عليهم تحت إشراف المدرب.</p></div>";
   }
