@@ -2163,7 +2163,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261209-1880";
+const BUILD_ID = "20261209-1890";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -5120,6 +5120,16 @@ async function renderMissionsAccounting(body) {
   const bankAll = (settings && settings.bank_opening != null ? Number(settings.bank_opening) : 0) + pays.filter(p => p.method === "bank").reduce((s, p) => s + Number(p.amount), 0) - exps.filter(x => x.method === "bank").reduce((s, x) => s + Number(x.amount), 0);
   const sec = (title, items) => secBoxHtml(title, items);
   let h = "";
+  try {
+    const pcRows = await apiGet("activity_log?select=axis,activity&channel=eq.payconf&order=created_at.desc&limit=200") || [];
+    const latestPc = {};
+    pcRows.forEach(r => { const cid = Number(String(r.axis || "").replace("PAYCONF-", "")); if (cid && !latestPc[cid]) latestPc[cid] = r; });
+    const pendingPc = Object.keys(latestPc).filter(cid => latestPc[cid].activity === "requested");
+    if (pendingPc.length) {
+      const pcClients = await apiGet("clients?select=id,first_name,last_name,phone,deal_sell,assigned_employee_id&id=in.(" + pendingPc.join(",") + ")") || [];
+      h += sec("طلبات تأكيد الدفع من البائعين — أكدي الدفع", pendingPc.map(cid => { const c = pcClients.find(x => x.id === Number(cid)); if (!c) return ""; const rest = Number(c.deal_sell || 0) - clientPaidInfo(c).paidSum; return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — الباقي: <strong style="color:#dc2626">${fmt(rest)}</strong> <span class="muted">— البائعة: ${esc(staffName(c.assigned_employee_id))}</span></span><button class="btn small green" type="button" data-payconf="${c.id}" data-seller="${c.assigned_employee_id || ""}" data-cname="${esc(fullName(c))}">✅ تم الدفع — تأكيد</button></div>`; }));
+    }
+  } catch (e) {}
   h += sec("حجوزات بانتظار الدفع — سجلي دفعاتهم", queue.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><button class="btn small green" type="button" data-mq-pay="${b.id}">تسجيل الدفع</button></div>`));
   h += sec("ديون للتحصيل قريبة/متأخرة الاستحقاق — تاريخ التسديد وصل", dueDebts.slice(0, 5).map(d => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(d.party_name)} — الباقي ${fmt(Number(d.amount_total) - Number(d.amount_paid))} — تاريخ التسديد <span class="ltr">${esc(d.due_date)}</span></span><span>${waDebtLink(d) ? `<a class="btn small green" target="_blank" rel="noopener" href="${waDebtLink(d)}">واتساب الزبون</a> ` : ""}<button class="btn small" type="button" data-mq-debt="${d.id}">تذكير التسويق بالتحصيل</button> <button class="btn small secondary" type="button" data-mq-debtpay="${d.id}">تسديد</button></span></div>`));
   h += sec("ديون علينا قريبة/متأخرة — للدفع", duePayables.slice(0, 5).map(d => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(d.party_name)} — الباقي ${fmt(Number(d.amount_total) - Number(d.amount_paid))} — تاريخ التسديد <span class="ltr">${esc(d.due_date)}</span></span><button class="btn small green" type="button" data-mq-debtpay="${d.id}">تسديد الدين</button></div>`));
@@ -5144,6 +5154,16 @@ async function renderMissionsAccounting(body) {
     }
   } catch (e) {}
   body.innerHTML = h;
+  body.querySelectorAll("[data-payconf]").forEach(btn => btn.addEventListener("click", async () => {
+    const cid = Number(btn.dataset.payconf);
+    try {
+      await apiPost("activity_log", { axis: "PAYCONF-" + cid, channel: "payconf", log_date: finDateStr(new Date()), activity: "confirmed", created_by: me.id });
+      const sellerId = Number(btn.dataset.seller);
+      if (sellerId) await notify([sellerId], "payment_confirmed", "المحاسبة أكدت الدفع: الزبون " + (btn.dataset.cname || "") + " — تم الدفع ✓. البيع مؤكد الدفع عند المحاسبة.", null, cid);
+      toast("تأكد الدفع عند المحاسبة");
+      renderMissions(currentRadarBody());
+    } catch (e) { toast(e.message); }
+  }));
   body.querySelectorAll("[data-mq-pay]").forEach(btn => btn.addEventListener("click", async () => {
     const b = cacheBookings.find(x => x.id === Number(btn.dataset.mqPay));
     if (!b) return;
@@ -5260,9 +5280,11 @@ async function renderMissions(targetBody) {
       const confClientIds = new Set(cacheBookings.filter(b => b.stage === "confirmed").map(b => b.client_id));
       owing = allC.map(c => ({ c, rest: Number(c.deal_sell) - clientPaidInfo(c).paidSum })).filter(x => x.rest > 0 && confClientIds.has(x.c.id)).sort((a, b) => b.rest - a.rest);
     } catch (e) {}
+    const payConf = {};
+    try { const pcRows = await apiGet("activity_log?select=axis,activity&channel=eq.payconf&order=created_at.desc&limit=200") || []; pcRows.forEach(r => { const cid = Number(String(r.axis || "").replace("PAYCONF-", "")); if (cid && !payConf[cid]) payConf[cid] = r.activity; }); } catch (e) {}
     secOpenKeys.add("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن");
     body.innerHTML = myStatsHtml +
-      sec("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن", owing.slice(0, 12).map(x => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(x.c))}</strong> — ${esc(x.c.interest || "")} — الباقي: <strong style="color:#dc2626">${fmt(x.rest)}</strong> <span class="muted">— عند: ${esc(staffName(x.c.assigned_employee_id))}</span></span>${waBtn(x.c.phone)}</div>`)) +
+      sec("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن", owing.slice(0, 12).map(x => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(x.c))}</strong> — ${esc(x.c.interest || "")} — الباقي: <strong style="color:#dc2626">${fmt(x.rest)}</strong> <span class="muted">— عند: ${esc(staffName(x.c.assigned_employee_id))}</span></span><span>${payConf[x.c.id] === "requested" ? '<span class="badge" style="background:#f59e0b;color:#fff">⏳ طلب التأكيد عند المحاسبة</span>' : payConf[x.c.id] === "confirmed" ? '<span class="badge b-conf">✅ أكدت المحاسبة: تم الدفع</span>' : `<button class="btn small green" type="button" data-payreq="${x.c.id}" data-rest="${x.rest}">💰 طلب تأكيد الدفع من المحاسبة</button>`}</span>${waBtn(x.c.phone)}</div>`)) +
       sec("حجوزات أولية عالقة أكثر من 48 ساعة — تابعيها اليوم", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
       sec("دفعات مسجلة تستنى تأكيدك للبيع النهائي", paidWait.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span><span class="muted">من تبويب الحجوزات: تأكيد البيع النهائي</span></div>`)) +
       sec("زبائن «الأكثر أهمية» بلا حجز — اتصلي بيهم", topClients.map(c => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}</span>${waBtn(c.phone)}</div>`)) +
@@ -5275,6 +5297,16 @@ async function renderMissions(targetBody) {
     const lcBtn = body.querySelector("#btn-log-call"), lvBtn = body.querySelector("#btn-log-visit");
     if (lcBtn) lcBtn.addEventListener("click", async () => { try { await apiPost("activity_log", { axis: "CALLS-" + me.id, channel: "selflog", log_date: finDateStr(new Date()), activity: "مكالمة هاتفية", created_by: me.id }); toast("تسجلت المكالمة"); renderMissions(currentRadarBody()); } catch (e) { toast(e.message); } });
     if (lvBtn) lvBtn.addEventListener("click", async () => { try { await apiPost("activity_log", { axis: "VISITS-" + me.id, channel: "selflog", log_date: finDateStr(new Date()), activity: "استقبال زبون في المكتب", created_by: me.id }); toast("تسجل الاستقبال"); renderMissions(currentRadarBody()); } catch (e) { toast(e.message); } });
+    body.querySelectorAll("[data-payreq]").forEach(btn => btn.addEventListener("click", async () => {
+      const cid = Number(btn.dataset.payreq);
+      const cObj = owing.find(x => x.c.id === cid);
+      try {
+        await apiPost("activity_log", { axis: "PAYCONF-" + cid, channel: "payconf", log_date: finDateStr(new Date()), activity: "requested", created_by: me.id });
+        await notify([4], "payment_confirm_request", "طلب تأكيد دفع من " + me.name + ": الزبون " + (cObj ? fullName(cObj.c) : "") + " — الباقي " + fmt(Number(btn.dataset.rest)) + " — أكدي باللي خلّص من رادار المحاسبة ولا سجلي الدفع.", null, cid);
+        toast("تبعث الطلب للمحاسبة");
+        renderMissions(currentRadarBody());
+      } catch (e) { toast(e.message); }
+    }));
     await appendPlannedTasks(body);
     await appendFundingRequests(body);
   } catch (e) { body.innerHTML = "<p class='muted'>الرادار ما قدرش يتحمل درك.</p>"; }
@@ -5986,6 +6018,7 @@ $("#form-payment").addEventListener("submit", async ev => {
       cost: Number($("#pay-cost").value || 0), method: $("#pay-method").value, receipt_number: $("#pay-receipt").value.trim(),
       recorded_by_id: me.id
     });
+    if (b && b.client_id) { try { await apiPost("activity_log", { axis: "PAYCONF-" + b.client_id, channel: "payconf", log_date: finDateStr(new Date()), activity: "confirmed", created_by: me.id }); } catch (e) {} }
     if (!b || b.stage === "preliminary") await apiPatch("bookings?id=eq." + bookingId, { stage: "paid", updated_at: new Date().toISOString() });
     if (b) await markClientBooked(b.client_id);
     const recipients = managers().slice();
