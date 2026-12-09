@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-1920";
+const BUILD_ID = "20261210-1930";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7235,6 +7235,21 @@ function trTrackLocked(results, track) {
   if (track === "prog") return !trTrackDone(results, "hotel");
   return false;
 }
+async function trLoadPaper(empId) {
+  try { const rows = await apiGet("activity_log?axis=eq.PAPER-" + empId + "&channel=eq.training&select=activity,log_date&order=id.desc&limit=1") || [];
+    if (!rows.length) return null; const j = JSON.parse(rows[0].activity || "{}"); j._date = rows[0].log_date; return j;
+  } catch (e) { return null; }
+}
+function trPaperCard(p, title) {
+  if (!p) return "";
+  const ic = { ok: "✅", mid: "🟡", ko: "🔴" };
+  let h = "<div class='card'><h3>" + title + "</h3>";
+  h += `<div class="rowline"><span class="grow"><strong>التقييم العام: ${esc(p.global || "—")}</strong><br><span class="muted">${esc(p.source || "")} · ${esc(p._date || "")}</span></span><span class="badge b-info">✅ ${p.green || 0} · 🟡 ${p.yellow || 0} · 🔴 ${p.red || 0} من ${p.attempts || 0} محاولة</span></div>`;
+  if (p.scores) for (const k of Object.keys(p.scores)) h += `<div class="rowline"><span class="grow">${esc(k)}</span><strong>${esc(p.scores[k])}</strong></div>`;
+  if (p.items && p.items.length) h += p.items.map(it => `<div class="rowline"><span class="grow">${ic[it.g] || "•"} ${esc(it.t)}</span></div>`).join("");
+  if (p.note) h += `<p class="muted">${esc(p.note)}</p>`;
+  return h + "</div>";
+}
 async function renderTraineeHome() {
   const home = document.getElementById("tab-home"); if (!home) return;
   [...home.children].forEach(ch => { if (ch.id !== "tab-notifications" && ch.id !== "trainee-home-card") ch.style.display = "none"; });
@@ -7266,6 +7281,7 @@ async function renderTraining() {
   html += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${Object.keys(TR_TRACKS).map(k => `<button class="btn small ${k === track ? "green" : "secondary"}" type="button" data-tr-track="${k}">${TR_TRACKS[k].label} (${TR_TRACKS[k].levels * TR_TRACKS[k].per})</button>`).join("")}</div>`;
   if (isTrainee || !isTrainer) {
     const results = await trLoadResults(me.id);
+    const paper = await trLoadPaper(me.id);
     // فتح آلي لمرحلة الزبائن عند إكمال كل المسارات
     if (isTrainee && trTrackDone(results, "vol") && trTrackDone(results, "hotel") && trTrackDone(results, "prog") && !myPerms.clients_stage) {
       try {
@@ -7288,12 +7304,13 @@ async function renderTraining() {
       if (mine.length) {
         html += "<div class='card'><h3>📁 تماريني المنجزة — " + T.label + "</h3>" + mine.map(r => {
           const exObj = all.find(e => e.n === r.ex);
-          const st = r.status === "ok" ? `<span class="badge b-ok">مؤكد ✔ ${r.final}/20</span>` : r.status === "ko" ? `<span class="badge b-canc">خطأ جسيم — يعاد</span>` : `<span class="badge b-warn">في انتظار التأكيد (آلي ${r.auto}/10)</span>`;
+          const st = r.status === "ok" ? `<span class="badge b-ok">✅ مؤكد ${r.final}/20</span>` : r.status === "ko" ? `<span class="badge b-canc">🔴 خطأ جسيم — يعاد</span>` : `<span class="badge b-warn">🟡 في انتظار التأكيد (آلي ${r.auto}/10)</span>`;
           return `<div class="rowline"><span class="grow"><strong>تمرين ${r.ex}</strong> — ${esc(exObj ? exObj.task.slice(0, 70) : "")}…<br><span class="muted">⏱️ الوقت المستغرق: ${r.mins} دقيقة · السعر: ${fmt(r.price || 0)} دج${r.fileUrl ? `<br><a href="${r.fileUrl}" target="_blank" rel="noopener">📎 مطبوعة الحجز</a>` : ""}</span></span>${st}</div>`;
         }).join("") + "</div>";
       }
     }
     const cur = trCurrentLevel(results, track);
+    html += trPaperCard(paper, "📁 أعمالي الورقية الموثقة — تقييم الروبوت");
     html += "<div class='card'><h3>📈 تقدمي — " + T.label + "</h3>";
     for (let l = 1; l <= T.levels; l++) { const st = trLevelState(results, track, l);
       html += `<div class="rowline"><span class="grow">المستوى ${l} — مؤكد: ${st.done}/${T.per} ${st.done ? "— المعدل " + st.avg.toFixed(1) + "/20" : ""}</span><span class="badge ${st.passed ? "b-ok" : (l === cur ? "b-warn" : "")}">${st.passed ? "ناجح ✔" : (l === cur ? "جارٍ الآن" : "مقفل 🔒")}</span></div>`; }
@@ -7312,9 +7329,9 @@ async function renderTraining() {
         for (const e of exs) {
           const r = resByEx.get(e.n);
           let badge, click = "";
-          if (r && r.status === "ok") badge = `<span class="badge b-ok">مؤكد ✔ ${r.final}/20</span>`;
-          else if (r && r.status === "pending") badge = `<span class="badge b-warn">في الانتظار — آلي ${r.auto}/10</span>`;
-          else if (r && r.status === "ko") { badge = `<span class="badge b-canc">خطأ جسيم — يعاد</span>`; click = ` data-tr-pick="${e.n}" style="cursor:pointer"`; }
+          if (r && r.status === "ok") badge = `<span class="badge b-ok">✅ مؤكد ${r.final}/20</span>`;
+          else if (r && r.status === "pending") badge = `<span class="badge b-warn">🟡 في الانتظار — آلي ${r.auto}/10</span>`;
+          else if (r && r.status === "ko") { badge = `<span class="badge b-canc">🔴 خطأ جسيم — يعاد</span>`; click = ` data-tr-pick="${e.n}" style="cursor:pointer"`; }
           else { badge = (next && e.n === next.n) ? `<span class="badge b-warn">▶ ابدأ من هنا</span>` : `<span class="badge">لم يبدأ</span>`; click = ` data-tr-pick="${e.n}" style="cursor:pointer"`; }
           html += `<div class="rowline"${click}><span class="grow"><strong>تمرين ${e.n}</strong> — ${esc(e.task.slice(0, 80))}</span>${badge}</div>`;
         }
@@ -7425,6 +7442,7 @@ async function renderTraining() {
         const eid = Number(sel.value);
         const emp = (staff || []).find(e => e.id === eid);
         const res = await trLoadResults(eid);
+        const paper = await trLoadPaper(eid);
         const pend = res.filter(r => r.status === "pending");
         let h = "";
         for (const k of Object.keys(TR_TRACKS)) { const Tk = TR_TRACKS[k];
@@ -7435,7 +7453,8 @@ async function renderTraining() {
           else if (allDone) h += `<div class="note">🎓 كمل مسار التذاكر كاملاً — يقدر يبدأ مرحلة استقبال الزبائن الحقيقيين. <button class="btn small green" type="button" id="tr-clients-btn">🤝 تفعيل مرحلة الزبائن</button></div>`;
           else h += "<p class='muted'>🤝 مرحلة استقبال الزبائن تتفتح بعد إكمال مسار التذاكر كاملاً.</p>";
         }
-        h += pend.length ? pend.map(r => `<div class="rowline"><span class="grow"><strong>${TR_TRACKS[r.track].label} — تمرين ${r.ex}</strong> (مستوى ${r.lvl}) — سعر: ${fmt(r.price || 0)} دج · ${esc(r.dur || "")} · ${r.stops} · ${esc(r.bag || "")} · الوقت: ${r.mins} د<br><span class="muted">${esc(r.note || "")}</span>${r.fileUrl ? `<br><a href="${r.fileUrl}" target="_blank" rel="noopener">📎 مطبوعة الحجز المرفقة — قيّم عليها</a>` : ""}<br><span class="muted">آلي: ${r.auto}/10 (خطوات ${r.stepsScore} + سرعة ${r.speedScore})${(r.problems || []).length ? " · ⚠️ " + r.problems.join(" · ") : ""}</span></span><span><button class="btn small green" type="button" data-tr-ok="${r.rowId}">✔ صحيح (10)</button> <button class="btn small" type="button" data-tr-mid="${r.rowId}">نصف (5)</button> <button class="btn small red" type="button" data-tr-ko="${r.rowId}">✘ خطأ جسيم</button></span></div>`).join("") : "<p class='muted'>لا توجد تمارين معلقة لهذا المتدرب.</p>";
+        h += trPaperCard(paper, "📁 الأعمال الورقية الموثقة — " + (emp ? esc(emp.name) : ""));
+        h += pend.length ? pend.map(r => `<div class="rowline"><span class="grow"><strong>${TR_TRACKS[r.track].label} — تمرين ${r.ex}</strong> (مستوى ${r.lvl}) — سعر: ${fmt(r.price || 0)} دج · ${esc(r.dur || "")} · ${r.stops} · ${esc(r.bag || "")} · الوقت: ${r.mins} د<br><span class="muted">${esc(r.note || "")}</span>${r.fileUrl ? `<br><a href="${r.fileUrl}" target="_blank" rel="noopener">📎 مطبوعة الحجز المرفقة — قيّم عليها</a>` : ""}<br><span class="muted">آلي: ${r.auto}/10 (خطوات ${r.stepsScore} + سرعة ${r.speedScore})${(r.problems || []).length ? " · ⚠️ " + r.problems.join(" · ") : ""}</span></span><span><button class="btn small green" type="button" data-tr-ok="${r.rowId}">✅ صحيح (10)</button> <button class="btn small" type="button" data-tr-mid="${r.rowId}">🟡 متوسط (5)</button> <button class="btn small red" type="button" data-tr-ko="${r.rowId}">🔴 خطأ جسيم</button></span></div>`).join("") : "<p class='muted'>لا توجد تمارين معلقة لهذا المتدرب.</p>";
         $("#tr-pending").innerHTML = h;
         const cb = $("#tr-clients-btn");
         if (cb) cb.addEventListener("click", async () => {
