@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-1910";
+const BUILD_ID = "20261210-1920";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7286,10 +7286,10 @@ async function renderTraining() {
       <div style="background:var(--border,#e5e5e5);border-radius:99px;height:14px;margin-top:8px;overflow:hidden"><div style="height:100%;width:${all.length ? Math.round(doneCount / all.length * 100) : 0}%;background:var(--ok,#1d9e75)"></div></div></div>`;
       const mine = results.filter(r => r.track === track).slice().sort((a, b) => (b.ex || 0) - (a.ex || 0)).slice(0, 30);
       if (mine.length) {
-        html += "<div class='card'><h3>📋 سجل تماريني — " + T.label + "</h3>" + mine.map(r => {
+        html += "<div class='card'><h3>📁 تماريني المنجزة — " + T.label + "</h3>" + mine.map(r => {
           const exObj = all.find(e => e.n === r.ex);
           const st = r.status === "ok" ? `<span class="badge b-ok">مؤكد ✔ ${r.final}/20</span>` : r.status === "ko" ? `<span class="badge b-canc">خطأ جسيم — يعاد</span>` : `<span class="badge b-warn">في انتظار التأكيد (آلي ${r.auto}/10)</span>`;
-          return `<div class="rowline"><span class="grow"><strong>تمرين ${r.ex}</strong> — ${esc(exObj ? exObj.task.slice(0, 70) : "")}…<br><span class="muted">⏱️ الوقت المستغرق: ${r.mins} دقيقة · السعر: ${fmt(r.price || 0)} دج</span></span>${st}</div>`;
+          return `<div class="rowline"><span class="grow"><strong>تمرين ${r.ex}</strong> — ${esc(exObj ? exObj.task.slice(0, 70) : "")}…<br><span class="muted">⏱️ الوقت المستغرق: ${r.mins} دقيقة · السعر: ${fmt(r.price || 0)} دج${r.fileUrl ? `<br><a href="${r.fileUrl}" target="_blank" rel="noopener">📎 مطبوعة الحجز</a>` : ""}</span></span>${st}</div>`;
         }).join("") + "</div>";
       }
     }
@@ -7325,6 +7325,7 @@ async function renderTraining() {
         html += `<div class='card'><h3>📝 التمرين ${next.n} — ${T.label} · المستوى ${cur}</h3><p><strong>${esc(next.task)}</strong></p><p class='muted'>${esc(next.detail)}</p>
         ${pend ? "<p class='muted'>⏳ عندك " + pend + " تمرين في انتظار تأكيد المدرب (الدقة من 10).</p>" : ""}
         <div id="tr-run">
+          <p style="margin:6px 0"><a class="btn" href="https://flyntrips.pro" target="_blank" rel="noopener" style="text-decoration:none">${track === "hotel" ? "🏨 افتح Flyntrips وابدأ حجز الفندق" : track === "prog" ? "🧳 افتح Flyntrips وابدأ بناء البرنامج" : "✈️ افتح Flyntrips وابدأ حجز التذكرة"}</a> <span class="muted">بحسابك «stage» — توقف دائماً قبل الدفع.</span></p>
           <button class="btn green" type="button" id="tr-start">▶️ ابدأ التمرين (يبدأ المؤقت)</button>
           <div id="tr-form" class="hidden" style="margin-top:10px">
             <div class="muted">⏱️ الوقت يجري… أكمل التمرين ثم سجل النتيجة هنا.</div>
@@ -7333,6 +7334,7 @@ async function renderTraining() {
             <label>${F[2]}</label><input class="finput" id="tr-stops" type="number" min="0" max="30" placeholder="0">
             <label>${F[3]}</label><input class="finput" id="tr-bag" type="text" placeholder="…">
             <label>لماذا اخترت هذا الخيار؟</label><textarea class="finput" id="tr-note" rows="2" placeholder="الأرخص / الأسرع / الأريح…"></textarea>
+            <label>إرفاق مطبوعة الحجز (صورة أو PDF) — التمرين يتقيّم على المطبوعة</label><input class="finput" id="tr-file" type="file" accept="image/*,.pdf">
             <div class="form-btns"><button class="btn green" type="button" id="tr-submit">✔️ أنهيت — أرسل للتقييم الآلي</button></div>
             <div id="tr-result" style="margin-top:8px"></div>
           </div>
@@ -7359,7 +7361,18 @@ async function renderTraining() {
             const ref = T.refmin[cur];
             const speedScore = mins <= ref ? 5 : mins <= ref * 1.25 ? 4 : mins <= ref * 1.5 ? 3 : mins <= ref * 2 ? 2 : 1;
             const auto = stepsScore + speedScore;
-            const rec = { track, ex: next.n, lvl: cur, price, dur, stops, bag: bagT, note: noteT, mins, stepsScore, speedScore, auto, status: "pending", final: null, problems };
+            let fileUrl = null, fileName = null;
+            const fileEl = $("#tr-file"); const file = fileEl && fileEl.files && fileEl.files[0];
+            if (file) {
+              try {
+                const safe = (file.name || "doc").replace(/[^A-Za-z0-9._-]+/g, "_");
+                const fpath = "trainee-submissions/" + me.id + "/" + Date.now() + "-" + safe;
+                const up = await fetch(SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/company-docs/" + fpath, { method: "POST", headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": file.type || "application/octet-stream", "x-upsert": "true" }, body: file });
+                if (!up.ok) throw new Error("upload failed");
+                fileUrl = SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/public/company-docs/" + fpath; fileName = file.name;
+              } catch (e) { toast("فشل رفع الملف — التمرين ما تسجلش، عاود المحاولة"); return; }
+            }
+            const rec = { track, ex: next.n, lvl: cur, price, dur, stops, bag: bagT, note: noteT, mins, stepsScore, speedScore, auto, status: "pending", final: null, problems, fileUrl, fileName };
             try {
               await apiPost("activity_log", { log_date: new Date().toISOString().slice(0, 10), axis: "FORM-" + me.id, activity: JSON.stringify(rec), party: null, channel: "training", result: "pending", next_step: null, created_by: me.id });
               $("#tr-result").innerHTML = `<div class="note">🎯 التقييم الآلي: الخطوات ${stepsScore}/5 + السرعة ${speedScore}/5 (درت ${mins} دقيقة، المرجع ${ref}) = <strong>${auto}/10</strong>. الدقة (10) يؤكدها المدرب من حساب التكوين.${problems.length ? "<br>⚠️ تنبيهات: " + problems.join(" · ") : ""}</div>`;
@@ -7376,7 +7389,7 @@ async function renderTraining() {
     }
     {
       const allEx1910 = trExercises(track); const resMap1910 = new Map(); results.filter(r => r.track === track).forEach(r => resMap1910.set(r.ex, r));
-      html += `<details class="card"><summary style="cursor:pointer;font-weight:bold">📊 الجدول الكامل — كل تمارين ${T.label} (${allEx1910.length}) — اضغط للفتح</summary><div style="margin-top:8px">` + allEx1910.map(e => { const r = resMap1910.get(e.n); const badge = r && r.status === "ok" ? `<span class="badge b-ok">مؤكد ✔ ${r.final}/20</span>` : r && r.status === "pending" ? `<span class="badge b-warn">في الانتظار — آلي ${r.auto}/10</span>` : r && r.status === "ko" ? `<span class="badge b-canc">خطأ جسيم — يعاد</span>` : `<span class="badge">لم ينجز</span>`; return `<div class="rowline"><span class="grow"><strong>تمرين ${e.n}</strong> · المستوى ${e.lvl} — ${esc(e.task.slice(0, 80))}</span>${badge}</div>`; }).join("") + "</div></details>";
+      html += `<details class="card"><summary style="cursor:pointer;font-weight:bold">📊 الجدول الكامل — كل تمارين ${T.label} (${allEx1910.length}) — اضغط للفتح</summary><div style="margin-top:8px">` + allEx1910.map(e => { const r = resMap1910.get(e.n); const badge = r && r.status === "ok" ? `<span class="badge b-ok">مؤكد ✔ ${r.final}/20</span>` : r && r.status === "pending" ? `<span class="badge b-warn">في الانتظار — آلي ${r.auto}/10</span>` : r && r.status === "ko" ? `<span class="badge b-canc">خطأ جسيم — يعاد</span>` : `<span class="badge">لم ينجز</span>`; return `<div class="rowline"><span class="grow"><strong>تمرين ${e.n}</strong> · المستوى ${e.lvl} — ${esc(e.task.slice(0, 80))}</span>${badge}${r && r.fileUrl ? ` <a href="${r.fileUrl}" target="_blank" rel="noopener" title="المطبوعة المرفقة">📎</a>` : ""}</div>`; }).join("") + "</div></details>";
     }
     if (myPerms.clients_stage) html += "<div class='card'><h3>🤝 مرحلة استقبال الزبائن</h3><p>تفعلت لك مرحلة الزبائن: تلقى زبائن حقيقيين في تبويب «الزبائن» وترد عليهم تحت إشراف المدرب.</p></div>";
   }
@@ -7422,7 +7435,7 @@ async function renderTraining() {
           else if (allDone) h += `<div class="note">🎓 كمل مسار التذاكر كاملاً — يقدر يبدأ مرحلة استقبال الزبائن الحقيقيين. <button class="btn small green" type="button" id="tr-clients-btn">🤝 تفعيل مرحلة الزبائن</button></div>`;
           else h += "<p class='muted'>🤝 مرحلة استقبال الزبائن تتفتح بعد إكمال مسار التذاكر كاملاً.</p>";
         }
-        h += pend.length ? pend.map(r => `<div class="rowline"><span class="grow"><strong>${TR_TRACKS[r.track].label} — تمرين ${r.ex}</strong> (مستوى ${r.lvl}) — سعر: ${fmt(r.price || 0)} دج · ${esc(r.dur || "")} · ${r.stops} · ${esc(r.bag || "")} · الوقت: ${r.mins} د<br><span class="muted">${esc(r.note || "")}</span><br><span class="muted">آلي: ${r.auto}/10 (خطوات ${r.stepsScore} + سرعة ${r.speedScore})${(r.problems || []).length ? " · ⚠️ " + r.problems.join(" · ") : ""}</span></span><span><button class="btn small green" type="button" data-tr-ok="${r.rowId}">✔ صحيح (10)</button> <button class="btn small" type="button" data-tr-mid="${r.rowId}">نصف (5)</button> <button class="btn small red" type="button" data-tr-ko="${r.rowId}">✘ خطأ جسيم</button></span></div>`).join("") : "<p class='muted'>لا توجد تمارين معلقة لهذا المتدرب.</p>";
+        h += pend.length ? pend.map(r => `<div class="rowline"><span class="grow"><strong>${TR_TRACKS[r.track].label} — تمرين ${r.ex}</strong> (مستوى ${r.lvl}) — سعر: ${fmt(r.price || 0)} دج · ${esc(r.dur || "")} · ${r.stops} · ${esc(r.bag || "")} · الوقت: ${r.mins} د<br><span class="muted">${esc(r.note || "")}</span>${r.fileUrl ? `<br><a href="${r.fileUrl}" target="_blank" rel="noopener">📎 مطبوعة الحجز المرفقة — قيّم عليها</a>` : ""}<br><span class="muted">آلي: ${r.auto}/10 (خطوات ${r.stepsScore} + سرعة ${r.speedScore})${(r.problems || []).length ? " · ⚠️ " + r.problems.join(" · ") : ""}</span></span><span><button class="btn small green" type="button" data-tr-ok="${r.rowId}">✔ صحيح (10)</button> <button class="btn small" type="button" data-tr-mid="${r.rowId}">نصف (5)</button> <button class="btn small red" type="button" data-tr-ko="${r.rowId}">✘ خطأ جسيم</button></span></div>`).join("") : "<p class='muted'>لا توجد تمارين معلقة لهذا المتدرب.</p>";
         $("#tr-pending").innerHTML = h;
         const cb = $("#tr-clients-btn");
         if (cb) cb.addEventListener("click", async () => {
