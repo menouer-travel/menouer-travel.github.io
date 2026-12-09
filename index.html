@@ -2162,7 +2162,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261209-1840";
+const BUILD_ID = "20261209-1850";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2483,6 +2483,7 @@ function fillAssigneeSelect(sel, current) {
    المبيعات/رقم الأعمال/الأرباح من الدفعات المسجلة في الفترة
    (نفس تعريف لوحة المالية). الزبائن المتصلون = المسجلون في الفترة.
    ============================================================ */
+let clientsDateFilterOn = false;
 let acctDashRange = (() => { const d = new Date(); const p2 = n => String(n).padStart(2, "0"); const iso = x => x.getFullYear() + "-" + p2(x.getMonth() + 1) + "-" + p2(x.getDate()); return { from: iso(new Date(d.getFullYear(), d.getMonth(), 1)), to: iso(d) }; })();
 let acctDashPayments = null, acctDashPayAt = 0;
 function inAcctRange(dateStr) {
@@ -2499,6 +2500,8 @@ function acctDashSetPreset(p) {
   else acctDashRange = { from: iso(new Date(d.getFullYear(), d.getMonth(), 1)), to: iso(d) };
   if ($("#ad-from")) $("#ad-from").value = acctDashRange ? acctDashRange.from : "";
   if ($("#ad-to")) $("#ad-to").value = acctDashRange ? acctDashRange.to : "";
+  clientsDateFilterOn = !!acctDashRange;
+  if (typeof cacheClients !== "undefined" && cacheClients) { clientsShownCount = 50; paintClients(); }
   renderAcctDash().catch(() => {});
 }
 async function renderAcctDash() {
@@ -2531,8 +2534,8 @@ async function renderAcctDash() {
   <p class="muted" style="margin:8px 0 0">رقم الأعمال = أموال الزبائن المسجلة في الفترة: أغلبها رأس مال الموردين (ثمن التذاكر والخدمات — يُدفع لهم، ماشي مال الوكالة)، والربح وحده هو مال الوكالة. الزبائن المتصلون هم المسجلون في الفترة، والمجموعات والمنظمات حسب نوع الزبون عند تسجيله.</p>`;
 }
 $$("#acct-dash-card [data-ad-preset]").forEach(b => b.addEventListener("click", () => acctDashSetPreset(b.dataset.adPreset)));
-$("#ad-from") && $("#ad-from").addEventListener("change", () => { acctDashRange = { from: $("#ad-from").value || "0000-01-01", to: $("#ad-to").value || "9999-12-31" }; renderAcctDash().catch(() => {}); });
-$("#ad-to") && $("#ad-to").addEventListener("change", () => { acctDashRange = { from: $("#ad-from").value || "0000-01-01", to: $("#ad-to").value || "9999-12-31" }; renderAcctDash().catch(() => {}); });
+$("#ad-from") && $("#ad-from").addEventListener("change", () => { acctDashRange = { from: $("#ad-from").value || "0000-01-01", to: $("#ad-to").value || "9999-12-31" }; clientsDateFilterOn = true; if (typeof cacheClients !== "undefined" && cacheClients) { clientsShownCount = 50; paintClients(); } renderAcctDash().catch(() => {}); });
+$("#ad-to") && $("#ad-to").addEventListener("change", () => { acctDashRange = { from: $("#ad-from").value || "0000-01-01", to: $("#ad-to").value || "9999-12-31" }; clientsDateFilterOn = true; if (typeof cacheClients !== "undefined" && cacheClients) { clientsShownCount = 50; paintClients(); } renderAcctDash().catch(() => {}); });
 
 let clientsShownCount = 50;
 let clientsPaintTimer = null;
@@ -2562,6 +2565,7 @@ function paintClients() {
   let list = cacheClients || [];
   if (clientsOrgOnly) list = list.filter(c => c.client_type === "org" || c.client_type === "group");
   if (f) list = list.filter(c => c.priority === f);
+  if (clientsDateFilterOn && acctDashRange) list = list.filter(c => inAcctRange(c.created_at));
   if (q) {
     const svcByClient = {};
     (cacheBookings || []).forEach(b => { svcByClient[b.client_id] = ((svcByClient[b.client_id] || "") + " " + (b.service || "") + " " + (b.specialty || "")).toLowerCase(); });
@@ -2958,7 +2962,8 @@ $("#btn-clients-pdf") && $("#btn-clients-pdf").addEventListener("click", () => {
   const th = "style='border:1px solid #999;padding:5px;background:#eee'";
   const td = "style='border:1px solid #999;padding:5px'";
   const st = exportStamp();
-  const html = `<h2 style="text-align:center">منور ترافل — سجل الزبائن (${list.length}) — ${finDateStr(new Date())}</h2>
+  const periodLine = (typeof clientsDateFilterOn !== "undefined" && clientsDateFilterOn && typeof acctDashRange !== "undefined" && acctDashRange) ? `<p style="text-align:center">الفترة: من ${acctDashRange.from} إلى ${acctDashRange.to} (تاريخ تسجيل الزبون)</p>` : "";
+  const html = `<h2 style="text-align:center">منور ترافل — سجل الزبائن (${list.length}) — ${finDateStr(new Date())}</h2>${periodLine}
     <p style="text-align:center">تاريخ التصدير: ${st.date} — ${st.time} · صدّر بواسطة: ${esc(me.name)} · عدد الزبائن: ${list.length}</p>
     <table style="border-collapse:collapse;width:100%;font-size:12px" dir="rtl">
     <tr><th ${th}>الزبون</th><th ${th}>الهاتف</th><th ${th}>القناة</th><th ${th}>الاهتمام</th><th ${th}>تاريخ الطلب</th><th ${th}>الشراء</th><th ${th}>البيع</th><th ${th}>الربح</th><th ${th}>حالة البيع</th><th ${th}>التصنيف</th><th ${th}>المتابعة</th><th ${th}>مسند إلى</th></tr>
