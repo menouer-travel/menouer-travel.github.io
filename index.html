@@ -1824,6 +1824,12 @@ nav.tabs button.active{
         <option value="cash">نقدا — الصندوق</option>
         <option value="bank">بنك / تحويل / CCP</option>
       </select>
+      <label class="flabel">المورد — صاحب التذكرة (يتكتب في تأكيد الدفع والوصل)</label>
+      <select id="pay-supplier" class="finput">
+        <option value="flyntrips">flyntrips</option>
+        <option value="مورد آخر">مورد آخر — اكتب اسمو هنا</option>
+      </select>
+      <input id="pay-supplier-other" class="finput" type="text" placeholder="اسم المورد الآخر (إذا اخترت مورد آخر)" style="margin-top:6px">
       <label class="flabel">رقم وصل الدفع (يتولد وحدو — تسلسلي ما يوقفش، يتعدل إذا لزم)</label>
       <input id="pay-receipt" class="finput" type="text" required>
       <div class="form-btns">
@@ -2163,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261209-1890";
+const BUILD_ID = "20261209-1900";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3267,6 +3273,7 @@ function receiptHtml(p, b) {
     ${row("التخصص", esc((b && b.specialty) || "أخرى"))}
     ${b && b.trip_date ? row("تاريخ الرحلة", '<span dir="ltr">' + esc(b.trip_date) + "</span>") : ""}
     ${row("طريقة الدفع", (p.method === "bank" ? "بنك / تحويل" : "نقدا — الصندوق"))}
+    ${p.supplier ? row("المورد", esc(p.supplier)) : ""}
     <div style="text-align:center;margin:12px 0 4px"><div style="color:#666;font-size:13px">المبلغ المدفوع</div><div style="font-size:26px;font-weight:900;color:#5b21b6">${fmt(Number(p.amount))}</div></div>
     ${balanceRows}
     ${row("سجل عند", esc(staffName(p.recorded_by_id)))}
@@ -3422,7 +3429,7 @@ async function renderDebts() {
       if (ad !== bd) return ad < bd ? -1 : 1;
       return String(b.created_at || "").localeCompare(String(a.created_at || ""));
     });
-    $("#debts-list").innerHTML = sortedDebts.length ? sortedDebts.map(d => {
+    const debtRow = d => {
       const r = rem(d);
       const dueState = r > 0 && d.due_date ? (d.due_date < today ? "over" : (d.due_date === today ? "today" : (d.due_date <= in2 ? "soon" : ""))) : "";
       const dueBadge = dueState === "over" ? '<span class="badge b-canc">متأخر</span>' : (dueState === "today" ? '<span class="badge b-canc">استرداد الدين اليوم</span>' : (dueState === "soon" ? '<span class="badge b-pre">قريب الاستحقاق</span>' : ""));
@@ -3436,7 +3443,10 @@ async function renderDebts() {
         ${r > 0 ? `<button class="btn small" type="button" data-debtpay="${d.id}">تسديد</button>` : '<span class="badge b-conf">مسدد</span>'}
         ${(isManager() || d.recorded_by_id === me.id) ? `<button class="btn small red" type="button" data-debtdel="${d.id}">حذف</button>` : ""}
       </div>`;
-    }).join("") : "<p class='muted'>لا توجد ديون مسجلة.</p>";
+    };
+    const recD = sortedDebts.filter(d => d.direction === "receivable");
+    const payD = sortedDebts.filter(d => d.direction !== "receivable");
+    $("#debts-list").innerHTML = sortedDebts.length ? (recD.length ? `<h4 style="margin:10px 0 2px">ديون عند الزبائن (لنا) — الباقي ${fmt(recRem)}</h4>` + recD.map(debtRow).join("") : "") + (payD.length ? `<h4 style="margin:18px 0 2px">ديون الموردين (علينا) — الباقي ${fmt(payRem)}</h4>` + payD.map(debtRow).join("") : "") : "<p class='muted'>لا توجد ديون مسجلة.</p>";
     $$("#debts-list [data-debtpay]").forEach(btn => btn.addEventListener("click", () => {
       const d = cacheDebts.find(x => x.id === Number(btn.dataset.debtpay));
       if (!d) return;
@@ -5251,8 +5261,11 @@ async function renderMissions(targetBody) {
       const ws = { "in": 0, robot: 0, human: 0, "new": 0 };
       wsRows.forEach(r => { try { const a = JSON.parse(r.activity || "{}"); ws.in += a.in || 0; ws.robot += a.robot || 0; ws.human += a.human || 0; ws.new += a.new || 0; } catch (e) {} });
       const myClientIds = new Set(clients.map(c => c.id));
-      const wchats = await apiGet("whatsapp_chats?select=client_id,last_in_at,last_out_at&limit=1000") || [];
-      const waiting = wchats.filter(ch => myClientIds.has(ch.client_id) && ch.last_in_at && (!ch.last_out_at || ch.last_in_at > ch.last_out_at)).length;
+      const wchats = await apiGet("whatsapp_chats?select=client_id,last_in_at,last_out_at,last_in_text&limit=1000") || [];
+      const waitingRows = wchats.filter(ch => myClientIds.has(ch.client_id) && ch.last_in_at && (!ch.last_out_at || ch.last_in_at > ch.last_out_at)).sort((a, b) => String(a.last_in_at) < String(b.last_in_at) ? -1 : 1);
+      const waiting = waitingRows.length;
+      const clientById = {}; clients.forEach(c => { clientById[c.id] = c; });
+      const waitingHtml = waitingRows.map(ch => { const c = clientById[ch.client_id] || {}; const hrs = Math.max(0, Math.floor((Date.now() - new Date(ch.last_in_at).getTime()) / 3600e3)); return `<div class="rowline" style="padding:8px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — ${esc(c.interest || "")} — <span class="muted">${esc(String(ch.last_in_text || "").slice(0, 60))}</span> <span class="badge b-pre">منذ ${hrs} سا</span></span><span>${c.phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(c.phone)}">💬 رد واتساب</a> ` : ""}<a class="btn small secondary" target="_blank" rel="noopener" href="https://business.facebook.com/latest/inbox/all">رد فيسبوك</a></span></div>`; }).join("");
       const slRows = await apiGet("activity_log?select=axis&channel=eq.selflog&created_by=eq." + me.id + "&log_date=gte." + mPrefix + "-01") || [];
       const callsN = slRows.filter(r => r.axis === "CALLS-" + me.id).length;
       const visitsN = slRows.filter(r => r.axis === "VISITS-" + me.id).length;
@@ -5266,13 +5279,13 @@ async function renderMissions(targetBody) {
         + finCard("chat", "رسائل الزبائن الواصلة", ws.in, "")
         + finCard("robot", "ردود الروبوت على زبائني", ws.robot, "")
         + finCard("users", "ردود الفريق على زبائني", ws.human, "")
-        + finCard("bell", "زبائن في الانتظار", waiting, "آخر رسالة منهم وما تردش عليهم")
+        + `<div class="kpi" id="kpi-waiting" style="cursor:pointer"><div class="ic">${FIN_ICONS.bell || ""}</div><div class="num">${fmt(waiting)}</div><div class="lbl">زبائن في الانتظار</div><div class="sub">اضغطي هنا — تخرج القائمة مع أزرار الرد واتساب وفيسبوك</div></div>`
         + finCard("phone", "مكالماتي الهاتفية", callsN, "")
         + finCard("users", "استقبالات في المكتب", visitsN, "")
         + finCard("check", "مبيعات مغلقة (حجوزات مؤكدة)", closedCount, "")
         + finCard("money", "المداخيل على حجوزاتي", collected, "")
         + finCard("percent", "عمولتي هاذ الشهر", commission, "10% من ربح حجوزاتي — نفس رقم وصل الراتب")
-        + `</div><div class="rowline" style="margin-top:10px"><button class="btn small" type="button" id="btn-log-call">+ سجل مكالمة هاتفية</button><button class="btn small" type="button" id="btn-log-visit">+ سجل استقبال زبون في المكتب</button></div></div>`;
+        + `</div><div class="rowline" style="margin-top:10px"><button class="btn small" type="button" id="btn-log-call">+ سجل مكالمة هاتفية</button><button class="btn small" type="button" id="btn-log-visit">+ سجل استقبال زبون في المكتب</button></div><div id="waiting-list" class="hidden" style="margin-top:10px">${waitingHtml || '<p class="muted">لا يوجد زبائن في الانتظار.</p>'}</div></div>`;
     } catch (e) {}
     let owing = [];
     try {
@@ -5297,6 +5310,8 @@ async function renderMissions(targetBody) {
     const lcBtn = body.querySelector("#btn-log-call"), lvBtn = body.querySelector("#btn-log-visit");
     if (lcBtn) lcBtn.addEventListener("click", async () => { try { await apiPost("activity_log", { axis: "CALLS-" + me.id, channel: "selflog", log_date: finDateStr(new Date()), activity: "مكالمة هاتفية", created_by: me.id }); toast("تسجلت المكالمة"); renderMissions(currentRadarBody()); } catch (e) { toast(e.message); } });
     if (lvBtn) lvBtn.addEventListener("click", async () => { try { await apiPost("activity_log", { axis: "VISITS-" + me.id, channel: "selflog", log_date: finDateStr(new Date()), activity: "استقبال زبون في المكتب", created_by: me.id }); toast("تسجل الاستقبال"); renderMissions(currentRadarBody()); } catch (e) { toast(e.message); } });
+    const kwBtn = body.querySelector("#kpi-waiting");
+    if (kwBtn) kwBtn.addEventListener("click", () => { const wl = body.querySelector("#waiting-list"); if (wl) wl.classList.toggle("hidden"); });
     body.querySelectorAll("[data-payreq]").forEach(btn => btn.addEventListener("click", async () => {
       const cid = Number(btn.dataset.payreq);
       const cObj = owing.find(x => x.c.id === cid);
@@ -5994,7 +6009,7 @@ $("#form-booking-edit").addEventListener("submit", async ev => {
 async function openPaymentModal(b) {
   $("#pay-booking").value = b.id;
   $("#pay-info").textContent = fullName(b.clients || {}) + " — " + (b.service || "") + " — البائعة: " + staffName(b.created_by_id);
-  $("#pay-amount").value = ""; $("#pay-cost").value = 0; $("#pay-receipt").value = "…"; $("#pay-method").value = "cash";
+  $("#pay-amount").value = ""; $("#pay-cost").value = 0; $("#pay-receipt").value = "…"; $("#pay-method").value = "cash"; if ($("#pay-supplier")) $("#pay-supplier").value = "flyntrips"; if ($("#pay-supplier-other")) $("#pay-supplier-other").value = "";
   try {
     const cl = (cacheClients || []).find(x => x.id === b.client_id);
     const act = (cacheBookings || []).filter(x => x.client_id === b.client_id && x.stage !== "cancelled");
@@ -6018,6 +6033,8 @@ $("#form-payment").addEventListener("submit", async ev => {
       cost: Number($("#pay-cost").value || 0), method: $("#pay-method").value, receipt_number: $("#pay-receipt").value.trim(),
       recorded_by_id: me.id
     });
+    const supplierName = ($("#pay-supplier-other").value || "").trim() || $("#pay-supplier").value;
+    if (b) { try { await apiPost("activity_log", { axis: "PAYSUP-" + bookingId, channel: "paysup", log_date: finDateStr(new Date()), activity: supplierName, created_by: me.id }); } catch (e) {} }
     if (b && b.client_id) { try { await apiPost("activity_log", { axis: "PAYCONF-" + b.client_id, channel: "payconf", log_date: finDateStr(new Date()), activity: "confirmed", created_by: me.id }); } catch (e) {} }
     if (!b || b.stage === "preliminary") await apiPatch("bookings?id=eq." + bookingId, { stage: "paid", updated_at: new Date().toISOString() });
     if (b) await markClientBooked(b.client_id);
@@ -6029,10 +6046,10 @@ $("#form-payment").addEventListener("submit", async ev => {
     await notify(recipients, "payment",
       "تسجل دفع للزبون " + (b ? fullName(b.clients || {}) : "") + " بمبلغ " + fmt(Number($("#pay-amount").value)) +
       " (" + ($("#pay-method").value === "bank" ? "بنك/تحويل — دخل في رصيد البنك" : "نقدا — دخل في الصندوق النقدي") + ")" +
-      " — وصل رقم " + $("#pay-receipt").value.trim() + ". الحجز عند " + (b ? staffName(b.created_by_id) : "") + " لتأكيد البيع.",
+      " — وصل رقم " + $("#pay-receipt").value.trim() + " — المورد: " + supplierName + ". الحجز عند " + (b ? staffName(b.created_by_id) : "") + " لتأكيد البيع.",
       bookingId, b ? b.client_id : null);
     toast("تسجل الدفع: " + fmt(Number($("#pay-amount").value)) + ($("#pay-method").value === "bank" ? " دخلت في رصيد البنك" : " دخلت في الصندوق النقدي") + " — البائعة تقدر تأكد البيع النهائي درك");
-    const receiptData = { amount: Number($("#pay-amount").value), cost: Number($("#pay-cost").value || 0), method: $("#pay-method").value, receipt_number: $("#pay-receipt").value.trim(), created_at: new Date().toISOString(), recorded_by_id: me.id };
+    const receiptData = { amount: Number($("#pay-amount").value), cost: Number($("#pay-cost").value || 0), method: $("#pay-method").value, receipt_number: $("#pay-receipt").value.trim(), created_at: new Date().toISOString(), recorded_by_id: me.id, supplier: supplierName };
     closeModal(ev.target); renderPayments();
     openReceipt(receiptData, b);
   } catch (err) { toast(err.message); }
