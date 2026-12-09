@@ -899,7 +899,7 @@ nav.tabs button.active{
         <div id="acct-suppliers" class="hidden"></div>
       </div>
       <div class="card acct-only">
-        <h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('supp-pays','supppay-tg')"><span>تسديد الموردين — كل تسديدة عندها وصل دفع</span><button type="button" class="btn small" id="supppay-tg">فتح ▼</button></h3>
+        <h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('supp-pays','supppay-tg')"><span>مستحقات الموردين — تكاليف العمليات (التسديد الفعلي يتأكد عند الدفع)</span><button type="button" class="btn small" id="supppay-tg">فتح ▼</button></h3>
         <div id="supp-pays" class="hidden"></div>
       </div>
       <div id="cash-alert" class="acct-only" style="display:none;background:#fef2f2;border:1.5px solid #dc2626;color:#991b1b;border-radius:12px;padding:12px 14px;margin-bottom:12px;font-weight:700"></div>
@@ -2162,7 +2162,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261209-1810";
+const BUILD_ID = "20261209-1820";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6610,13 +6610,13 @@ async function renderCashbox() {
   const expCashAll = (cacheExpenses || []).filter(e => e.method === "cash").reduce((x, e) => x + Number(e.amount), 0);
   const expBankAll = (cacheExpenses || []).filter(e => e.method === "bank").reduce((x, e) => x + Number(e.amount), 0);
   const agencyBal = profitAll + fundSum + openCash + openBank - expCashAll - expBankAll;
-  const opsRows = pays.slice(0, 50).map(p => { const pr = Number(p.amount) - (Number(p.cost) || 0); const svc = (p.bookings && p.bookings.service) || "—"; return `<div class="rowline" style="padding:8px 0;border-bottom:1px solid var(--border)"><span class="muted ltr">${String(p.created_at).slice(0, 10)}</span><span class="grow">${esc(svc)}</span><span>دفع الزبون: <strong>${fmt(Number(p.amount))}</strong></span><span>للمورد: <strong>${fmt(Number(p.cost) || 0)}</strong></span><span>الربح: <strong style="color:${pr >= 0 ? "#16a34a" : "#dc2626"}">${fmt(pr)}</strong></span></div>`; }).join("");
+  const opsRows = pays.slice(0, 50).map(p => { const pr = Number(p.amount) - (Number(p.cost) || 0); const svc = (p.bookings && p.bookings.service) || "—"; return `<div class="rowline" style="padding:8px 0;border-bottom:1px solid var(--border)"><span class="muted ltr">${String(p.created_at).slice(0, 10)}</span><span class="grow">${esc(svc)}</span><span>دفع الزبون: <strong>${fmt(Number(p.amount))}</strong></span><span>مستحق للمورد: <strong>${fmt(Number(p.cost) || 0)}</strong></span><span>الربح: <strong style="color:${pr >= 0 ? "#16a34a" : "#dc2626"}">${fmt(pr)}</strong></span></div>`; }).join("");
   $("#cashbox-cards").innerHTML =
     "<div style=\"display:grid;grid-template-columns:1fr 1fr;gap:12px\">" +
     "<div><h4 style=\"margin:2px 0 8px\">حساب الزبائن والموردين — دراهم الزبائن تقابل الموردين</h4><div class=\"kpis\" style=\"grid-template-columns:1fr\">" +
     finCard("cash", "دفعات الزبائن (نقداً + بنك)", cliCashIn + cliBankIn, cashPaysAll.length + bankPaysAll.length + " دفعة مسجلة") +
-    finCard("receipt", "مدفوعات الموردين (نقداً + بنك)", cliCashOut + cliBankOut, "تكاليف العمليات عند الموردين") +
-    finCard("chart", "رصيد حساب الزبائن والموردين", transitCash + transitBank, "نقداً " + fmt(transitCash) + " · بنك " + fmt(transitBank)) +
+    finCard("receipt", "مستحقات الموردين — تكاليف العمليات (نقداً + بنك)", cliCashOut + cliBankOut, "تكاليف مسجلة عند البيع — ماشي تسديدات مؤكدة") +
+    finCard("chart", "رصيد حساب الزبائن والموردين", transitCash + transitBank, "نقداً " + fmt(transitCash) + " · بنك " + fmt(transitBank) + " — فيه الربح ومستحقات ما تأكدش تسديدها") +
     finCard("profit", "الربح المحقق من العمليات", profitAll, "دفعات الزبائن − مدفوعات الموردين") +
     "</div></div>" +
     "<div><h4 style=\"margin:2px 0 8px\">حساب الوكالة — مداخيلها ومصاريفها هي</h4><div class=\"kpis\" style=\"grid-template-columns:1fr\">" +
@@ -6625,8 +6625,9 @@ async function renderCashbox() {
     finCard("receipt", "مصاريف الوكالة", expCashAll + expBankAll, (cacheExpenses || []).length + " مصروف مسجل (مكتب، تجهيزات...)") +
     finCard("bank", "رصيد حساب الوكالة", agencyBal, "الأرباح + التمويلات − مصاريف الوكالة") +
     "</div></div></div>" +
+    "<p class=\"muted\" style=\"margin:8px 0\">⚠️ مستحقات الموردين هي تكاليف العمليات المسجلة عند البيع، ماشي تسديدات مؤكدة — التسديد الفعلي للمورد يتسجل ويتأكد وحدو نهار يتدفع.</p>" +
     "<div class=\"kpis\" style=\"margin-top:10px\">" + finCard("profit", "الوضعية المالية الكلية", cashBal + bankBal, "رصيد الصندوق النقدي " + fmt(cashBal) + " + رصيد البنك " + fmt(bankBal)) + "</div>" +
-    "<h4 style=\"margin:14px 0 6px;display:flex;justify-content:space-between;align-items:center;cursor:pointer\" onclick=\"acctSecToggle('cb-ops','cbops-tg')\"><span>عمليات الزبائن والموردين — كل عملية: دفع الزبون، للمورد، والربح</span><button type=\"button\" class=\"btn small\" id=\"cbops-tg\">فتح ▼</button></h4>" +
+    "<h4 style=\"margin:14px 0 6px;display:flex;justify-content:space-between;align-items:center;cursor:pointer\" onclick=\"acctSecToggle('cb-ops','cbops-tg')\"><span>عمليات الزبائن والموردين — كل عملية: دفع الزبون، مستحق المورد، والربح</span><button type=\"button\" class=\"btn small\" id=\"cbops-tg\">فتح ▼</button></h4>" +
     "<div id=\"cb-ops\" class=\"hidden\">" + (opsRows || "<p class='muted'>لا توجد عمليات مسجلة.</p>") + "</div>";
   const ocEl = $("#open-cash"), obEl = $("#open-bank");
   if (ocEl && document.activeElement !== ocEl) ocEl.value = openCash || "";
