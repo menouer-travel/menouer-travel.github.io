@@ -1287,6 +1287,14 @@ nav.tabs button.active{
       </div>
 
       <div class="card">
+        <h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('ttrack-body','ttrack-tg')"><span>📋 جدول متابعة المناقصات</span><button type="button" class="btn small" id="ttrack-tg">فتح ▼</button></h3>
+        <div id="ttrack-body" class="hidden">
+        <p class="muted">متابعة كل مناقصة في سطر واحد: حالة الملف (غير جاهز / جاهز / تم الإرسال) والنتيجة (مازالت / ربحناها / خسرناها). التحديث يتم هنا في المنصة — وكي تولي الحالة «تم الإرسال» يوصل تأكيد آلي للمدير.</p>
+        <div id="tender-track-list"></div>
+        </div>
+      </div>
+
+      <div class="card">
         <h3 style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" onclick="acctSecToggle('supreg-body','supreg-tg')"><span>🤝 مساحة الموردين — سجل الموردين</span><button type="button" class="btn small" id="supreg-tg">فتح ▼</button></h3>
         <div id="supreg-body" class="hidden">
         <p class="muted">الموردون اللي تتعامل معاهم الوكالة في الصفقات (تذاكر VIP، فنادق، نقل، تأمين...). الإيميل ضروري باش يقدر روبوت الإيميل يرسل الطلبات ويستقبل الردود.</p>
@@ -2153,7 +2161,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1760";
+const BUILD_ID = "20261208-1770";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -8371,8 +8379,77 @@ async function renderTenders() {
   $$("#tenders-list [data-td-cahier]").forEach(b => b.addEventListener("click", () => pickCahierFile(Number(b.dataset.tdCahier), () => renderTenders())));
   $$("#tenders-list [data-td-analysis]").forEach(b => b.addEventListener("click", () => { selectedTenderId = Number(b.dataset.tdAnalysis); renderTenderDocs(tenders).catch(e => toast(e.message)); const c = $("#tender-docs-card"); if (c) c.scrollIntoView({ behavior: "smooth", block: "start" }); }));
   if (selectedTenderId) renderTenderDocs(tenders).catch(() => {});
+  renderTenderTrack().catch(() => {});
   renderSuppliers().catch(() => {});
 }
+/* ---------- 📋 جدول متابعة المناقصات (أمر صابر 09/12/2026) ----------
+   سطر لكل مناقصة: الرقم التسلسلي، التاريخ، المرجع، المؤسسة، الموضوع،
+   حالة الملف (غير جاهز / جاهز / تم الإرسال) والنتيجة (مازالت / ربحناها / خسرناها).
+   الحفظ في activity_log: axis = 'TENDER-TRACK-<id>'، channel = 'tender-track'،
+   result = JSON {"file_status": "...", "outcome": "..."} — آخر سطر (أكبر id) هو الصحيح.
+   التعديل للمدير ومروة فقط (حسابات 1، 4، 6) — الباقي يشوف القيم كنص.
+   كي تولي الحالة «تم الإرسال» يتبعث إشعار تأكيد للمدير (حساب 1). */
+const TTRACK_STATUS = { not_ready: "غير جاهز", ready: "جاهز", sent: "تم الإرسال" };
+const TTRACK_OUTCOME = { pending: "مازالت", won: "ربحناها", lost: "خسرناها" };
+const TTRACK_STATUS_STYLE = { not_ready: "background:#dc2626;color:#fff", ready: "background:#f59e0b;color:#fff", sent: "background:#16a34a;color:#fff" };
+const TTRACK_OUTCOME_STYLE = { pending: "background:#6b7280;color:#fff", won: "background:#16a34a;color:#fff", lost: "background:#dc2626;color:#fff" };
+let tenderTrackState = {};
+let ttrackCache = [];
+async function loadTenderTrack() {
+  const rows = await apiGet("activity_log?select=*&channel=eq.tender-track&order=id.asc&limit=1000").catch(() => []) || [];
+  const map = {};
+  rows.forEach(r => {
+    const m = /^TENDER-TRACK-(\d+)$/.exec(String(r.axis || ""));
+    if (!m) return;
+    try {
+      const j = JSON.parse(r.result || "{}");
+      map[m[1]] = { file_status: TTRACK_STATUS[j.file_status] ? j.file_status : "not_ready", outcome: TTRACK_OUTCOME[j.outcome] ? j.outcome : "pending" };
+    } catch (e) {}
+  });
+  tenderTrackState = map;
+  return map;
+}
+function tenderTrackOf(id) { return tenderTrackState[String(id)] || { file_status: "not_ready", outcome: "pending" }; }
+async function renderTenderTrack() {
+  const box = $("#tender-track-list");
+  if (!box) return;
+  const tenders = (await apiGet("tenders?select=*&order=id.asc&limit=200") || []);
+  ttrackCache = tenders;
+  await loadTenderTrack();
+  if (!tenders.length) { box.innerHTML = `<p class="muted">لا مناقصات مسجلة بعد.</p>`; return; }
+  const canEdit = [1, 4, 6].includes(me.id);
+  const sel = (kind, t, cur, labels) => `<select class="finput" data-ttrack-${kind}="${t.id}" style="max-width:150px;padding:2px 6px">${Object.keys(labels).map(k => `<option value="${k}"${k === cur ? " selected" : ""}>${labels[k]}</option>`).join("")}</select>`;
+  box.innerHTML = `<div style="overflow-x:auto"><table class="btable">
+    <tr><th>#</th><th>تاريخ المناقصة</th><th>رقم / مرجع المناقصة</th><th>المؤسسة</th><th>موضوع الاستشارة</th><th>الحالة</th><th>النتيجة</th></tr>
+    ${tenders.map((t, i) => { const st = tenderTrackOf(t.id); const d = t.offer_date || (t.created_at ? String(t.created_at).slice(0, 10) : ""); return `<tr>
+      <td>${i + 1}</td>
+      <td>${d ? `<span dir="ltr">${esc(d)}</span>` : "—"}</td>
+      <td>${t.reference ? `<span dir="ltr">${esc(t.reference)}</span>` : "—"}</td>
+      <td>${esc(t.client_org || "—")}</td>
+      <td><strong>${esc(t.title || "")}</strong></td>
+      <td>${canEdit ? sel("status", t, st.file_status, TTRACK_STATUS) : `<span class="badge" style="${TTRACK_STATUS_STYLE[st.file_status]}">${TTRACK_STATUS[st.file_status]}</span>`}</td>
+      <td>${canEdit ? sel("outcome", t, st.outcome, TTRACK_OUTCOME) : `<span class="badge" style="${TTRACK_OUTCOME_STYLE[st.outcome]}">${TTRACK_OUTCOME[st.outcome]}</span>`}</td>
+    </tr>`; }).join("")}
+  </table></div>`;
+  if (!canEdit) return;
+  $$("#tender-track-list [data-ttrack-status]").forEach(s => s.addEventListener("change", () => saveTenderTrack(Number(s.dataset.ttrackStatus), { file_status: s.value })));
+  $$("#tender-track-list [data-ttrack-outcome]").forEach(s => s.addEventListener("change", () => saveTenderTrack(Number(s.dataset.ttrackOutcome), { outcome: s.value })));
+}
+async function saveTenderTrack(tenderId, patch) {
+  const cur = tenderTrackOf(tenderId);
+  const next = { file_status: patch.file_status || cur.file_status, outcome: patch.outcome || cur.outcome };
+  try {
+    await apiPost("activity_log", { log_date: finDateStr(new Date()), axis: "TENDER-TRACK-" + tenderId, activity: "تحديث جدول متابعة المناقصات: الحالة «" + TTRACK_STATUS[next.file_status] + "» — النتيجة «" + TTRACK_OUTCOME[next.outcome] + "»", party: null, channel: "tender-track", result: JSON.stringify(next), next_step: null, created_by: me.id });
+    tenderTrackState[String(tenderId)] = next;
+    toast("تحدّث جدول متابعة المناقصات");
+    if (next.file_status === "sent" && cur.file_status !== "sent") {
+      const t = ttrackCache.find(x => x.id === tenderId);
+      if (t) { try { await notify([1], "tender", "📤 تأكيد إرسال ملف مناقصة: " + (t.title || "") + " — الجهة: " + (t.client_org || "—") + " — المرجع: " + (t.reference || "—") + " — أكدت مروة بلي الملف جاهز وتم إرساله.", null, null); } catch (e) {} }
+    }
+    renderTenderTrack().catch(() => {});
+  } catch (e) { toast(e.message); renderTenderTrack().catch(() => {}); }
+}
+
 const TENDER_SOURCE = { manual: "يدوي", email: "الإيميل", algeriemarches: "Algérie Marchés", dztenders: "DZtenders", baosem: "BAOSEM" };
 const TENDER_PAYMETHOD = { office: "مباشرة عند الصندوق", bank: "الدفع بالبنك" };
 function fillTenderForm(t) {
