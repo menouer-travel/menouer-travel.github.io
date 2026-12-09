@@ -859,8 +859,8 @@ nav.tabs button.active{
           <div class="kpis" id="fin-cards"></div>
         </div>
         <div class="card">
-          <div class="rowline"><h3 class="grow" style="margin:0">الأعباء والمصاريف</h3><button class="btn small" type="button" id="btn-add-expense">+ عبء جديد</button></div>
-          <div id="expenses-list"></div>
+          <div class="rowline"><h3 class="grow" style="margin:0">الأعباء والمصاريف</h3><button class="btn small" type="button" id="btn-add-expense">+ عبء جديد</button><button type="button" class="btn small secondary" id="exp-tg" onclick="acctSecToggle('expenses-list','exp-tg')">فتح ▼</button></div>
+          <div id="expenses-list" class="hidden" style="margin-top:8px"></div>
         </div>
       </div>
       <div class="card acct-only">
@@ -2162,7 +2162,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261209-1850";
+const BUILD_ID = "20261209-1860";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
