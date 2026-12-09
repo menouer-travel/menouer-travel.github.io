@@ -2161,7 +2161,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261208-1770";
+const BUILD_ID = "20261208-1780";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7808,7 +7808,7 @@ function homeCollapse() {
 }
 async function renderHome() {
   if ((me.permissions || {}).training_trainee) { await renderTraineeHome(); return; }
-  { const nS = document.getElementById("tab-notifications"), hS = document.getElementById("tab-home"); if (nS && hS && nS.parentElement !== hS) { nS.classList.remove("tabview", "hidden"); hS.appendChild(nS); const hc = document.getElementById("home-notifs-card"); if (hc) hc.style.display = "none"; } }
+  { const nS = document.getElementById("tab-notifications"); if (nS) { nS.classList.add("tabview"); if (typeof currentTab === "undefined" || currentTab !== "notifications") nS.classList.add("hidden"); const rq = document.getElementById("tab-requests"); if (rq && rq.parentElement && (nS.parentElement !== rq.parentElement || nS.previousElementSibling !== rq)) rq.after(nS); } const hc = document.getElementById("home-notifs-card"); if (hc) hc.style.display = ""; }
   bindHomePeriod();
   initHomeMsg();
   renderMyQuestionnaires();
