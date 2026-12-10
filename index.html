@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-1940";
+const BUILD_ID = "20261210-1950";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7245,6 +7245,7 @@ function trPaperCard(p, title) {
   const ic = { ok: "✅", mid: "🟡", ko: "🔴" };
   let h = "<div class='card'><h3>" + title + "</h3>";
   h += `<div class="rowline"><span class="grow"><strong>التقييم العام: ${esc(p.global || "—")}</strong><br><span class="muted">${esc(p.source || "")} · ${esc(p._date || "")}</span></span><span class="badge b-info">✅ ${p.green || 0} · 🟡 ${p.yellow || 0} · 🔴 ${p.red || 0} من ${p.attempts || 0} محاولة</span></div>`;
+  h += `<div style="margin:10px 0"><a class="btn green" style="display:inline-block;text-decoration:none;font-size:15px;padding:10px 18px" href="https://nrvdivbzpfnvdvjpwode.supabase.co/storage/v1/object/public/company-docs/trainee-houa/corrections.pdf" target="_blank" rel="noopener">🔧 تصحيح التمارين — وثيقة الأخطاء والبدائل الأحسن (PDF)</a><div class="muted" style="margin-top:4px">اضغطي الأيقونة: تخرج لك وثيقة فيها كل خطأ والبديل الأحسن منه، باش تراجعي وما يتكررش الخطأ.</div></div>`;
   if (p.scores) for (const k of Object.keys(p.scores)) h += `<div class="rowline"><span class="grow">${esc(k)}</span><strong>${esc(p.scores[k])}</strong></div>`;
   if (p.items && p.items.length) h += `<div style="margin-top:8px"><strong>📋 القائمة الكاملة للحجوزات (${p.items.length}) — مرتبة: 🔴 الأخطاء ثم 🟡 المتوسطة ثم ✅ الصحيحة</strong><div style="max-height:340px;overflow:auto;border:1px solid var(--border,#e5e5e5);border-radius:8px;padding:4px 8px;margin-top:6px">` + p.items.map(it => `<div class="rowline"><span class="grow">${ic[it.g] || "•"} ${esc(it.t)}</span></div>`).join("") + "</div></div>";
   if (p.note) h += `<p class="muted">${esc(p.note)}</p>`;
