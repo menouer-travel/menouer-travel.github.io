@@ -842,7 +842,7 @@ nav.tabs button.active{
       <h2 class="viewtitle">المحاسبة</h2>
       <div id="fin-dash">
         <div class="card">
-          <h3>لوحة المالية — اختر الفترة</h3>
+          <h3>📊 لوحة المؤسسة — النتيجة والمسار</h3><p class="muted" style="margin:2px 0 8px">اختر فترة جاهزة، ولا خصّص التاريخ بنفسك بـ «من / إلى» واضغط «عرض» — كل أرقام اللوحة تتحسب على الفترة المختارة.</p>
           <div class="fin-filter">
             <button class="btn small secondary" type="button" data-preset="today">اليوم</button>
             <button class="btn small secondary" type="button" data-preset="week">هذا الأسبوع</button>
@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2000";
+const BUILD_ID = "20261210-2010";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6586,6 +6586,29 @@ function finCard(icon, label, value, sub) {
 function finWide(icon, label, inner) {
   return `<div class="kpi wide"><div class="ic">${FIN_ICONS[icon] || ""}</div><div class="lbl" style="font-size:14.5px; font-weight:700">${label}</div>${inner}</div>`;
 }
+function finFold(icon, label, inner, id) {
+  return `<div class="kpi wide"><div class="rowline"><span class="grow" style="font-size:14.5px; font-weight:700">${label}</span><button type="button" class="btn small secondary" id="${id}-tg" onclick="acctSecToggle('${id}','${id}-tg')">فتح ▼</button></div><div id="${id}" class="hidden" style="margin-top:8px">${inner}</div></div>`;
+}
+async function fillBoardAsync() {
+  try {
+    const allP = (cachePaymentsAll || []).filter(p => !isCancelled(p));
+    const profitAll = allP.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
+    const expAll = (cacheExpenses || []).reduce((s, e) => s + Number(e.amount), 0);
+    const opening = (settings && settings.cash_opening != null ? Number(settings.cash_opening) : 0) + (settings && settings.bank_opening != null ? Number(settings.bank_opening) : 0);
+    const funding = await fundReceivedSum();
+    const agEl = $("#fin-agency-num"); if (agEl) agEl.textContent = fmt(profitAll + funding + opening - expAll);
+  } catch (e) {}
+  try {
+    const cls = await apiGet("clients?select=id,deal_sell&deal_sell=not.is.null&limit=1000") || [];
+    const bks = await apiGet("bookings?select=client_id,stage,payments(amount)&limit=1000") || [];
+    const conf = new Set(), paidBy = {};
+    bks.forEach(b => { if (b.stage === "confirmed") conf.add(b.client_id); if (b.stage !== "cancelled") paidBy[b.client_id] = (paidBy[b.client_id] || 0) + (b.payments || []).reduce((s, p) => s + Number(p.amount), 0); });
+    let tot = 0, n = 0;
+    cls.forEach(c => { if (!conf.has(c.id)) return; const rest = Number(c.deal_sell || 0) - (paidBy[c.id] || 0); if (rest > 0) { tot += rest; n++; } });
+    const uEl = $("#fin-uncollected-num"); if (uEl) uEl.textContent = fmt(tot);
+    const uSub = $("#fin-uncollected-sub"); if (uSub) uSub.textContent = n + " زبون بحجز مؤكد وباقي غير محصل — حتى اليوم";
+  } catch (e) {}
+}
 function renderFinance() {
   const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
   const pays = cachePaymentsAll.filter(p => p.bookings && p.bookings.stage !== "cancelled" && finInRange(p.created_at));
@@ -6618,20 +6641,27 @@ function renderFinance() {
   const empTable = empEntries.length
     ? `<table class="btable"><tr><th>الموظف</th><th>رقم الأعمال</th><th>الأرباح</th></tr>${empEntries.map(([n, v]) => `<tr><td>${esc(n)}</td><td class="money">${fmt(v.t)}</td><td class="money">${fmt(v.p)}</td></tr>`).join("")}</table>`
     : "<p class='muted'>لا توجد بيانات في هذه الفترة.</p>";
-  $("#fin-cards").innerHTML =
-    finCard("chart", "رقم الأعمال", turnover, "مجموع مبالغ الدفعات في الفترة") +
-    finCard("profit", "مجموع الأرباح", profit, "الدفعات − التكاليف") +
-    finCard("cash", "الأموال في الصندوق", cashIn - expCash, "دخل نقدي " + fmt(cashIn) + " − أعباء نقدية " + fmt(expCash)) +
-    finCard("bank", "الأموال في البنك", bankIn - expBank, "دخل بنكي " + fmt(bankIn) + " − أعباء بنكية " + fmt(expBank)) +
-    finCard("wallet", "الأرباح في الصندوق", cashProfit - expCash, "ربح الدفعات النقدية − الأعباء النقدية") +
-    finCard("percent", "الأرباح في البنك", bankProfit - expBank, "ربح الدفعات البنكية − الأعباء البنكية") +
-    finCard("receipt", "مجموع الأعباء", expCash + expBank, "نقدا " + fmt(expCash) + " — بنك " + fmt(expBank)) +
-    finCard("receipt", "الأعباء المباشرة", expDirect, "أعباء مرتبطة مباشرة بالنشاط والمبيعات") +
-    finCard("receipt", "الأعباء غير المباشرة", expIndirect, "أعباء عامة — كراء، اتصالات، تشغيل...") +
-    finCard("profit", "صافي الربح بعد الأعباء", profit - (expCash + expBank), "مجموع الأرباح − مجموع الأعباء في الفترة") +
-    finWide("pie", "مجموع الأرباح حسب التخصص", specTable(v => v.p)) +
-    finWide("layers", "رقم الأعمال حسب كل تخصص", specTable(v => v.t)) +
-    finWide("users", "رقم الأعمال ومجموع الأرباح حسب كل موظف", empTable);
+  const expTotal = expCash + expBank;
+    const net = profit - expTotal;
+    const hero = `<div class="kpi wide" style="border:2px solid ${net >= 0 ? "#16a34a" : "#dc2626"};background:${net >= 0 ? "#f0fdf4" : "#fef2f2"}"><div class="lbl" style="font-size:15.5px;font-weight:800">🏛 النتيجة العامة للمؤسسة — صافي الربح بعد الأعباء</div><div class="num" style="font-size:36px;margin:6px 0;color:${net >= 0 ? "#15803d" : "#b91c1c"}">${fmt(net)}</div><div class="sub">مجموع الأرباح ${fmt(profit)} − مجموع الأعباء ${fmt(expTotal)} · في الفترة المختارة</div></div>`;
+    const uncollected = `<div class="kpi"><div class="ic">${FIN_ICONS.receipt || ""}</div><div class="num" id="fin-uncollected-num">…</div><div class="lbl">مبالغ غير محصلة من الزبائن</div><div class="sub" id="fin-uncollected-sub">حجوزات مؤكدة وباقي غير محصل</div></div>`;
+    const agency = `<div class="kpi"><div class="ic">${FIN_ICONS.bank || ""}</div><div class="num" id="fin-agency-num">…</div><div class="lbl">رصيد حساب الوكالة</div><div class="sub">أرباح محققة + تمويلات − أعباء الوكالة · كل الوقت</div></div>`;
+    const expTable = `<table class="btable"><tr><td>مجموع الأعباء</td><td class="money">${fmt(expTotal)}</td></tr><tr><td>أعباء مباشرة — مرتبطة بالنشاط والمبيعات</td><td class="money">${fmt(expDirect)}</td></tr><tr><td>أعباء غير مباشرة — كراء، اتصالات، تشغيل...</td><td class="money">${fmt(expIndirect)}</td></tr><tr><td>منها نقدا</td><td class="money">${fmt(expCash)}</td></tr><tr><td>منها بنك</td><td class="money">${fmt(expBank)}</td></tr></table>`;
+    $("#fin-cards").innerHTML =
+      hero +
+      finCard("chart", "رقم الأعمال الكلي", turnover, "مجموع مبالغ الدفعات في الفترة") +
+      finCard("profit", "مجموع الأرباح", profit, "الدفعات − تكاليف العمليات") +
+      uncollected +
+      agency +
+      finCard("cash", "الأموال في الصندوق", cashIn - expCash, "دخل نقدي " + fmt(cashIn) + " − أعباء نقدية " + fmt(expCash)) +
+      finCard("bank", "الأموال في البنك", bankIn - expBank, "دخل بنكي " + fmt(bankIn) + " − أعباء بنكية " + fmt(expBank)) +
+      finCard("wallet", "الأرباح في الصندوق", cashProfit - expCash, "ربح الدفعات النقدية − الأعباء النقدية") +
+      finCard("percent", "الأرباح في البنك", bankProfit - expBank, "ربح الدفعات البنكية − الأعباء البنكية") +
+      finFold("receipt", "🧾 تفاصيل الأعباء", expTable, "fin-exp") +
+      finFold("pie", "مجموع الأرباح حسب التخصص", specTable(v => v.p), "fin-spec-p") +
+      finFold("layers", "رقم الأعمال حسب كل تخصص", specTable(v => v.t), "fin-spec-t") +
+      finFold("users", "رقم الأعمال ومجموع الأرباح حسب كل موظف", empTable, "fin-emp");
+    fillBoardAsync();
   $("#expenses-list").innerHTML = exps.length ? exps.map(e => `
     <div class="rowline" style="padding:7px 0; border-bottom:2px solid var(--border)">
       <span class="grow">${esc(e.label)}${e.category ? " — " + esc(e.category) : ""} <span class="muted">(${esc(e.spent_on)} — ${esc(METHOD_LABEL[e.method] || "نقدا")} — ${esc(staffName(e.recorded_by_id))})</span></span>
@@ -6672,7 +6702,7 @@ function supplierReceiptHtml(p) {
     "<p style=\"margin-top:12px;font-size:13px\">هذا الوصل يثبت أن الوكالة سددت تكلفة هذه الخدمة للمورد.</p>" +
     "<div style=\"display:flex;justify-content:space-between;margin-top:34px\"><span>المحاسبة — الإمضاء: ........................</span><span>المدير — مصادقة: ........................</span></div></div>";
 }
-/* ===== ملف المورد — مستحقات وتسديدات ومقارنة وضعيات (بناء 20261210-2000) ===== */
+/* ===== ملف المورد — مستحقات وتسديدات ومقارنة وضعيات (بناء 20261210-2010) ===== */
 let SUPLED = { view: "list", supplier: null, key: null, from: "", to: "", status: "all" };
 function supKey(name) { return (name || "").trim().toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "inconnu"; }
 async function supUploadFile(file, folder) {
