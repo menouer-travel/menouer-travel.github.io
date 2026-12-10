@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2030";
+const BUILD_ID = "20261210-2040";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7573,7 +7573,12 @@ async function renderTraining() {
             <label>${F[1]}</label><input class="finput" id="tr-dur" type="text" placeholder="…">
             <label>${F[2]}</label><input class="finput" id="tr-stops" type="number" min="0" max="30" placeholder="0">
             <label>${F[3]}</label><input class="finput" id="tr-bag" type="text" placeholder="…">
-            <label>لماذا اخترت هذا الخيار؟</label><textarea class="finput" id="tr-note" rows="2" placeholder="الأرخص / الأسرع / الأريح…"></textarea>
+            <label>لماذا اخترت هذا الخيار؟ (اضغطي على سبب أو أكثر)</label><div id="tr-reasons" style="display:flex;gap:8px;flex-wrap:wrap;margin:4px 0">
+              <button type="button" class="btn" data-reason="أرخص" style="padding:8px 14px">💰 أرخص</button>
+              <button type="button" class="btn" data-reason="أسرع" style="padding:8px 14px">⚡ أسرع</button>
+              <button type="button" class="btn" data-reason="أريح" style="padding:8px 14px">🛋️ أريح</button>
+              <button type="button" class="btn" data-reason="اختيار الزبون" style="padding:8px 14px">👤 اختيار الزبون</button>
+            </div><textarea class="finput hidden" id="tr-note" rows="2"></textarea>
             <label>إرفاق مطبوعة الحجز (صورة أو PDF) — التمرين يتقيّم على المطبوعة</label><input class="finput" id="tr-file" type="file" accept="image/*,.pdf">
             <div id="tr-ocr" class="muted" style="margin-top:6px"></div>
             <div class="form-btns"><button class="btn green" type="button" id="tr-submit">✔️ أنهيت — أرسل للتقييم الآلي</button></div>
@@ -7585,6 +7590,11 @@ async function renderTraining() {
           $$("#training-body [data-tr-pick]").forEach(b => b.addEventListener("click", () => { window._trPick = Number(b.dataset.trPick); renderTraining(); setTimeout(() => { const ws = $("#tr-workspace"); if (ws) ws.scrollIntoView({ behavior: "smooth", block: "start" }); }, 450); }));
           const sb = $("#tr-start"); if (!sb) return;
           sb.addEventListener("click", () => { window._trStart = Date.now(); $("#tr-form").classList.remove("hidden"); sb.classList.add("hidden"); const ws = $("#tr-workspace"); if (ws) ws.scrollIntoView({ behavior: "smooth", block: "start" }); });
+          $$("#tr-reasons [data-reason]").forEach(b => b.addEventListener("click", () => {
+            b.classList.toggle("green");
+            const sel = $$("#tr-reasons [data-reason].green").map(x => x.dataset.reason);
+            const nt = $("#tr-note"); if (nt) nt.value = sel.join(" · ");
+          }));
           const fi = $("#tr-file");
           if (fi) fi.addEventListener("change", async () => {
             const f = fi.files && fi.files[0]; if (!f) return;
