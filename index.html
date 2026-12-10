@@ -1840,6 +1840,10 @@ nav.tabs button.active{
     <form id="form-payment">
       <input type="hidden" id="pay-booking">
       <p class="muted" id="pay-info"></p>
+      <label class="flabel">سعر البيع الكلي للزبون (دج) — منو يتحسب الباقي</label>
+      <input id="pay-sell" class="finput" type="number" min="0" step="1">
+      <label class="flabel">سعر الشراء الكلي من المورد (دج)</label>
+      <input id="pay-buy" class="finput" type="number" min="0" step="1">
       <label class="flabel">المبلغ المدفوع (دج)</label>
       <input id="pay-amount" class="finput" type="number" min="0" step="1" required>
       <label class="flabel">التكلفة (دج) — باش يتحسب الربح والعمولة</label>
@@ -2194,7 +2198,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2070";
+const BUILD_ID = "20261210-2080";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -5164,7 +5168,7 @@ async function renderMissionsAccounting(body) {
     const pendingPc = Object.keys(latestPc).filter(cid => latestPc[cid].activity === "requested");
     if (pendingPc.length) {
       const pcClients = await apiGet("clients?select=id,first_name,last_name,phone,deal_sell,assigned_employee_id&id=in.(" + pendingPc.join(",") + ")") || [];
-      h += sec("طلبات تأكيد الدفع من البائعين — أكدي الدفع", pendingPc.map(cid => { const c = pcClients.find(x => x.id === Number(cid)); if (!c) return ""; const rest = Number(c.deal_sell || 0) - clientPaidInfo(c).paidSum; return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — الباقي: <strong style="color:#dc2626">${fmt(rest)}</strong> <span class="muted">— البائعة: ${esc(staffName(c.assigned_employee_id))}</span></span><button class="btn small green" type="button" data-payconf="${c.id}" data-seller="${c.assigned_employee_id || ""}" data-cname="${esc(fullName(c))}">✅ تم الدفع — تأكيد</button></div>`; }));
+      h += sec("طلبات تأكيد الدفع من البائعين — أكدي الدفع", pendingPc.map(cid => { const c = pcClients.find(x => x.id === Number(cid)); if (!c) return ""; const rest = Number(c.deal_sell || 0) - clientPaidInfo(c).paidSum; return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — الباقي: <strong style="color:#dc2626">${fmt(rest)}</strong> <span class="muted">— البائعة: ${esc(staffName(c.assigned_employee_id))}</span></span><button class="btn small green" type="button" data-payreg="${c.id}">💰 تسجيل الدفع</button> <button class="btn small secondary" type="button" data-payconf="${c.id}" data-seller="${c.assigned_employee_id || ""}" data-cname="${esc(fullName(c))}">تأكيد فقط</button></div>`; }));
     }
   } catch (e) {}
   h += sec("حجوزات بانتظار الدفع — سجلي دفعاتهم", queue.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><button class="btn small green" type="button" data-mq-pay="${b.id}">تسجيل الدفع</button></div>`));
@@ -5199,6 +5203,18 @@ async function renderMissionsAccounting(body) {
       if (sellerId) await notify([sellerId], "payment_confirmed", "المحاسبة أكدت الدفع: الزبون " + (btn.dataset.cname || "") + " — تم الدفع ✓. البيع مؤكد الدفع عند المحاسبة.", null, cid);
       toast("تأكد الدفع عند المحاسبة");
       renderMissions(currentRadarBody());
+    } catch (e) { toast(e.message); }
+  }));
+  body.querySelectorAll("[data-payreg]").forEach(btn => btn.addEventListener("click", async () => {
+    const cid = Number(btn.dataset.payreg);
+    try {
+      const rows = await apiGet("bookings?select=*,clients(first_name,last_name,phone,interest,client_type,deal_sell,assigned_employee_id),payments(amount,cost,receipt_number,recorded_by_id,created_at,method)&client_id=eq." + cid + "&order=created_at.desc&limit=20") || [];
+      const act = rows.filter(x => x.stage !== "cancelled");
+      const b = act.find(x => x.stage === "confirmed") || act[0];
+      if (!b) { toast("هاد الزبون ما عندوش حجز — لازم حجز أولا"); return; }
+      if (!(cacheBookings || []).find(x => x.id === b.id)) cacheBookings.push(b);
+      if (!(cacheClients || []).find(x => x.id === cid)) { const cr = await apiGet("clients?select=*&id=eq." + cid) || []; if (cr.length) { cacheClients = cacheClients || []; cacheClients.push(cr[0]); } }
+      openPaymentModal(b);
     } catch (e) { toast(e.message); }
   }));
   body.querySelectorAll("[data-mq-pay]").forEach(btn => btn.addEventListener("click", async () => {
@@ -6041,6 +6057,7 @@ async function openPaymentModal(b) {
     const cl = (cacheClients || []).find(x => x.id === b.client_id);
     const act = (cacheBookings || []).filter(x => x.client_id === b.client_id && x.stage !== "cancelled");
     if (cl && cl.deal_sell != null && act.length === 1) { const pd = (b.payments || []).reduce((s, p) => s + Number(p.amount), 0); const rest = Number(cl.deal_sell) - pd; if (rest > 0) $("#pay-amount").value = rest; }
+    if (cl) { $("#pay-sell").value = cl.deal_sell != null ? Number(cl.deal_sell) : ""; $("#pay-buy").value = cl.deal_buy != null ? Number(cl.deal_buy) : ""; }
   } catch (e) {}
   openModal("#modal-payment");
   try {
@@ -6060,6 +6077,7 @@ $("#form-payment").addEventListener("submit", async ev => {
       cost: Number($("#pay-cost").value || 0), method: $("#pay-method").value, receipt_number: $("#pay-receipt").value.trim(),
       recorded_by_id: me.id
     });
+    if (b && b.client_id) { try { const cl2 = (cacheClients || []).find(x => x.id === b.client_id); const sv = $("#pay-sell").value === "" ? null : Number($("#pay-sell").value); const bv = $("#pay-buy").value === "" ? null : Number($("#pay-buy").value); const upd = {}; if (sv !== null && (!cl2 || Number(cl2.deal_sell || 0) !== sv)) upd.deal_sell = sv; if (bv !== null && (!cl2 || Number(cl2.deal_buy || 0) !== bv)) upd.deal_buy = bv; if (Object.keys(upd).length) { await apiPatch("clients?id=eq." + b.client_id, upd); if (cl2) Object.assign(cl2, upd); } } catch (e) {} }
     const supplierName = ($("#pay-supplier-other").value || "").trim() || $("#pay-supplier").value;
     if (b) { try { await apiPost("activity_log", { axis: "PAYSUP-" + bookingId, channel: "paysup", log_date: finDateStr(new Date()), activity: supplierName, created_by: me.id }); } catch (e) {} }
     if (b && b.client_id) { try { await apiPost("activity_log", { axis: "PAYCONF-" + b.client_id, channel: "payconf", log_date: finDateStr(new Date()), activity: "confirmed", created_by: me.id }); } catch (e) {} }
@@ -9420,7 +9438,7 @@ function printWin(title, bodyHtml) {
   const w = window.open("", "_blank");
   if (!w) { toast("السماح بالنوافذ المنبثقة لازم للطباعة"); return; }
   w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#111}h1{font-size:19px}h2{font-size:15px;margin-top:18px}table{border-collapse:collapse;width:100%;margin:10px 0}td,th{border:1px solid #999;padding:6px 8px;font-size:13px;text-align:right}.muted{color:#555;font-size:12px}.pre{white-space:pre-wrap;font-size:13px;line-height:1.7}img.hd{max-width:100%}@media print{button{display:none}}
-/* لوحة المؤسسة — المبالغ على سطر واحد (بناء 20261210-2070) */
+/* لوحة المؤسسة — المبالغ على سطر واحد (بناء 20261210-2080) */
 #fin-cards{grid-template-columns:repeat(auto-fit,minmax(185px,1fr))}
 #fin-cards .kpi{padding:16px 8px}
 #fin-cards .kpi .num{font-size:19px;white-space:nowrap;letter-spacing:0}
