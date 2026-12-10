@@ -1809,6 +1809,31 @@ nav.tabs button.active{
   </div>
 </div>
 
+<div id="modal-payedit" class="modal hidden">
+  <div class="box">
+    <h3>تعديل دفعة مسجلة</h3>
+    <form onsubmit="savePayEdit(event)">
+      <p class="muted" id="pe-info"></p>
+      <label class="flabel">المبلغ المدفوع من الزبون (دج)</label>
+      <input id="pe-amount" class="finput" type="number" min="0" step="1" required>
+      <label class="flabel">تكلفة المورد (دج)</label>
+      <input id="pe-cost" class="finput" type="number" min="0" step="1" required>
+      <label class="flabel">طريقة الدفع</label>
+      <select id="pe-method" class="finput">
+        <option value="cash">نقدا — الصندوق</option>
+        <option value="bank">بنك / تحويل</option>
+      </select>
+      <label class="flabel">رقم الوصل</label>
+      <input id="pe-receipt" class="finput" type="text">
+      <div class="form-btns">
+        <button class="btn green" type="submit" id="pe-save">حفظ التعديل</button>
+        <button class="btn secondary" type="button" data-close>إلغاء</button>
+      </div>
+      <p class="muted">التعديل يتحين في كل بلاصة: الصندوق، اللوحة، ملف المورد وملف الزبون.</p>
+    </form>
+  </div>
+</div>
+
 <div id="modal-payment" class="modal hidden">
   <div class="box">
     <h3>تسجيل دفع — وصل الدفع</h3>
@@ -2169,7 +2194,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2060";
+const BUILD_ID = "20261210-2070";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6110,6 +6135,25 @@ async function renderSalaries() {
   await renderPayroll();
   initBulletin();
 }
+function openPayEdit(p) {
+  window.__editPay = p;
+  $("#pe-info").textContent = (p.bookings ? fullName(p.bookings.clients || {}) : "") + " — " + (p.bookings ? p.bookings.service || "" : "");
+  $("#pe-amount").value = Number(p.amount) || 0;
+  $("#pe-cost").value = Number(p.cost) || 0;
+  $("#pe-method").value = p.method || "cash";
+  $("#pe-receipt").value = p.receipt_number || "";
+  openModal("#modal-payedit");
+}
+async function savePayEdit(ev) {
+  ev.preventDefault();
+  const p = window.__editPay; if (!p) return;
+  try {
+    await apiPatch("payments?id=eq." + p.id, { amount: Number($("#pe-amount").value) || 0, cost: Number($("#pe-cost").value) || 0, method: $("#pe-method").value, receipt_number: $("#pe-receipt").value.trim() });
+    toast("تعدلت الدفعة ✅");
+    closeModal($("#pe-save"));
+    renderPayments();
+  } catch (e) { toast(e.message); }
+}
 async function renderPayments() {
   { const cbS = document.getElementById("tab-cashbox"); if (cbS) { cbS.classList.add("tabview"); if (typeof currentTab === "undefined" || currentTab !== "cashbox") cbS.classList.add("hidden"); const nt = document.getElementById("tab-notifications"); if (nt && nt.parentElement && (cbS.parentElement !== nt.parentElement || cbS.previousElementSibling !== nt)) nt.after(cbS); } }
   if (typeof renderSellerIcons === "function") renderSellerIcons().catch(() => {});
@@ -6129,10 +6173,15 @@ async function renderPayments() {
       <span class="money">${fmt(p.amount)}</span>
       <span class="muted">${esc(METHOD_LABEL[p.method] || "نقدا")} — وصل <span class="ltr">${esc(p.receipt_number)}</span> — ${esc(staffName(p.recorded_by_id))}</span>
       <button class="btn small secondary" type="button" data-receipt="${p.id}">الوصل</button>
+      ${canAccount() || p.recorded_by_id === me.id ? `<button class="btn small" type="button" data-payedit="${p.id}">تعديل</button>` : ""}
     </div>`).join("") : "<p class='muted'>لا توجد دفعات بعد.</p>";
   $$("#payments-recent [data-receipt]").forEach(btn => btn.addEventListener("click", () => {
     const p = cachePayments.find(x => x.id === Number(btn.dataset.receipt));
     if (p) { const fb = (cacheBookings || []).find(x => x.id === p.booking_id); openReceipt(p, fb || p.bookings || {}); }
+  }));
+  $$("#payments-recent [data-payedit]").forEach(btn => btn.addEventListener("click", () => {
+    const p = cachePayments.find(x => x.id === Number(btn.dataset.payedit));
+    if (p) openPayEdit(p);
   }));
   if (canAccount()) { renderInvoices(); renderDebts(); renderFinReportStatus(); renderAccountingHub(); renderIncomeStatement(); }
   const finBox = $("#fin-dash");
@@ -9371,7 +9420,7 @@ function printWin(title, bodyHtml) {
   const w = window.open("", "_blank");
   if (!w) { toast("السماح بالنوافذ المنبثقة لازم للطباعة"); return; }
   w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#111}h1{font-size:19px}h2{font-size:15px;margin-top:18px}table{border-collapse:collapse;width:100%;margin:10px 0}td,th{border:1px solid #999;padding:6px 8px;font-size:13px;text-align:right}.muted{color:#555;font-size:12px}.pre{white-space:pre-wrap;font-size:13px;line-height:1.7}img.hd{max-width:100%}@media print{button{display:none}}
-/* لوحة المؤسسة — المبالغ على سطر واحد (بناء 20261210-2060) */
+/* لوحة المؤسسة — المبالغ على سطر واحد (بناء 20261210-2070) */
 #fin-cards{grid-template-columns:repeat(auto-fit,minmax(185px,1fr))}
 #fin-cards .kpi{padding:16px 8px}
 #fin-cards .kpi .num{font-size:19px;white-space:nowrap;letter-spacing:0}
