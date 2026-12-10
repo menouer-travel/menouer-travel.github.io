@@ -1098,7 +1098,10 @@ nav.tabs button.active{
     <!-- الإشعارات -->
     <section id="tab-notifications" class="tabview hidden">
       <h2 class="viewtitle">إشعارات ورسائل</h2>
-      <div class="card">
+      <div id="notif-doors"><div class="card"><p class="muted">جارٍ تصنيف الإشعارات…</p></div></div>
+      <details class="card">
+        <summary style="cursor:pointer;font-weight:800">⚙️ تنبيهات الهاتف والصوت</summary>
+        <div style="margin-top:10px">
         <div class="rowline">
           <span class="grow">تنبيهات الهاتف: صوت واهتزاز عند وصول إشعار جديد، وعدد غير المقروءة على أيقونة التطبيق.</span>
           <button class="btn small" id="btn-notif-enable" type="button">تفعيل تنبيهات الهاتف</button>
@@ -1109,8 +1112,8 @@ nav.tabs button.active{
           <button class="btn small secondary" id="btn-style-silent" type="button">🔕 صامت — يظهر فقط</button>
         </div>
         <p class="muted" style="margin:8px 0 0">لتثبيت المنصة كتطبيق بأيقونة على شاشة الهاتف: من قائمة المتصفح اختار «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</p>
-      </div>
-      <button class="btn secondary block" id="btn-read-all" type="button" style="margin-bottom:12px">تعليم الكل كمقروء</button>
+        </div>
+      </details>
       <div class="card" id="msgs-card">
         <h3 style="margin-top:0">📨 رسائل الفريق — الواردة والمرسلة</h3>
         <div id="msgs-list"><p class="muted">جارٍ التحميل…</p></div>
@@ -2204,7 +2207,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2120";
+const BUILD_ID = "20261210-2130";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2379,7 +2382,7 @@ $("#btn-settings") && $("#btn-settings").addEventListener("click", () => {
   openModal("#modal-settings");
 });
 /* بناء 2120 — زر إشعارات أحمر ثابت في الرأس (طلب صابر 2026-12-10): يفتح تبويب الإشعارات مباشرة، والعدد يتحدث مع refreshNotifBadge كل دقيقة. */
-$("#btn-notifications") && $("#btn-notifications").addEventListener("click", () => switchTab("notifications"));
+$("#btn-notifications") && $("#btn-notifications").addEventListener("click", () => { window._notifCat = ""; switchTab("notifications"); });
 $("#set-changepin") && $("#set-changepin").addEventListener("click", () => { const m = $("#modal-settings"); if (m) m.classList.add("hidden"); const b = $("#btn-changepin"); if (b) b.click(); });
 $("#set-link") && $("#set-link").addEventListener("click", () => { renderHomeLink(); const c = document.getElementById("home-link-card"); if (c) c.scrollIntoView({ behavior: "smooth" }); });
 $("#war-send") && $("#war-send").addEventListener("click", () => {
@@ -7920,7 +7923,24 @@ async function notifWaBadges(rows) {
   } catch (e) {}
   return map;
 }
+/* بناء 2130 — طلب صابر 2026-12-10: أيقونة الإشعارات تفتح ثلاثة أبواب
+   موجهة (الجودة / الموظفون / الزبائن)، ماشي قائمة مخلوطة. */
+const NOTIF_CATS = {
+  quality:   { icon: "❓", title: "إشعارات الجودة", sub: "ISO · الأسئلة · التصعيدات · النظام", color: "#7c3aed" },
+  employees: { icon: "👥", title: "إشعارات الموظفين", sub: "الحضور · المهام · الرسائل · التكوين", color: "#0f766e" },
+  clients:   { icon: "🤝", title: "إشعارات الزبائن", sub: "الزبائن · الحجوزات · الدفع · الصفقات", color: "#15803d" }
+};
+function notifCategory(n) {
+  const t = String((n && n.type) || "").toLowerCase();
+  if (["quality_question", "iso_escalation", "iso_director", "accounting_directive"].includes(t) || t.includes("iso") || t.includes("quality")) return "quality";
+  if (["attendance_alert", "attendance_watch", "task_reminder", "message", "message_sent", "message_escalation", "urgent_reassign", "team_watch_urgent", "training", "hr_summary", "hr_proposal", "salary_update", "recruitment", "report", "discipline"].includes(t) || /attendance|salary|training|recruit|hr_|task|message|report/.test(t)) return "employees";
+  if ((n && (n.client_id || n.booking_id)) || /client|booking|flyntrips|winback|followup|tender|dead|departure|search|revival|umrah|robot|payment|debt|unpaid/.test(t)) return "clients";
+  return "quality";
+}
 async function renderNotifications() {
+  const _cat = window._notifCat || "";
+  const _msgsCard = document.getElementById("msgs-card");
+  if (_msgsCard) _msgsCard.style.display = _cat === "employees" ? "" : "none";
   try {
     const allrows = await apiGet("notifications?select=*&type=in.(message,message_sent)&order=created_at.desc&limit=600") || [];
     const ml = $("#msgs-list");
@@ -7968,14 +7988,37 @@ async function renderNotifications() {
       }));
     }
   } catch (e) {}
-  const allN = (await apiGet("notifications?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=100") || []).filter(n => n.type !== "message" && n.type !== "message_sent");
+  const unreadN = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&is_read=eq.false&order=created_at.desc&limit=1000") || [];
   const showRead = !!window._notifShowRead;
-  const readCount = allN.filter(n => n.is_read).length;
-  const rows = showRead ? allN : allN.filter(n => !n.is_read);
+  const readN = showRead ? (await apiGet("notifications?select=*&employee_id=eq." + me.id + "&is_read=eq.true&order=created_at.desc&limit=300") || []) : [];
+  const _counts = { quality: 0, employees: 0, clients: 0 };
+  unreadN.forEach(n => { _counts[notifCategory(n)]++; });
+  const _doors = document.getElementById("notif-doors");
+  if (_doors) {
+    _doors.innerHTML = `<div class="card" style="border:1.5px solid var(--violet,#7c3aed)">
+      <h3 style="margin-top:0">🔔 عندك ${unreadN.length} إشعار غير مقروء — اختار باباً وادخل</h3>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px">` +
+      Object.keys(NOTIF_CATS).map(k => { const c = NOTIF_CATS[k]; const sel = _cat === k;
+        return `<button type="button" data-notif-cat="${k}" style="text-align:right;cursor:pointer;background:${sel ? c.color : "#fff"};color:${sel ? "#fff" : "inherit"};border:2px solid ${c.color};border-radius:16px;padding:16px 14px;box-shadow:0 2px 8px rgba(0,0,0,.07)">
+          <div style="font-size:28px;line-height:1">${c.icon}</div>
+          <div style="font-weight:900;font-size:17px;margin-top:8px">${c.title}</div>
+          <div style="margin-top:7px"><span style="display:inline-block;background:#dc2626;color:#fff;border-radius:999px;min-width:38px;text-align:center;padding:2px 10px;font-weight:900;font-size:18px">${_counts[k]}</span> <span style="font-size:12px;opacity:.82">غير مقروء</span></div>
+          <div style="font-size:12px;opacity:.78;margin-top:7px">${c.sub}</div>
+        </button>`; }).join("") + `</div></div>`;
+    _doors.querySelectorAll("[data-notif-cat]").forEach(b => b.addEventListener("click", () => {
+      window._notifCat = b.dataset.notifCat;
+      renderNotifications().then(() => { const l = document.getElementById("notifications-list"); if (l) l.scrollIntoView({ behavior: "smooth", block: "start" }); });
+    }));
+  }
+  const rows = _cat ? unreadN.concat(readN).filter(n => notifCategory(n) === _cat && n.type !== "message" && n.type !== "message_sent") : [];
+  const readCount = rows.filter(n => n.is_read).length;
   const _cPhones = await notifClientPhones(rows);
   const _waB = await notifWaBadges(rows);
-  const head = `<div style="margin-bottom:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn small secondary" type="button" id="btn-show-read">${showRead ? "إخفاء المقروءة" : "عرض المقروءة (" + readCount + ")"}</button><button class="btn small green" type="button" id="btn-read-all">✔️ قراءة كل الإشعارات</button></div>`;
-  $("#notifications-list").innerHTML = head + (rows.length ? rows.map(n => `
+  const head = !_cat
+    ? `<div class="empty">👆 اختار الجودة، الموظفين، ولا الزبائن — وكل باب يبين غير إشعاراتو.</div>`
+    : `<div class="card" style="border-right:5px solid ${NOTIF_CATS[_cat].color}"><h3 style="margin:0">${NOTIF_CATS[_cat].icon} ${NOTIF_CATS[_cat].title} — ${_counts[_cat]} غير مقروء</h3>
+       <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn small secondary" type="button" id="btn-show-read">${showRead ? "إخفاء المقروءة (" + readCount + ")" : "عرض المقروءة"}</button>${_counts[_cat] ? `<button class="btn small green" type="button" id="btn-read-cat">✔️ قراءة إشعارات هذا الباب برك</button>` : ""}</div></div>`;
+  $("#notifications-list").innerHTML = head + (!_cat ? "" : rows.length ? rows.map(n => `
     <div class="card ${n.is_read ? "" : "notif-unread"}" data-read="${n.is_read ? "1" : "0"}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer" data-ntoggle="${n.id}">
         <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70%">${esc(String(n.message || "").split("\n")[0].slice(0, 70))}</div>
@@ -8017,7 +8060,17 @@ async function renderNotifications() {
     try { await apiPatch("notifications?id=eq." + nid, { is_read: true }); if (typeof refreshNotifBadge === "function") refreshNotifBadge(); } catch (err) {}
   }));
   const srb = document.getElementById("btn-show-read"); if (srb) srb.addEventListener("click", () => { window._notifShowRead = !window._notifShowRead; renderNotifications(); });
-  const rab = document.getElementById("btn-read-all"); if (rab) rab.addEventListener("click", async () => { try { await apiPatch("notifications?employee_id=eq." + me.id + "&is_read=eq.false", { is_read: true }); toast("تمت قراءة كل الإشعارات ✔"); if (typeof refreshNotifBadge === "function") refreshNotifBadge(); renderNotifications(); } catch (e) { toast(e.message); } });
+  const rab = document.getElementById("btn-read-cat"); if (rab) rab.addEventListener("click", async () => {
+    const ids = unreadN.filter(n => notifCategory(n) === _cat).map(n => n.id);
+    if (!ids.length) return;
+    if (!confirm("نعلم " + ids.length + " إشعار في باب «" + NOTIF_CATS[_cat].title + "» كمقروء؟ الأبواب الأخرى ما تتمسش.")) return;
+    try {
+      for (let i = 0; i < ids.length; i += 100) await apiPatch("notifications?id=in.(" + ids.slice(i, i + 100).join(",") + ")", { is_read: true });
+      toast("تمت قراءة إشعارات هذا الباب ✔");
+      if (typeof refreshNotifBadge === "function") refreshNotifBadge();
+      renderNotifications();
+    } catch (e) { toast(e.message); }
+  });
   $$("[data-hr-reply]").forEach(b => b.addEventListener("click", () => { const wrap = b.closest("div"); const box = wrap ? wrap.querySelector('[id^="hrreplybox-"]') : null; if (box) box.classList.toggle("hidden"); }));
   $$("[data-hr-replysend]").forEach(b => b.addEventListener("click", async () => {
     const nid = b.dataset.hrReplysend;
