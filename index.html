@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2050";
+const BUILD_ID = "20261210-2060";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6581,7 +6581,7 @@ function finInRange(iso) {
   return true;
 }
 function finCard(icon, label, value, sub) {
-  return `<div class="kpi"><div class="ic">${FIN_ICONS[icon] || ""}</div><div class="num">${fmt(value)}</div><div class="lbl">${label}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
+  return `<div class="kpi"><div class="ic">${FIN_ICONS[icon] || ""}</div><div class="num" style="white-space:nowrap;font-size:19px">${fmt(value)}</div><div class="lbl">${label}</div>${sub ? `<div class="sub">${sub}</div>` : ""}</div>`;
 }
 function finWide(icon, label, inner) {
   return `<div class="kpi wide"><div class="ic">${FIN_ICONS[icon] || ""}</div><div class="lbl" style="font-size:14.5px; font-weight:700">${label}</div>${inner}</div>`;
@@ -6644,8 +6644,8 @@ function renderFinance() {
   const expTotal = expCash + expBank;
     const net = profit - expTotal;
     const hero = `<div class="kpi wide" style="border:2px solid ${net >= 0 ? "#16a34a" : "#dc2626"};background:${net >= 0 ? "#f0fdf4" : "#fef2f2"}"><div class="lbl" style="font-size:15.5px;font-weight:800">🏛 النتيجة العامة للمؤسسة — صافي الربح بعد الأعباء</div><div class="num" style="font-size:36px;margin:6px 0;color:${net >= 0 ? "#15803d" : "#b91c1c"}">${fmt(net)}</div><div class="sub">مجموع الأرباح ${fmt(profit)} − مجموع الأعباء ${fmt(expTotal)} · في الفترة المختارة</div></div>`;
-    const uncollected = `<div class="kpi"><div class="ic">${FIN_ICONS.receipt || ""}</div><div class="num" id="fin-uncollected-num">…</div><div class="lbl">مبالغ غير محصلة من الزبائن</div><div class="sub" id="fin-uncollected-sub">حجوزات مؤكدة وباقي غير محصل</div></div>`;
-    const agency = `<div class="kpi"><div class="ic">${FIN_ICONS.bank || ""}</div><div class="num" id="fin-agency-num">…</div><div class="lbl">رصيد حساب الوكالة</div><div class="sub">أرباح محققة + تمويلات − أعباء الوكالة · كل الوقت</div></div>`;
+    const uncollected = `<div class="kpi"><div class="ic">${FIN_ICONS.receipt || ""}</div><div class="num" id="fin-uncollected-num" style="white-space:nowrap;font-size:19px">…</div><div class="lbl">مبالغ غير محصلة من الزبائن</div><div class="sub" id="fin-uncollected-sub">حجوزات مؤكدة وباقي غير محصل</div></div>`;
+    const agency = `<div class="kpi"><div class="ic">${FIN_ICONS.bank || ""}</div><div class="num" id="fin-agency-num" style="white-space:nowrap;font-size:19px">…</div><div class="lbl">رصيد حساب الوكالة</div><div class="sub">أرباح محققة + تمويلات − أعباء الوكالة · كل الوقت</div></div>`;
     const expTable = `<table class="btable"><tr><td>مجموع الأعباء</td><td class="money">${fmt(expTotal)}</td></tr><tr><td>أعباء مباشرة — مرتبطة بالنشاط والمبيعات</td><td class="money">${fmt(expDirect)}</td></tr><tr><td>أعباء غير مباشرة — كراء، اتصالات، تشغيل...</td><td class="money">${fmt(expIndirect)}</td></tr><tr><td>منها نقدا</td><td class="money">${fmt(expCash)}</td></tr><tr><td>منها بنك</td><td class="money">${fmt(expBank)}</td></tr></table>`;
     $("#fin-cards").innerHTML =
       hero +
@@ -9371,8 +9371,8 @@ function printWin(title, bodyHtml) {
   const w = window.open("", "_blank");
   if (!w) { toast("السماح بالنوافذ المنبثقة لازم للطباعة"); return; }
   w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#111}h1{font-size:19px}h2{font-size:15px;margin-top:18px}table{border-collapse:collapse;width:100%;margin:10px 0}td,th{border:1px solid #999;padding:6px 8px;font-size:13px;text-align:right}.muted{color:#555;font-size:12px}.pre{white-space:pre-wrap;font-size:13px;line-height:1.7}img.hd{max-width:100%}@media print{button{display:none}}
-/* لوحة المؤسسة — المبالغ على سطر واحد (بناء 20261210-2050) */
-#fin-cards{grid-template-columns:repeat(auto-fit,minmax(178px,1fr))}
+/* لوحة المؤسسة — المبالغ على سطر واحد (بناء 20261210-2060) */
+#fin-cards{grid-template-columns:repeat(auto-fit,minmax(185px,1fr))}
 #fin-cards .kpi{padding:16px 8px}
 #fin-cards .kpi .num{font-size:19px;white-space:nowrap;letter-spacing:0}
 #fin-cards .kpi.wide .num{white-space:nowrap}
