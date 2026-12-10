@@ -2207,7 +2207,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2130";
+const BUILD_ID = "20261210-2140";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -8097,7 +8097,7 @@ async function renderNotifications() {
     } catch (e) { toast(e.message); }
   }));
 }
-$("#btn-read-all").addEventListener("click", async () => {
+$("#btn-read-all") && $("#btn-read-all").addEventListener("click", async () => {
   try {
     await apiPatch("notifications?employee_id=eq." + me.id + "&is_read=eq.false", { is_read: true });
     renderNotifications(); refreshNotifBadge();
