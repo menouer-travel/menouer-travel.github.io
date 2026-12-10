@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2020";
+const BUILD_ID = "20261210-2030";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7575,6 +7575,7 @@ async function renderTraining() {
             <label>${F[3]}</label><input class="finput" id="tr-bag" type="text" placeholder="…">
             <label>لماذا اخترت هذا الخيار؟</label><textarea class="finput" id="tr-note" rows="2" placeholder="الأرخص / الأسرع / الأريح…"></textarea>
             <label>إرفاق مطبوعة الحجز (صورة أو PDF) — التمرين يتقيّم على المطبوعة</label><input class="finput" id="tr-file" type="file" accept="image/*,.pdf">
+            <div id="tr-ocr" class="muted" style="margin-top:6px"></div>
             <div class="form-btns"><button class="btn green" type="button" id="tr-submit">✔️ أنهيت — أرسل للتقييم الآلي</button></div>
             <div id="tr-result" style="margin-top:8px"></div>
           </div>
@@ -7584,6 +7585,33 @@ async function renderTraining() {
           $$("#training-body [data-tr-pick]").forEach(b => b.addEventListener("click", () => { window._trPick = Number(b.dataset.trPick); renderTraining(); setTimeout(() => { const ws = $("#tr-workspace"); if (ws) ws.scrollIntoView({ behavior: "smooth", block: "start" }); }, 450); }));
           const sb = $("#tr-start"); if (!sb) return;
           sb.addEventListener("click", () => { window._trStart = Date.now(); $("#tr-form").classList.remove("hidden"); sb.classList.add("hidden"); const ws = $("#tr-workspace"); if (ws) ws.scrollIntoView({ behavior: "smooth", block: "start" }); });
+          const fi = $("#tr-file");
+          if (fi) fi.addEventListener("change", async () => {
+            const f = fi.files && fi.files[0]; if (!f) return;
+            const st = $("#tr-ocr"); const set = (id, v) => { const el = $(id); if (el && v !== null && v !== undefined && v !== "") { el.value = v; el.style.background = "#e8f7ee"; } };
+            const load = (src) => new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = src; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
+            try {
+              if (st) st.textContent = "🤖 جاري قراءة المطبوعة وتعبئة الخانات آلياً…";
+              if (!window.Tesseract) await load("https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js");
+              let src = f;
+              if (/pdf$/i.test(f.type) || /\.pdf$/i.test(f.name)) {
+                if (!window.pdfjsLib) { await load("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"); window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"; }
+                const buf = await f.arrayBuffer(); const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+                const page = await pdf.getPage(1); const vp = page.getViewport({ scale: 2 }); const cv = document.createElement("canvas"); cv.width = vp.width; cv.height = vp.height;
+                await page.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise; src = cv;
+              }
+              const { data } = await window.Tesseract.recognize(src, "fra+eng");
+              const tx = (data.text || "").replace(/\s+/g, " ");
+              const nums = [...tx.matchAll(/(\d{1,3}(?:[ .]\d{3})+|\d{4,6})\s*(?:DA|DZD|دج)/gi)].map(m => Number(m[1].replace(/[ .]/g, ""))).filter(n => n > 500 && n < 2000000);
+              if (nums.length) set("#tr-price", Math.max(...nums));
+              const dm = tx.match(/(\d{1,2})\s*h\s*([0-5]\d)?/i); if (dm) set("#tr-dur", dm[1] + "h" + (dm[2] ? dm[2] : "00"));
+              if (/direct|non[ -]?stop|sans escale/i.test(tx)) set("#tr-stops", 0);
+              else { const sm = tx.match(/(\d)\s*(?:escale|stop)/i); if (sm) set("#tr-stops", sm[1]); }
+              const bm = tx.match(/(\d{1,2})\s*(?:kg|kgs|kilo)/i) || tx.match(/(\d)\s*PC/i) || tx.match(/(\d{1,2})K\b/);
+              if (bm) set("#tr-bag", bm[0].toUpperCase().replace(/\s+/g, ""));
+              if (st) st.textContent = "🤖 تعبّأت الخانات آلياً من المطبوعة — راجعي الأرقام وصححي إذا لزم، وجاوبي بنفسك على «لماذا اخترت هذا الخيار؟».";
+            } catch (e) { if (st) st.textContent = "⚠️ ما قدرتش نقرا المطبوعة آلياً — عمّري الخانات يدوياً كيف العادة."; }
+          });
           const sub = $("#tr-submit"); if (!sub) return;
           sub.addEventListener("click", async () => {
             const price = Number(($("#tr-price") || {}).value || 0);
