@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-1960";
+const BUILD_ID = "20261210-1970";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7251,6 +7251,28 @@ function trPaperCard(p, title) {
   if (p.note) h += `<p class="muted">${esc(p.note)}</p>`;
   return h + "</div>";
 }
+
+function trUnifiedList(results, title, withBtn) {
+  const byKey = new Map(); const hist = new Map();
+  for (const r of results) { const k = r.track + "-" + r.ex; byKey.set(k, r); if (!hist.has(k)) hist.set(k, []); hist.get(k).push(r); }
+  const ok = [], pend = [], ko = [], redone = [];
+  for (const [k, r] of byKey) { const hadKo = (hist.get(k) || []).some(x => x.status === "ko");
+    if (r.status === "ok") (hadKo ? redone : ok).push(r); else if (r.status === "pending") pend.push(r); else if (r.status === "ko") ko.push(r); }
+  const row = r => { const e = trExercises(r.track).find(x => x.n === r.ex); return `<div class="rowline"><span class="grow"><strong>تمرين ${r.ex}</strong> — ${esc(e ? e.task.slice(0, 70) : "")}</span>${r.status === "ok" ? `<span class="badge b-ok">✅ ${r.final}/20</span>` : r.status === "pending" ? `<span class="badge b-warn">🟡 آلي ${r.auto}/10</span>` : `<span class="badge b-canc">🔴 يعاد</span>`}</div>`; };
+  const sec = (t, arr) => arr.length ? `<div style="margin-top:8px"><strong>${t} (${arr.length})</strong></div>` + arr.slice(0, 15).map(row).join("") + (arr.length > 15 ? `<div class="muted">…و ${arr.length - 15} أخرى في تبويب التكوين</div>` : "") : "";
+  return `<div class="card"><h3>${title}</h3>`
+    + (withBtn ? `<p><a class="btn green" style="display:inline-block;text-decoration:none" href="${CORR}" target="_blank" rel="noopener">🔧 تصحيح التمارين — الأخطاء والبدائل الأحسن (PDF)</a></p>` : "")
+    + sec("✅ المنجزة المؤكدة", ok) + sec("🟡 في انتظار تأكيد المدرب", pend) + sec("🔁 أعيدت وتصححت", redone) + sec("🔴 الأخطاء — منتظرة الإعادة", ko)
+    + ((!ok.length && !pend.length && !ko.length && !redone.length) ? "<p class='muted'>ما زال ما كاين حتى تمرين مسجل.</p>" : "")
+    + "</div>";
+}
+async function renderHomeTraineeCard() {
+  if (!me || (Number(me.id) !== 1 && Number(me.id) !== 13)) return;
+  const home = document.getElementById("tab-home"); if (!home) return;
+  let box = document.getElementById("home-trainee-card");
+  if (!box) { box = document.createElement("div"); box.id = "home-trainee-card"; home.insertBefore(box, home.firstChild); }
+  try { const res = await trLoadResults(14); box.innerHTML = trUnifiedList(res, "🎓 المتربصة حواء — تمارينها في قائمة واحدة", false); } catch (e) {}
+}
 async function renderTraineeHome() {
   const home = document.getElementById("tab-home"); if (!home) return;
   [...home.children].forEach(ch => { if (ch.id !== "tab-notifications" && ch.id !== "trainee-home-card") ch.style.display = "none"; });
@@ -7267,9 +7289,10 @@ async function renderTraineeHome() {
     <h3 style="margin:4px 0">مرحباً ${esc(me.name)} — هذا حساب التربص تاعك</h3>
     <p class="muted">مسار موجه وواضح: التذاكر ثم الفنادق ثم البرامج والرحلات ثم استقبال الزبائن. كل مرحلة تتفتح آلياً كي تكمل اللي قبلها وتجتاز بوابة العبور.</p>
     <div style="font-size:15px;margin:8px 0">🎯 أنجزت <strong>${doneAll}</strong> من <strong>${total}</strong> تمرين · ⭐ نقاطي المؤكدة: <strong>${pts}</strong></div>
+    <div class="muted">⏳ بالإيقاع المطلوب (10 تمارين في اليوم): باقي لك حوالي <strong>${Math.ceil((total - doneAll) / 10)}</strong> يوم من التمارين باش تكملي المسارات الثلاثة وتوصلي لمرحلة استقبال الزبائن.</div>
     <button class="btn green" type="button" onclick="switchTab('training')">▶️ ابدأ / كمل التكوين</button>
     ${perms.clients_stage ? "<p style='margin-top:8px'>🤝 مرحلة استقبال الزبائن مفعلة لك — تلقاها في تبويب «الزبائن».</p>" : ""}
-  </div>` + trStageMap(results, perms);
+  </div>` + trStageMap(results, perms) + trUnifiedList(results, "📋 قائمتي الموحدة — وين وصلت ووين غلطت", true);
 }
 async function renderTraining() {
   const box = $("#training-body"); if (!box) return;
@@ -8013,6 +8036,7 @@ function homeCollapse() {
 }
 async function renderHome() {
   if ((me.permissions || {}).training_trainee) { await renderTraineeHome(); return; }
+  renderHomeTraineeCard().catch(() => {});
   { const nS = document.getElementById("tab-notifications"); if (nS) { nS.classList.add("tabview"); if (typeof currentTab === "undefined" || currentTab !== "notifications") nS.classList.add("hidden"); const rq = document.getElementById("tab-requests"); if (rq && rq.parentElement && (nS.parentElement !== rq.parentElement || nS.previousElementSibling !== rq)) rq.after(nS); } const hc = document.getElementById("home-notifs-card"); if (hc) hc.style.display = ""; }
   bindHomePeriod();
   initHomeMsg();
