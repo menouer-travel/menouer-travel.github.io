@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-1990";
+const BUILD_ID = "20261210-2000";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6672,15 +6672,158 @@ function supplierReceiptHtml(p) {
     "<p style=\"margin-top:12px;font-size:13px\">هذا الوصل يثبت أن الوكالة سددت تكلفة هذه الخدمة للمورد.</p>" +
     "<div style=\"display:flex;justify-content:space-between;margin-top:34px\"><span>المحاسبة — الإمضاء: ........................</span><span>المدير — مصادقة: ........................</span></div></div>";
 }
+/* ===== ملف المورد — مستحقات وتسديدات ومقارنة وضعيات (بناء 20261210-2000) ===== */
+let SUPLED = { view: "list", supplier: null, key: null, from: "", to: "", status: "all" };
+function supKey(name) { return (name || "").trim().toLowerCase().replace(/[^a-z0-9\u0600-\u06FF]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "inconnu"; }
+async function supUploadFile(file, folder) {
+  const safe = (file.name || "file").replace(/[^A-Za-z0-9._-]+/g, "_");
+  const path = folder + "/" + Date.now() + "-" + safe;
+  const up = await fetch(SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/company-docs/" + path, { method: "POST", headers: { "apikey": SUPABASE_ANON_KEY, "Authorization": "Bearer " + SUPABASE_ANON_KEY, "Content-Type": file.type || "application/octet-stream", "x-upsert": "true" }, body: file });
+  if (!up.ok) throw new Error("فشل رفع الملف — عاودوا المحاولة");
+  return SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/public/company-docs/" + path;
+}
+async function loadSupplierLedger() {
+  const pays = (await apiGet("payments?select=id,amount,cost,method,created_at,receipt_number,booking_id,bookings(service,specialty,stage,client_id,created_by_id,clients(first_name,last_name))&order=created_at.asc&limit=1000") || []).filter(p => Number(p.cost) > 0);
+  const supRows = (await apiGet("activity_log?select=axis,activity&channel=eq.paysup&limit=1000") || []);
+  const supByBooking = {}; supRows.forEach(r => { const bid = Number(String(r.axis).replace("PAYSUP-", "")); if (bid) supByBooking[bid] = r.activity; });
+  const ops = pays.filter(p => p.bookings && p.bookings.stage === "confirmed").map(p => {
+    const nm = supByBooking[p.booking_id] || (/flyntrips|فلاين/i.test((p.bookings || {}).service || "") ? "flyntrips" : "مورد غير محدد");
+    return Object.assign({}, p, { supplier: nm, skey: supKey(nm) });
+  });
+  const parse = rows => rows.map(r => { try { const o = JSON.parse(r.activity); o._id = r.id; return o; } catch (e) { return null; } }).filter(Boolean);
+  const registry = parse(await apiGet("activity_log?select=id,activity&axis=eq.SUPREG&limit=100") || []);
+  const settlements = parse(await apiGet("activity_log?select=id,activity&channel=eq.suppay&order=id.asc&limit=500") || []);
+  const statements = parse(await apiGet("activity_log?select=id,activity&channel=eq.supstate&order=id.desc&limit=100") || []);
+  return { ops, registry, settlements, statements };
+}
+function supGroups(data) {
+  const g = {};
+  const ensure = (name, key) => { if (!g[key]) g[key] = { name: name, key: key, ops: [], sett: [], due: 0, paid: 0, rest: 0 }; return g[key]; };
+  data.registry.forEach(r => ensure(r.name, r.key || supKey(r.name)));
+  data.ops.forEach(o => ensure(o.supplier, o.skey).ops.push(o));
+  data.settlements.forEach(s => ensure(s.supplier, s.key || supKey(s.supplier)).sett.push(s));
+  Object.values(g).forEach(gr => {
+    gr.ops.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+    let pool = gr.sett.reduce((s, x) => s + Number(x.amount || 0), 0);
+    gr.ops.forEach(o => { const c = Number(o.cost) || 0; const pd = Math.min(pool, c); o._paid = pd; o._rest = c - pd; pool -= pd; });
+    gr.due = gr.ops.reduce((s, o) => s + (Number(o.cost) || 0), 0);
+    gr.paid = gr.sett.reduce((s, x) => s + Number(x.amount || 0), 0);
+    gr.rest = gr.due - gr.paid;
+  });
+  return g;
+}
 async function renderSupplierPayments() {
   const box = $("#supp-pays"); if (!box) return;
   try {
-    const rows = (await apiGet("payments?select=id,amount,cost,method,created_at,receipt_number,bookings(service,clients(first_name,last_name))&order=created_at.desc&limit=1000") || []).filter(p => Number(p.cost) > 0);
-    window.__supPays = rows;
-    box.innerHTML = rows.length ? rows.map((p, i) => "<div class=\"rowline\" style=\"padding:10px 0;border-bottom:2px solid var(--border)\"><span class=\"muted ltr\">" + esc(String(p.created_at).slice(0, 10)) + "</span><span class=\"grow\">" + esc(((p.bookings || {}).service || "خدمة")) + (p.bookings && p.bookings.clients ? " — " + esc(fullName(p.bookings.clients)) : "") + "</span><span class=\"badge\">" + (p.method === "bank" ? "بنك/تحويل" : "نقدا") + "</span><strong>" + fmt(Number(p.cost)) + "</strong><button class=\"btn small secondary\" type=\"button\" data-suprec=\"" + i + "\">🧾 وصل الدفع</button></div>").join("") : "<p class='muted'>ما كاش تسديدات موردين مسجلة.</p>";
-    $$("#supp-pays [data-suprec]").forEach(btn => btn.addEventListener("click", () => { const p = (window.__supPays || [])[Number(btn.dataset.suprec)]; if (p) openPrintDoc("وصل تسديد مورد", supplierReceiptHtml(p)); }));
-  } catch (e) { box.innerHTML = "<p class='muted'>تسديدات الموردين ما تحملتش.</p>"; }
+    const data = await loadSupplierLedger();
+    window.__supData = data;
+    const groups = supGroups(data); window.__supGroups = groups;
+    const sel = $("#pay-supplier");
+    if (sel) Object.values(groups).forEach(gr => { if (![...sel.options].some(o => o.value === gr.name)) { const op = document.createElement("option"); op.value = gr.name; op.textContent = gr.name; sel.appendChild(op); } });
+    if (SUPLED.view === "detail" && SUPLED.key && groups[SUPLED.key]) { box.innerHTML = supDetailHtml(groups[SUPLED.key], data); supBindDetail(groups[SUPLED.key]); }
+    else { SUPLED.view = "list"; box.innerHTML = supListHtml(groups); supBindList(); }
+  } catch (e) { box.innerHTML = "<p class='muted'>سجل الموردين ما تحملش.</p>"; }
 }
+function supListHtml(groups) {
+  const list = Object.values(groups).sort((a, b) => b.rest - a.rest);
+  let h = "<div style='display:flex;justify-content:space-between;align-items:center;margin:6px 0'><strong>📇 ملف المورد — اختر موردا لعرض عملياته وتسديداته</strong><button type='button' class='btn small' onclick='supToggleAdd()'>+ إضافة مورد</button></div>";
+  h += "<div id='sup-add' class='hidden'><form onsubmit='supAddSupplier(event)'><div class='row'><div><label class='flabel'>اسم المورد *</label><input id='sup-name' class='finput' required></div><div><label class='flabel'>النوع</label><select id='sup-type' class='finput'><option>تذاكر</option><option>فنادق</option><option>نقل</option><option>خدمات</option><option>أخرى</option></select></div><div><label class='flabel'>دورة الدفع (يوم)</label><input id='sup-cycle' class='finput' type='number' value='15' min='1'></div><div><label class='flabel'>الهاتف</label><input id='sup-phone' class='finput'></div></div><button class='btn green' type='submit'>حفظ المورد</button></form></div>";
+  if (!list.length) h += "<p class='muted'>ما كاش موردين مسجلين بعد.</p>";
+  h += list.map(gr => "<div class='rowline' style='padding:12px 0;border-bottom:2px solid var(--border)'><span class='grow'><strong style='font-size:16px'>🏢 " + esc(gr.name) + "</strong><br><span class='muted'>" + gr.ops.length + " عملية مؤكدة · المستحق " + fmt(gr.due) + " · المسدد " + fmt(gr.paid) + "</span></span><span class='badge " + (gr.rest > 0 ? "b-over" : "b-paid") + "'>الباقي: " + fmt(gr.rest) + "</span><button type='button' class='btn small' onclick='supOpenSupplier(\"" + gr.key + "\")'>فتح الملف 📂</button></div>").join("");
+  return h;
+}
+function supBindList() {}
+function supToggleAdd() { const f = $("#sup-add"); if (f) f.classList.toggle("hidden"); }
+async function supAddSupplier(ev) {
+  ev.preventDefault();
+  const name = $("#sup-name").value.trim(); if (!name) return;
+  const rec = { name: name, type: $("#sup-type").value, cycle: Number($("#sup-cycle").value) || 15, phone: $("#sup-phone").value.trim(), key: supKey(name) };
+  try { await apiPost("activity_log", { log_date: finDateStr(new Date()), axis: "SUPREG", channel: "supreg", activity: JSON.stringify(rec), party: name, created_by: me.id }); toast("تسجل المورد ✅"); SUPLED.view = "list"; renderSupplierPayments(); } catch (e) { toast(e.message); }
+}
+function supOpenSupplier(key) { const g = (window.__supGroups || {})[key]; if (!g) return; SUPLED.view = "detail"; SUPLED.key = key; SUPLED.supplier = g.name; renderSupplierPayments(); }
+function supBackList() { SUPLED.view = "list"; renderSupplierPayments(); }
+function supFilteredOps(gr) {
+  return gr.ops.filter(o => {
+    const d = String(o.created_at).slice(0, 10);
+    if (SUPLED.from && d < SUPLED.from) return false;
+    if (SUPLED.to && d > SUPLED.to) return false;
+    if (SUPLED.status === "open" && !(o._rest > 0)) return false;
+    if (SUPLED.status === "paid" && o._rest > 0) return false;
+    return true;
+  });
+}
+function supDetailHtml(gr, data) {
+  const ops = supFilteredOps(gr);
+  const tot = ops.reduce((s, o) => s + Number(o.cost || 0), 0), totPaid = ops.reduce((s, o) => s + Number(o._paid || 0), 0), totRest = ops.reduce((s, o) => s + Number(o._rest || 0), 0);
+  let h = "<div style='display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px'><strong style='font-size:17px'>🏢 ملف المورد — " + esc(gr.name) + "</strong><button type='button' class='btn small secondary' onclick='supBackList()'>↩ رجوع للموردين</button></div>";
+  h += "<p class='muted'>المستحق الكلي " + fmt(gr.due) + " · المسدد " + fmt(gr.paid) + " · <strong>الباقي " + fmt(gr.rest) + "</strong> — العمليات = حجوزات مؤكدة سجلت المحاسبة دفعاتها فقط (كل الموظفات).</p>";
+  h += "<div class='row' style='align-items:end'><div><label class='flabel'>من</label><input id='sup-from' type='date' class='finput' value='" + SUPLED.from + "'></div><div><label class='flabel'>إلى</label><input id='sup-to' type='date' class='finput' value='" + SUPLED.to + "'></div><div><label class='flabel'>الحالة</label><select id='sup-status' class='finput'><option value='all'" + (SUPLED.status === "all" ? " selected" : "") + ">الكل</option><option value='open'" + (SUPLED.status === "open" ? " selected" : "") + ">باقي غير مخلّص</option><option value='paid'" + (SUPLED.status === "paid" ? " selected" : "") + ">مخلّص</option></select></div><div><button type='button' class='btn small' onclick='supApplyFilter()'>تصفية</button></div><div><button type='button' class='btn small secondary' onclick='supExportPdf()'>🖨 PDF</button></div><div><button type='button' class='btn small secondary' onclick='supExportXlsx()'>📊 Excel</button></div></div>";
+  h += "<div style='overflow-x:auto'><table class='tbl' style='width:100%'><thead><tr><th>التاريخ</th><th>الزبون</th><th>الخدمة</th><th>البائعة</th><th>التكلفة</th><th>المسدد</th><th>الباقي</th><th>الحالة</th></tr></thead><tbody>";
+  h += ops.length ? ops.map(o => "<tr><td class='ltr'>" + esc(String(o.created_at).slice(0, 10)) + "</td><td>" + esc(o.bookings && o.bookings.clients ? fullName(o.bookings.clients) : "—") + "</td><td>" + esc((o.bookings || {}).service || "خدمة") + "</td><td>" + esc(staffName((o.bookings || {}).created_by_id)) + "</td><td>" + fmt(Number(o.cost)) + "</td><td>" + fmt(Number(o._paid || 0)) + "</td><td>" + fmt(Number(o._rest || 0)) + "</td><td>" + (o._rest > 0 ? "<span class='badge b-over'>باقي</span>" : "<span class='badge b-paid'>مخلّص</span>") + "</td></tr>").join("") : "<tr><td colspan='8' class='muted'>ما كاش عمليات في هذا الاختيار.</td></tr>";
+  h += "</tbody><tfoot><tr><th colspan='4'>المجموع (المصفّى)</th><th>" + fmt(tot) + "</th><th>" + fmt(totPaid) + "</th><th>" + fmt(totRest) + "</th><th></th></tr></tfoot></table></div>";
+  h += "<h4 style='margin:16px 0 6px'>💸 تسجيل دفعة للمورد</h4><form onsubmit='supAddSettlement(event)'><div class='row'><div><label class='flabel'>المبلغ *</label><input id='supp-amount' type='number' class='finput' required min='1'></div><div><label class='flabel'>التاريخ</label><input id='supp-date' type='date' class='finput' value='" + finDateStr(new Date()) + "'></div><div><label class='flabel'>الطريقة</label><select id='supp-method' class='finput'><option value='bank'>تحويل بنكي</option><option value='cash'>نقدا</option><option value='cheque'>شيك</option></select></div><div><label class='flabel'>مرجع العملية</label><input id='supp-ref' class='finput' placeholder='رقم التحويل...'></div><div><label class='flabel'>🧾 وصل الدفع (Reçu de paiement)</label><input id='supp-receipt' type='file' class='finput' accept='image/*,.pdf'></div></div><button class='btn green' type='submit'>تسجيل الدفعة</button> <span class='muted'>الدفعة تتوزع على أقدم العمليات المفتوحة، والباقي يتحين في كل بلاصة.</span></form>";
+  h += "<h4 style='margin:16px 0 6px'>سجل التسديدات</h4>" + (gr.sett.length ? gr.sett.slice().reverse().map(s => "<div class='rowline'><span class='muted ltr'>" + esc(s.date || "") + "</span><span class='grow'>" + fmt(Number(s.amount || 0)) + " — " + esc(s.method === "cash" ? "نقدا" : s.method === "cheque" ? "شيك" : "تحويل بنكي") + (s.ref ? " · مرجع " + esc(s.ref) : "") + (s.note ? " · " + esc(s.note) : "") + "</span>" + (s.receipt_url ? "<a class='badge b-paid' href='" + esc(s.receipt_url) + "' target='_blank' rel='noopener' style='text-decoration:none'>🧾 الوصل</a>" : "<span class='badge'>بلا وصل</span>") + "<button type='button' class='btn small danger' onclick='supDelSettlement(" + s._id + ")'>حذف</button></div>").join("") : "<p class='muted'>ما كاش تسديدات مسجلة بعد لهذا المورد.</p>");
+  const sts = data.statements.filter(s => (s.key || supKey(s.supplier)) === gr.key);
+  h += "<h4 style='margin:16px 0 6px'>⚖️ مقارنة الوضعية مع المورد</h4><form onsubmit='supCompare(event)'><div class='row'><div><label class='flabel'>من</label><input id='supc-from' type='date' class='finput' required></div><div><label class='flabel'>إلى</label><input id='supc-to' type='date' class='finput' required></div><div><label class='flabel'>مجموع وضعيتهم (DZD) *</label><input id='supc-theirs' type='number' class='finput' required min='0'></div><div><label class='flabel'>ملف وضعيتهم</label><input id='supc-file' type='file' class='finput' accept='image/*,.pdf,.xlsx,.xls,.csv'></div><div><label class='flabel'>ملاحظة الخلل</label><input id='supc-note' class='finput' placeholder='إذا كاين فرق، علاش؟'></div></div><button class='btn' type='submit'>قارن وسجّل</button> <span class='muted'>المنصة تحسب مجموعنا لنفس الفترة من العمليات المؤكدة وتخرج الفرق.</span></form>";
+  h += sts.length ? sts.map(s => "<div class='rowline'><span class='muted ltr'>" + esc(s.from) + " → " + esc(s.to) + "</span><span class='grow'>وضعيتنا " + fmt(Number(s.ours || 0)) + " · وضعيتهم " + fmt(Number(s.theirs || 0)) + (s.note ? " · " + esc(s.note) : "") + "</span><span class='badge " + (Number(s.diff) === 0 ? "b-paid" : "b-over") + "'>الفرق: " + fmt(Number(s.diff || 0)) + "</span>" + (s.file_url ? "<a class='badge' href='" + esc(s.file_url) + "' target='_blank' rel='noopener' style='text-decoration:none'>📎 وضعيتهم</a>" : "") + "</div>").join("") : "<p class='muted'>ما كاش مقارنات مسجلة بعد.</p>";
+  return h;
+}
+function supBindDetail(gr) {}
+function supApplyFilter() { SUPLED.from = $("#sup-from").value || ""; SUPLED.to = $("#sup-to").value || ""; SUPLED.status = $("#sup-status").value; renderSupplierPayments(); }
+async function supAddSettlement(ev) {
+  ev.preventDefault();
+  const gr = (window.__supGroups || {})[SUPLED.key]; if (!gr) return;
+  const amount = Number($("#supp-amount").value); if (!amount) return;
+  try {
+    let receiptUrl = "";
+    const f = $("#supp-receipt").files && $("#supp-receipt").files[0];
+    if (f) { toast("يرفع الوصل..."); receiptUrl = await supUploadFile(f, "suppliers/receipts/" + gr.key); }
+    const rec = { supplier: gr.name, key: gr.key, amount: amount, date: $("#supp-date").value || finDateStr(new Date()), method: $("#supp-method").value, ref: $("#supp-ref").value.trim(), receipt_url: receiptUrl, by: me.id };
+    await apiPost("activity_log", { log_date: rec.date, axis: "SUPPAY-" + gr.key, channel: "suppay", activity: JSON.stringify(rec), party: gr.name, created_by: me.id });
+    toast("تسجلت الدفعة ✅"); renderSupplierPayments();
+  } catch (e) { toast(e.message); }
+}
+async function supDelSettlement(id) {
+  if (!confirm("حذف هذه التسديدة؟ الباقي يتعاود يتحسب.")) return;
+  try { await apiDelete("activity_log?id=eq." + id); toast("تحذفت"); renderSupplierPayments(); } catch (e) { toast(e.message); }
+}
+async function supCompare(ev) {
+  ev.preventDefault();
+  const gr = (window.__supGroups || {})[SUPLED.key]; if (!gr) return;
+  const from = $("#supc-from").value, to = $("#supc-to").value, theirs = Number($("#supc-theirs").value) || 0;
+  const ours = gr.ops.filter(o => { const d = String(o.created_at).slice(0, 10); return d >= from && d <= to; }).reduce((s, o) => s + Number(o.cost || 0), 0);
+  try {
+    let fileUrl = "";
+    const f = $("#supc-file").files && $("#supc-file").files[0];
+    if (f) { toast("يرفع ملف الوضعية..."); fileUrl = await supUploadFile(f, "suppliers/statements/" + gr.key); }
+    const rec = { supplier: gr.name, key: gr.key, from: from, to: to, ours: ours, theirs: theirs, diff: ours - theirs, note: $("#supc-note").value.trim(), file_url: fileUrl, date: finDateStr(new Date()), by: me.id };
+    await apiPost("activity_log", { log_date: rec.date, axis: "SUPSTATE-" + gr.key, channel: "supstate", activity: JSON.stringify(rec), party: gr.name, created_by: me.id });
+    toast("تسجلت المقارنة ✅ الفرق: " + fmt(rec.diff)); renderSupplierPayments();
+  } catch (e) { toast(e.message); }
+}
+function supStatementRows(gr) {
+  const ops = supFilteredOps(gr);
+  return ops.map(o => ({ "التاريخ": String(o.created_at).slice(0, 10), "الزبون": o.bookings && o.bookings.clients ? fullName(o.bookings.clients) : "—", "الخدمة": (o.bookings || {}).service || "خدمة", "البائعة": staffName((o.bookings || {}).created_by_id), "التكلفة": Number(o.cost || 0), "المسدد": Number(o._paid || 0), "الباقي": Number(o._rest || 0), "الحالة": o._rest > 0 ? "باقي" : "مخلّص" }));
+}
+function supExportXlsx() {
+  const gr = (window.__supGroups || {})[SUPLED.key]; if (!gr) return;
+  const rows = supStatementRows(gr); if (!rows.length) { toast("ما كاش عمليات للتصدير"); return; }
+  const st = exportStamp();
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), "كشف المورد");
+  const info = XLSX.utils.aoa_to_sheet([["منور ترافل — كشف حساب مورد"], ["المورد", gr.name], ["تاريخ التصدير", st.date], ["صدّر بواسطة", me.name], ["المستحق الكلي", gr.due], ["المسدد", gr.paid], ["الباقي", gr.rest]]);
+  XLSX.utils.book_append_sheet(wb, info, "معلومات");
+  XLSX.writeFile(wb, "كشف_مورد_" + gr.key + "_" + st.file + ".xlsx");
+  toast("تحمل ملف الإكسال ✅");
+}
+function supExportPdf() {
+  const gr = (window.__supGroups || {})[SUPLED.key]; if (!gr) return;
+  const rows = supStatementRows(gr);
+  const trs = rows.map(r => "<tr><td style='padding:6px;border:1px solid #bbb'>" + esc(r["التاريخ"]) + "</td><td style='padding:6px;border:1px solid #bbb'>" + esc(r["الزبون"]) + "</td><td style='padding:6px;border:1px solid #bbb'>" + esc(r["الخدمة"]) + "</td><td style='padding:6px;border:1px solid #bbb'>" + fmt(r["التكلفة"]) + "</td><td style='padding:6px;border:1px solid #bbb'>" + fmt(r["المسدد"]) + "</td><td style='padding:6px;border:1px solid #bbb'>" + fmt(r["الباقي"]) + "</td><td style='padding:6px;border:1px solid #bbb'>" + esc(r["الحالة"]) + "</td></tr>").join("");
+  const html = "<div dir='rtl' style='font-family:sans-serif;max-width:760px;margin:0 auto;color:#111;background:#fff;padding:14px'><h2 style='text-align:center;color:#1e40af;margin:6px 0'>كشف حساب مورد — Menouer Travel</h2><p style='text-align:center'>المورد: <strong>" + esc(gr.name) + "</strong> · " + esc(finDateStr(new Date())) + "</p><table style='width:100%;font-size:13.5px;border-collapse:collapse;margin-top:12px'><thead><tr><th style='padding:6px;border:1px solid #bbb'>التاريخ</th><th style='padding:6px;border:1px solid #bbb'>الزبون</th><th style='padding:6px;border:1px solid #bbb'>الخدمة</th><th style='padding:6px;border:1px solid #bbb'>التكلفة</th><th style='padding:6px;border:1px solid #bbb'>المسدد</th><th style='padding:6px;border:1px solid #bbb'>الباقي</th><th style='padding:6px;border:1px solid #bbb'>الحالة</th></tr></thead><tbody>" + trs + "</tbody></table><p style='margin-top:12px;font-size:14px'>المستحق الكلي: <strong>" + fmt(gr.due) + "</strong> · المسدد: <strong>" + fmt(gr.paid) + "</strong> · الباقي: <strong>" + fmt(gr.rest) + "</strong></p><div style='display:flex;justify-content:space-between;margin-top:30px'><span>المحاسبة — الإمضاء: ........................</span><span>المورد — المصادقة: ........................</span></div></div>";
+  openPrintDoc("كشف حساب مورد — " + gr.name, html);
+}
+
 async function renderCashbox() {
   try {
     cachePaymentsAll = await apiGet("payments?select=*,bookings(service,specialty,created_by_id,stage,client_id)&order=created_at.desc&limit=1000") || [];
