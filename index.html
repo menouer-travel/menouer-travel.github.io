@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2010";
+const BUILD_ID = "20261210-2020";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7565,7 +7565,8 @@ async function renderTraining() {
         ${pend ? "<p class='muted'>⏳ عندك " + pend + " تمرين في انتظار تأكيد المدرب (الدقة من 10).</p>" : ""}
         <div id="tr-run">
           <p style="margin:6px 0"><span class="muted">👤 حسابك في Flyntrips: <strong>HOUA OULD YOUCEF</strong> (اسم الدخول: menouerstage) — توقف دائماً قبل الدفع.</span></p>
-          <button class="btn green" type="button" id="tr-start" style="font-size:16px;padding:12px 20px">✈️ ابدأ التمرين في Flyntrips — يفتح Flyntrips ويبدأ المؤقت</button>
+          <button class="btn green" type="button" id="tr-start" style="font-size:16px;padding:12px 20px">▶️ ابدأ التمرين — يبدأ المؤقت</button>
+          <div style="margin-top:6px"><a href="https://flyntrips.pro" target="_blank" rel="noopener" style="font-size:13px">فتح Flyntrips في تبويب جديد (اختياري — غير إذا لم يكن مفتوحاً عندك)</a></div>
           <div id="tr-form" class="hidden" style="margin-top:10px">
             <div class="muted">⏱️ الوقت يجري… أكمل التمرين ثم سجل النتيجة هنا.</div>
             <label>${F[0]}</label><input class="finput" id="tr-price" type="number" min="0" placeholder="مثال: 45200">
@@ -7582,7 +7583,7 @@ async function renderTraining() {
           $$("#training-body [data-tr-track]").forEach(b => b.addEventListener("click", () => { window._trTrack = b.dataset.trTrack; window._trPick = 0; renderTraining(); }));
           $$("#training-body [data-tr-pick]").forEach(b => b.addEventListener("click", () => { window._trPick = Number(b.dataset.trPick); renderTraining(); setTimeout(() => { const ws = $("#tr-workspace"); if (ws) ws.scrollIntoView({ behavior: "smooth", block: "start" }); }, 450); }));
           const sb = $("#tr-start"); if (!sb) return;
-          sb.addEventListener("click", () => { window.open("https://flyntrips.pro", "_blank"); window._trStart = Date.now(); $("#tr-form").classList.remove("hidden"); sb.classList.add("hidden"); const ws = $("#tr-workspace"); if (ws) ws.scrollIntoView({ behavior: "smooth", block: "start" }); });
+          sb.addEventListener("click", () => { window._trStart = Date.now(); $("#tr-form").classList.remove("hidden"); sb.classList.add("hidden"); const ws = $("#tr-workspace"); if (ws) ws.scrollIntoView({ behavior: "smooth", block: "start" }); });
           const sub = $("#tr-submit"); if (!sub) return;
           sub.addEventListener("click", async () => {
             const price = Number(($("#tr-price") || {}).value || 0);
