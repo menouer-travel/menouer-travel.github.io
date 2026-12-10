@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-1970";
+const BUILD_ID = "20261210-1980";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7252,7 +7252,12 @@ function trPaperCard(p, title) {
   return h + "</div>";
 }
 
-function trUnifiedList(results, title, withBtn) {
+async function trLoadCorrections(empId) {
+  const rows = await apiGet("activity_log?select=activity&axis=eq." + encodeURIComponent("CORRECTIONS-" + empId) + "&order=id.desc&limit=1").catch(() => []) || [];
+  if (!rows.length) return [];
+  try { const j = JSON.parse(rows[0].activity); return j.items || []; } catch (e) { return []; }
+}
+function trUnifiedList(results, title, withBtn, corr) {
   const byKey = new Map(); const hist = new Map();
   for (const r of results) { const k = r.track + "-" + r.ex; byKey.set(k, r); if (!hist.has(k)) hist.set(k, []); hist.get(k).push(r); }
   const ok = [], pend = [], ko = [], redone = [];
@@ -7264,6 +7269,7 @@ function trUnifiedList(results, title, withBtn) {
     + (withBtn ? `<p><a class="btn green" style="display:inline-block;text-decoration:none" href="${CORR}" target="_blank" rel="noopener">🔧 تصحيح التمارين — الأخطاء والبدائل الأحسن (PDF)</a></p>` : "")
     + sec("✅ المنجزة المؤكدة", ok) + sec("🟡 في انتظار تأكيد المدرب", pend) + sec("🔁 أعيدت وتصححت", redone) + sec("🔴 الأخطاء — منتظرة الإعادة", ko)
     + ((!ok.length && !pend.length && !ko.length && !redone.length) ? "<p class='muted'>ما زال ما كاين حتى تمرين مسجل.</p>" : "")
+    + ((corr && corr.length) ? `<div style="margin-top:10px"><strong>🔧 التصحيحات — الخطأ والبديل الأحسن منه (${corr.length})</strong></div>` + corr.map(c => `<div class="rowline"><span class="grow"><strong>${esc(c.t || "")}</strong><br><span style="color:var(--canc,#c0392b)">❌ الخطأ: ${esc(c.err || "")}</span><br><span style="color:var(--ok,#1d9e75)">✅ البديل الأحسن: ${esc(c.alt || "")}</span></span></div>`).join("") : "")
     + "</div>";
 }
 async function renderHomeTraineeCard() {
@@ -7271,7 +7277,7 @@ async function renderHomeTraineeCard() {
   const home = document.getElementById("tab-home"); if (!home) return;
   let box = document.getElementById("home-trainee-card");
   if (!box) { box = document.createElement("div"); box.id = "home-trainee-card"; home.insertBefore(box, home.firstChild); }
-  try { const res = await trLoadResults(14); box.innerHTML = trUnifiedList(res, "🎓 المتربصة حواء — تمارينها في قائمة واحدة", false); } catch (e) {}
+  try { const res = await trLoadResults(14); const corr = await trLoadCorrections(14).catch(() => []); box.innerHTML = trUnifiedList(res, "🎓 المتربصة حواء — تمارينها في قائمة واحدة", false, corr); } catch (e) {}
 }
 async function renderTraineeHome() {
   const home = document.getElementById("tab-home"); if (!home) return;
@@ -7281,18 +7287,19 @@ async function renderTraineeHome() {
   box.style.display = "";
   const perms = me.permissions || {};
   const results = await trLoadResults(me.id);
+  const corr = await trLoadCorrections(me.id).catch(() => []);
   let total = 0, doneAll = 0;
   for (const k of Object.keys(TR_TRACKS)) { const exs = trExercises(k); total += exs.length; const ds = new Set(results.filter(r => r.track === k && r.status !== "ko").map(r => r.ex)); doneAll += exs.filter(e => ds.has(e.n)).length; }
   const pts = results.filter(r => r.status === "ok").reduce((s, r) => s + (r.final || 0), 0);
   box.innerHTML = `<div class="card" style="text-align:center">
     <div style="font-size:34px">🎓</div>
     <h3 style="margin:4px 0">مرحباً ${esc(me.name)} — هذا حساب التربص تاعك</h3>
-    <p class="muted">مسار موجه وواضح: التذاكر ثم الفنادق ثم البرامج والرحلات ثم استقبال الزبائن. كل مرحلة تتفتح آلياً كي تكمل اللي قبلها وتجتاز بوابة العبور.</p>
+    <p class="muted">🧭 هذا هو <strong>مسار التعلّم الموجَّه</strong> تاعك (Guided Learning Path): التذاكر ثم الفنادق ثم البرامج والرحلات ثم استقبال الزبائن — خطوة بخطوة، وكل مرحلة تتفتح آلياً كي تكمل اللي قبلها وتجتاز بوابة العبور.</p>
     <div style="font-size:15px;margin:8px 0">🎯 أنجزت <strong>${doneAll}</strong> من <strong>${total}</strong> تمرين · ⭐ نقاطي المؤكدة: <strong>${pts}</strong></div>
     <div class="muted">⏳ بالإيقاع المطلوب (10 تمارين في اليوم): باقي لك حوالي <strong>${Math.ceil((total - doneAll) / 10)}</strong> يوم من التمارين باش تكملي المسارات الثلاثة وتوصلي لمرحلة استقبال الزبائن.</div>
     <button class="btn green" type="button" onclick="switchTab('training')">▶️ ابدأ / كمل التكوين</button>
     ${perms.clients_stage ? "<p style='margin-top:8px'>🤝 مرحلة استقبال الزبائن مفعلة لك — تلقاها في تبويب «الزبائن».</p>" : ""}
-  </div>` + trStageMap(results, perms) + trUnifiedList(results, "📋 قائمتي الموحدة — وين وصلت ووين غلطت", true);
+  </div>` + trStageMap(results, perms) + trUnifiedList(results, "📋 قائمتي الموحدة — وين وصلت ووين غلطت", true, corr);
 }
 async function renderTraining() {
   const box = $("#training-body"); if (!box) return;
