@@ -1822,6 +1822,7 @@ nav.tabs button.active{
       <select id="pe-method" class="finput">
         <option value="cash">نقدا — الصندوق</option>
         <option value="bank">بنك / تحويل</option>
+        <option value="post">بريد — CCP</option>
       </select>
       <label class="flabel">رقم الوصل</label>
       <input id="pe-receipt" class="finput" type="text">
@@ -1851,8 +1852,11 @@ nav.tabs button.active{
       <label class="flabel">طريقة الدفع</label>
       <select id="pay-method" class="finput">
         <option value="cash">نقدا — الصندوق</option>
-        <option value="bank">بنك / تحويل / CCP</option>
+        <option value="bank">بنك / تحويل</option>
+        <option value="post">بريد — CCP</option>
+        <option value="debt">دين — عند الزبون (غير محصل)</option>
       </select>
+      <p class="muted" style="margin:2px 0 6px">« دين » = ما يدخل حتى مبلغ في الصندوق/البنك/البريد — يبقى المبلغ عند الزبون ويخرج في المبالغ غير المحصلة.</p>
       <label class="flabel">المورد — صاحب التذكرة (يتكتب في تأكيد الدفع والوصل)</label>
       <select id="pay-supplier" class="finput">
         <option value="flyntrips">flyntrips</option>
@@ -2198,7 +2202,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2080";
+const BUILD_ID = "20261210-2090";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -5340,7 +5344,7 @@ async function renderMissions(targetBody) {
     try { const pcRows = await apiGet("activity_log?select=axis,activity&channel=eq.payconf&order=created_at.desc&limit=200") || []; pcRows.forEach(r => { const cid = Number(String(r.axis || "").replace("PAYCONF-", "")); if (cid && !payConf[cid]) payConf[cid] = r.activity; }); } catch (e) {}
     secOpenKeys.add("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن");
     body.innerHTML = myStatsHtml +
-      sec("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن", owing.slice(0, 12).map(x => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(x.c))}</strong> — ${esc(x.c.interest || "")} — الباقي: <strong style="color:#dc2626">${fmt(x.rest)}</strong> <span class="muted">— عند: ${esc(staffName(x.c.assigned_employee_id))}</span></span><span>${payConf[x.c.id] === "requested" ? '<span class="badge" style="background:#f59e0b;color:#fff">⏳ طلب التأكيد عند المحاسبة</span>' : payConf[x.c.id] === "confirmed" ? '<span class="badge b-conf">✅ أكدت المحاسبة: تم الدفع</span>' : `<button class="btn small green" type="button" data-payreq="${x.c.id}" data-rest="${x.rest}">💰 طلب تأكيد الدفع من المحاسبة</button>`}</span>${waBtn(x.c.phone)}</div>`)) +
+      sec("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن", owing.slice(0, 12).map(x => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(x.c))}</strong> — ${esc(x.c.interest || "")} — الباقي: <strong style="color:#dc2626">${fmt(x.rest)}</strong> <span class="muted">— عند: ${esc(staffName(x.c.assigned_employee_id))}</span></span><span>${payConf[x.c.id] === "requested" ? '<span class="badge" style="background:#f59e0b;color:#fff">⏳ طلب التأكيد عند المحاسبة</span>' : payConf[x.c.id] === "confirmed" ? '<span class="badge b-conf">✅ أكدت المحاسبة: تم الدفع</span>' : payConf[x.c.id] === "debt" ? '<span class="badge" style="background:#f59e0b;color:#fff">🟠 مسجل كدين عند الزبون — غير محصل</span>' : `<button class="btn small green" type="button" data-payreq="${x.c.id}" data-rest="${x.rest}">💰 طلب تأكيد الدفع من المحاسبة</button>`}</span>${waBtn(x.c.phone)}</div>`)) +
       sec("حجوزات أولية عالقة أكثر من 48 ساعة — تابعيها اليوم", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
       sec("دفعات مسجلة تستنى تأكيدك للبيع النهائي", paidWait.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span><span class="muted">من تبويب الحجوزات: تأكيد البيع النهائي</span></div>`)) +
       sec("زبائن «الأكثر أهمية» بلا حجز — اتصلي بيهم", topClients.map(c => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}</span>${waBtn(c.phone)}</div>`)) +
@@ -6071,16 +6075,19 @@ $("#form-payment").addEventListener("submit", async ev => {
   ev.preventDefault();
   const bookingId = Number($("#pay-booking").value);
   const b = cacheBookings.find(x => x.id === bookingId);
+  const payMethod = $("#pay-method").value;
+  const isDebt = payMethod === "debt";
   try {
-    await apiPost("payments", {
+    if (!isDebt) await apiPost("payments", {
       booking_id: bookingId, amount: Number($("#pay-amount").value),
       cost: Number($("#pay-cost").value || 0), method: $("#pay-method").value, receipt_number: $("#pay-receipt").value.trim(),
       recorded_by_id: me.id
     });
     if (b && b.client_id) { try { const cl2 = (cacheClients || []).find(x => x.id === b.client_id); const sv = $("#pay-sell").value === "" ? null : Number($("#pay-sell").value); const bv = $("#pay-buy").value === "" ? null : Number($("#pay-buy").value); const upd = {}; if (sv !== null && (!cl2 || Number(cl2.deal_sell || 0) !== sv)) upd.deal_sell = sv; if (bv !== null && (!cl2 || Number(cl2.deal_buy || 0) !== bv)) upd.deal_buy = bv; if (Object.keys(upd).length) { await apiPatch("clients?id=eq." + b.client_id, upd); if (cl2) Object.assign(cl2, upd); } } catch (e) {} }
     const supplierName = ($("#pay-supplier-other").value || "").trim() || $("#pay-supplier").value;
-    if (b) { try { await apiPost("activity_log", { axis: "PAYSUP-" + bookingId, channel: "paysup", log_date: finDateStr(new Date()), activity: supplierName, created_by: me.id }); } catch (e) {} }
-    if (b && b.client_id) { try { await apiPost("activity_log", { axis: "PAYCONF-" + b.client_id, channel: "payconf", log_date: finDateStr(new Date()), activity: "confirmed", created_by: me.id }); } catch (e) {} }
+    if (b && !isDebt) { try { await apiPost("activity_log", { axis: "PAYSUP-" + bookingId, channel: "paysup", log_date: finDateStr(new Date()), activity: supplierName, created_by: me.id }); } catch (e) {} }
+    if (b && b.client_id) { try { await apiPost("activity_log", { axis: "PAYCONF-" + b.client_id, channel: "payconf", log_date: finDateStr(new Date()), activity: isDebt ? "debt" : "confirmed", created_by: me.id }); } catch (e) {} }
+    if (isDebt && b && b.client_id) { try { await apiPost("activity_log", { axis: "DEBTREG-" + b.client_id, channel: "debtreg", log_date: finDateStr(new Date()), activity: "بيع بالدين — سعر البيع " + fmt(Number($("#pay-sell").value || $("#pay-amount").value || 0)) + " — المبلغ غير محصل عند الزبون", party: fullName(b.clients || {}), created_by: me.id }); } catch (e) {} }
     if (!b || b.stage === "preliminary") await apiPatch("bookings?id=eq." + bookingId, { stage: "paid", updated_at: new Date().toISOString() });
     if (b) await markClientBooked(b.client_id);
     const recipients = managers().slice();
@@ -6089,14 +6096,13 @@ $("#form-payment").addEventListener("submit", async ev => {
       /* البائعة اللي تقدر تأكد بنفسها (مروة عند التعويض) يوصلها بصيغة خاصة */
     }
     await notify(recipients, "payment",
-      "تسجل دفع للزبون " + (b ? fullName(b.clients || {}) : "") + " بمبلغ " + fmt(Number($("#pay-amount").value)) +
-      " (" + ($("#pay-method").value === "bank" ? "بنك/تحويل — دخل في رصيد البنك" : "نقدا — دخل في الصندوق النقدي") + ")" +
+      (isDebt ? "تسجل بيع بالدين للزبون " : "تسجل دفع للزبون ") + (b ? fullName(b.clients || {}) : "") + " بمبلغ " + fmt(Number($("#pay-amount").value)) +
+      " (" + (isDebt ? "دين — غير محصل، يبقى عند الزبون ويخرج في بواقي الزبائن" : $("#pay-method").value === "bank" ? "بنك/تحويل — دخل في رصيد البنك" : $("#pay-method").value === "post" ? "بريد CCP — دخل في رصيد البريد" : "نقدا — دخل في الصندوق النقدي") + ")" +
       " — وصل رقم " + $("#pay-receipt").value.trim() + " — المورد: " + supplierName + ". الحجز عند " + (b ? staffName(b.created_by_id) : "") + " لتأكيد البيع.",
       bookingId, b ? b.client_id : null);
-    toast("تسجل الدفع: " + fmt(Number($("#pay-amount").value)) + ($("#pay-method").value === "bank" ? " دخلت في رصيد البنك" : " دخلت في الصندوق النقدي") + " — البائعة تقدر تأكد البيع النهائي درك");
-    const receiptData = { amount: Number($("#pay-amount").value), cost: Number($("#pay-cost").value || 0), method: $("#pay-method").value, receipt_number: $("#pay-receipt").value.trim(), created_at: new Date().toISOString(), recorded_by_id: me.id, supplier: supplierName };
+    toast(isDebt ? "تسجل كدين عند الزبون — يخرج في المبالغ غير المحصلة عند الزبائن" : "تسجل الدفع: " + fmt(Number($("#pay-amount").value)) + ($("#pay-method").value === "bank" ? " دخلت في رصيد البنك" : $("#pay-method").value === "post" ? " دخلت في رصيد البريد" : " دخلت في الصندوق النقدي") + " — البائعة تقدر تأكد البيع النهائي درك");
     closeModal(ev.target); renderPayments();
-    openReceipt(receiptData, b);
+    if (!isDebt) { const receiptData = { amount: Number($("#pay-amount").value), cost: Number($("#pay-cost").value || 0), method: $("#pay-method").value, receipt_number: $("#pay-receipt").value.trim(), created_at: new Date().toISOString(), recorded_by_id: me.id, supplier: supplierName }; openReceipt(receiptData, b); }
   } catch (err) { toast(err.message); }
 });
 
@@ -6625,7 +6631,7 @@ async function renderAccountingHub() {
    أموال الصندوق/البنك = المداخيل بالطريقة − الأعباء بنفس الطريقة.
    أرباح الصندوق/البنك = ربح الدفعات بالطريقة − الأعباء بنفس الطريقة.
    ============================================================ */
-const METHOD_LABEL = { cash: "نقدا", bank: "بنك" };
+const METHOD_LABEL = { cash: "نقدا", bank: "بنك", post: "بريد" };
 let cachePaymentsAll = [], cacheExpenses = [];
 let finFrom = null, finTo = null;
 const FIN_ICONS = {
@@ -6694,7 +6700,8 @@ function renderFinance() {
   });
   const cashPays = pays.filter(p => (p.method || "cash") === "cash");
   const bankPays = pays.filter(p => p.method === "bank");
-  const cashIn = sum(cashPays, p => Number(p.amount)), bankIn = sum(bankPays, p => Number(p.amount));
+  const postPays = pays.filter(p => p.method === "post");
+  const cashIn = sum(cashPays, p => Number(p.amount)), bankIn = sum(bankPays, p => Number(p.amount)), postIn = sum(postPays, p => Number(p.amount));
   const cashProfit = sum(cashPays, profitOf), bankProfit = sum(bankPays, profitOf);
   const expDirect = sum(exps.filter(e => (e.charge_type || "direct") === "direct"), e => Number(e.amount));
   const expIndirect = sum(exps.filter(e => e.charge_type === "indirect"), e => Number(e.amount));
@@ -6722,6 +6729,7 @@ function renderFinance() {
       agency +
       finCard("cash", "الأموال في الصندوق", cashIn - expCash, "دخل نقدي " + fmt(cashIn) + " − أعباء نقدية " + fmt(expCash)) +
       finCard("bank", "الأموال في البنك", bankIn - expBank, "دخل بنكي " + fmt(bankIn) + " − أعباء بنكية " + fmt(expBank)) +
+      finCard("bank", "الأموال في البريد", postIn, "دفعات بريد CCP في الفترة") +
       finCard("wallet", "الأرباح في الصندوق", cashProfit - expCash, "ربح الدفعات النقدية − الأعباء النقدية") +
       finCard("percent", "الأرباح في البنك", bankProfit - expBank, "ربح الدفعات البنكية − الأعباء البنكية") +
       finFold("receipt", "🧾 تفاصيل الأعباء", expTable, "fin-exp") +
@@ -6929,10 +6937,12 @@ async function renderCashbox() {
   const pays = (cachePaymentsAll || []).filter(p => !isCancelled(p));
   const cashPaysAll = pays.filter(p => (p.method || "cash") === "cash");
   const bankPaysAll = pays.filter(p => p.method === "bank");
+  const postPaysAll = pays.filter(p => p.method === "post");
   const openCash = settings && settings.cash_opening != null ? Number(settings.cash_opening) : 0;
   const openBank = settings && settings.bank_opening != null ? Number(settings.bank_opening) : 0;
   const cashBal = openCash + cashPaysAll.reduce((s, p) => s + Number(p.amount), 0) - cashPaysAll.reduce((s, p) => s + (Number(p.cost) || 0), 0) - (cacheExpenses || []).filter(e => e.method === "cash").reduce((s, e) => s + Number(e.amount), 0) + (await fundReceivedSum());
   const bankBal = openBank + bankPaysAll.reduce((s, p) => s + Number(p.amount), 0) - bankPaysAll.reduce((s, p) => s + (Number(p.cost) || 0), 0) - (cacheExpenses || []).filter(e => e.method === "bank").reduce((s, e) => s + Number(e.amount), 0);
+  const postBal = postPaysAll.reduce((s, p) => s + Number(p.amount), 0) - postPaysAll.reduce((s, p) => s + (Number(p.cost) || 0), 0);
   const inRange = ds => !cbRange || (ds >= cbRange.from && ds <= cbRange.to);
   const cashPays = cashPaysAll.filter(p => inRange(String(p.created_at).slice(0, 10)));
   const cashExps = (cacheExpenses || []).filter(e => e.method === "cash" && inRange(String(e.spent_on)));
@@ -6971,7 +6981,7 @@ async function renderCashbox() {
     finCard("bank", "رصيد حساب الوكالة", agencyBal, "الأرباح + التمويلات − مصاريف الوكالة") +
     "</div></div></div>" +
     "<p class=\"muted\" style=\"margin:8px 0\">⚠️ مستحقات الموردين هي تكاليف العمليات المسجلة عند البيع، ماشي تسديدات مؤكدة — التسديد الفعلي للمورد يتسجل ويتأكد وحدو نهار يتدفع.</p>" +
-    "<div class=\"kpis\" style=\"margin-top:10px\">" + finCard("profit", "الوضعية المالية الكلية", cashBal + bankBal, "رصيد الصندوق النقدي " + fmt(cashBal) + " + رصيد البنك " + fmt(bankBal)) + "</div>" +
+    "<div class=\"kpis\" style=\"margin-top:10px\">" + finCard("profit", "الوضعية المالية الكلية", cashBal + bankBal + postBal, "رصيد الصندوق النقدي " + fmt(cashBal) + " + رصيد البنك " + fmt(bankBal) + " + رصيد البريد " + fmt(postBal)) + "</div>" +
     "<h4 style=\"margin:14px 0 6px;display:flex;justify-content:space-between;align-items:center;cursor:pointer\" onclick=\"acctSecToggle('cb-ops','cbops-tg')\"><span>عمليات الزبائن والموردين — كل عملية: دفع الزبون، مستحق المورد، والربح</span><button type=\"button\" class=\"btn small\" id=\"cbops-tg\">فتح ▼</button></h4>" +
     "<div id=\"cb-ops\" class=\"hidden\">" + (opsRows || "<p class='muted'>لا توجد عمليات مسجلة.</p>") + "</div>";
   const ocEl = $("#open-cash"), obEl = $("#open-bank");
@@ -9438,7 +9448,7 @@ function printWin(title, bodyHtml) {
   const w = window.open("", "_blank");
   if (!w) { toast("السماح بالنوافذ المنبثقة لازم للطباعة"); return; }
   w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#111}h1{font-size:19px}h2{font-size:15px;margin-top:18px}table{border-collapse:collapse;width:100%;margin:10px 0}td,th{border:1px solid #999;padding:6px 8px;font-size:13px;text-align:right}.muted{color:#555;font-size:12px}.pre{white-space:pre-wrap;font-size:13px;line-height:1.7}img.hd{max-width:100%}@media print{button{display:none}}
-/* لوحة المؤسسة — المبالغ على سطر واحد (بناء 20261210-2080) */
+/* لوحة المؤسسة — المبالغ على سطر واحد (بناء 20261210-2090) */
 #fin-cards{grid-template-columns:repeat(auto-fit,minmax(185px,1fr))}
 #fin-cards .kpi{padding:16px 8px}
 #fin-cards .kpi .num{font-size:19px;white-space:nowrap;letter-spacing:0}
