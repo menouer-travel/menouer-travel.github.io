@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-1980";
+const BUILD_ID = "20261210-1990";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2467,6 +2467,7 @@ async function refreshNotifBadge() {
     $$("#nav-notif-badge, .js-notif-badge").forEach(b => { b.textContent = n; b.classList.toggle("hidden", n === 0); });
     if (typeof registerPushSub === "function" && (!registerPushSub._t || Date.now() - registerPushSub._t > 600000)) { registerPushSub._t = Date.now(); registerPushSub(); }
     if ("setAppBadge" in navigator) { try { if (n > 0) navigator.setAppBadge(n); else navigator.clearAppBadge(); } catch (e) {} }
+    if (!window._nbInt) { window._nbInt = setInterval(() => { try { refreshNotifBadge(); } catch (e) {} }, 60000); }
   } catch (e) { /* ignore */ }
 }
 
@@ -7288,6 +7289,7 @@ async function renderTraineeHome() {
   const perms = me.permissions || {};
   const results = await trLoadResults(me.id);
   const corr = await trLoadCorrections(me.id).catch(() => []);
+  const myUnread = ((await apiGet("notifications?select=id&employee_id=eq." + me.id + "&is_read=eq.false").catch(() => [])) || []).length;
   let total = 0, doneAll = 0;
   for (const k of Object.keys(TR_TRACKS)) { const exs = trExercises(k); total += exs.length; const ds = new Set(results.filter(r => r.track === k && r.status !== "ko").map(r => r.ex)); doneAll += exs.filter(e => ds.has(e.n)).length; }
   const pts = results.filter(r => r.status === "ok").reduce((s, r) => s + (r.final || 0), 0);
@@ -7298,6 +7300,7 @@ async function renderTraineeHome() {
     <div style="font-size:15px;margin:8px 0">🎯 أنجزت <strong>${doneAll}</strong> من <strong>${total}</strong> تمرين · ⭐ نقاطي المؤكدة: <strong>${pts}</strong></div>
     <div class="muted">⏳ بالإيقاع المطلوب (10 تمارين في اليوم): باقي لك حوالي <strong>${Math.ceil((total - doneAll) / 10)}</strong> يوم من التمارين باش تكملي المسارات الثلاثة وتوصلي لمرحلة استقبال الزبائن.</div>
     <button class="btn green" type="button" onclick="switchTab('training')">▶️ ابدأ / كمل التكوين</button>
+    ${myUnread ? `<div style="margin-top:10px"><button class="btn" type="button" style="background:var(--red);color:#fff;font-size:15px" onclick="switchTab('notifications')">🔔 عندك ${myUnread} إشعارات جديدة — اضغطي باش تشوفيهم</button></div>` : ""}
     ${perms.clients_stage ? "<p style='margin-top:8px'>🤝 مرحلة استقبال الزبائن مفعلة لك — تلقاها في تبويب «الزبائن».</p>" : ""}
   </div>` + trStageMap(results, perms) + trUnifiedList(results, "📋 قائمتي الموحدة — وين وصلت ووين غلطت", true, corr);
 }
@@ -7651,7 +7654,7 @@ async function renderNotifications() {
   const rows = showRead ? allN : allN.filter(n => !n.is_read);
   const _cPhones = await notifClientPhones(rows);
   const _waB = await notifWaBadges(rows);
-  const head = `<div style="margin-bottom:10px"><button class="btn small secondary" type="button" id="btn-show-read">${showRead ? "إخفاء المقروءة" : "عرض المقروءة (" + readCount + ")"}</button></div>`;
+  const head = `<div style="margin-bottom:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn small secondary" type="button" id="btn-show-read">${showRead ? "إخفاء المقروءة" : "عرض المقروءة (" + readCount + ")"}</button><button class="btn small green" type="button" id="btn-read-all">✔️ قراءة كل الإشعارات</button></div>`;
   $("#notifications-list").innerHTML = head + (rows.length ? rows.map(n => `
     <div class="card ${n.is_read ? "" : "notif-unread"}" data-read="${n.is_read ? "1" : "0"}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer" data-ntoggle="${n.id}">
@@ -7694,6 +7697,7 @@ async function renderNotifications() {
     try { await apiPatch("notifications?id=eq." + nid, { is_read: true }); if (typeof refreshNotifBadge === "function") refreshNotifBadge(); } catch (err) {}
   }));
   const srb = document.getElementById("btn-show-read"); if (srb) srb.addEventListener("click", () => { window._notifShowRead = !window._notifShowRead; renderNotifications(); });
+  const rab = document.getElementById("btn-read-all"); if (rab) rab.addEventListener("click", async () => { try { await apiPatch("notifications?employee_id=eq." + me.id + "&is_read=eq.false", { is_read: true }); toast("تمت قراءة كل الإشعارات ✔"); if (typeof refreshNotifBadge === "function") refreshNotifBadge(); renderNotifications(); } catch (e) { toast(e.message); } });
   $$("[data-hr-reply]").forEach(b => b.addEventListener("click", () => { const wrap = b.closest("div"); const box = wrap ? wrap.querySelector('[id^="hrreplybox-"]') : null; if (box) box.classList.toggle("hidden"); }));
   $$("[data-hr-replysend]").forEach(b => b.addEventListener("click", async () => {
     const nid = b.dataset.hrReplysend;
