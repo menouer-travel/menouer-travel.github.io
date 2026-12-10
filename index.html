@@ -2236,7 +2236,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2200";
+const BUILD_ID = "20261210-2210";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -9650,13 +9650,14 @@ async function renderTenders() {
     inp.addEventListener("change", async () => { const f = inp.files && inp.files[0]; if (!f) return; try { toast("يتحمّل الملف..."); await uploadDocScan(Number(b.dataset.cdUpload), b.dataset.cdCompany, f); toast("تحمّلت الوثيقة"); renderTenders(); } catch (e) { toast(e.message); } });
     inp.click();
   }));
+  await loadTenderTrack().catch(() => {});
   const tenders = (await apiGet("tenders?select=*&order=created_at.desc&limit=100") || []).sort((a, b) => ((TENDER_PRIO_W[a.priority] != null ? TENDER_PRIO_W[a.priority] : 4) - (TENDER_PRIO_W[b.priority] != null ? TENDER_PRIO_W[b.priority] : 4)) || String(a.deposit_deadline || "9999") < String(b.deposit_deadline || "9999") ? -1 : 1);
   $("#tenders-list").innerHTML = tenders.length ? tenders.map(t => {
     const dl = t.deposit_deadline ? Math.round((new Date(t.deposit_deadline) - new Date(today)) / 864e5) : null;
     const dlBadge = dl === null ? "" : dl < 0 ? `<span class="badge" style="background:#6b7280;color:#fff">فات الأجل منذ ${-dl} يوم</span>` : dl <= 3 ? `<span class="badge" style="background:#dc2626;color:#fff">الأجل خلال ${dl} يوم — ${t.deposit_deadline}</span>` : `<span class="badge">الأجل: ${t.deposit_deadline}</span>`;
     return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)">
       <span class="grow"><strong>${esc(t.title)}</strong> <span class="muted">${t.client_org ? "— " + esc(t.client_org) : ""}${t.reference ? " — مرجع " + esc(t.reference) : ""}</span></span>
-      ${dlBadge}<span class="badge" style="${TENDER_PRIO_STYLE[t.priority] || ""}">${TENDER_PRIORITY[t.priority] || "متاحة"}</span><span class="badge">${t.kind === "consultation" ? "استشارة" : "صفقة"}</span><span class="badge b-conf">${TENDER_STATUS[t.status] || t.status}</span>${t.amount ? `<span class="muted">${fmt(t.amount)}</span>` : ""}
+      ${tenderWaitBadge(tenderTrackOf(t.id))}${dlBadge}<span class="badge" style="${TENDER_PRIO_STYLE[t.priority] || ""}">${TENDER_PRIORITY[t.priority] || "متاحة"}</span><span class="badge">${t.kind === "consultation" ? "استشارة" : "صفقة"}</span><span class="badge b-conf">${TENDER_STATUS[t.status] || t.status}</span>${t.amount ? `<span class="muted">${fmt(t.amount)}</span>` : ""}
       <button class="btn small" type="button" data-td-open="${t.id}">الوثائق المطلوبة</button>
       <button class="btn small secondary" type="button" data-td-cahier="${t.id}">${t.cahier_url ? "📄 الدفتر محمّل — تغيير" : "📤 تحميل دفتر الشروط"}</button>
       <button class="btn small secondary" type="button" data-td-analysis="${t.id}">📊 التحليل وطباعته</button>
@@ -9699,6 +9700,7 @@ async function loadTenderTrack() {
   return map;
 }
 function tenderTrackOf(id) { return tenderTrackState[String(id)] || { file_status: "not_ready", outcome: "pending" }; }
+/*2210-WAIT-RESULT*/ function tenderWaitBadge(st) { return st && st.file_status === "sent" && st.outcome === "pending" ? `<span class="badge" style="background:#f59e0b;color:#fff">⏳ في انتظار النتيجة</span>` : ""; }
 async function renderTenderTrack() {
   const box = $("#tender-track-list");
   if (!box) return;
@@ -9715,7 +9717,7 @@ async function renderTenderTrack() {
       <td>${d ? `<span dir="ltr">${esc(d)}</span>` : "—"}</td>
       <td>${t.reference ? `<span dir="ltr">${esc(t.reference)}</span>` : "—"}</td>
       <td>${esc(t.client_org || "—")}</td>
-      <td><strong>${esc(t.title || "")}</strong></td>
+      <td><strong>${esc(t.title || "")}</strong> ${tenderWaitBadge(st)}</td>
       <td>${canEdit ? sel("status", t, st.file_status, TTRACK_STATUS) : `<span class="badge" style="${TTRACK_STATUS_STYLE[st.file_status]}">${TTRACK_STATUS[st.file_status]}</span>`}</td>
       <td>${canEdit ? sel("outcome", t, st.outcome, TTRACK_OUTCOME) : `<span class="badge" style="${TTRACK_OUTCOME_STYLE[st.outcome]}">${TTRACK_OUTCOME[st.outcome]}</span>`}</td>
     </tr>`; }).join("")}
