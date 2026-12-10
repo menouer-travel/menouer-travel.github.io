@@ -2207,7 +2207,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2150";
+const BUILD_ID = "20261210-2160";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7583,6 +7583,20 @@ async function trLoadCorrections(empId) {
   if (!rows.length) return [];
   try { const j = JSON.parse(rows[0].activity); return j.items || []; } catch (e) { return []; }
 }
+
+/* بناء 2160 — تعليق تصحيح التمرين يبان للمتربصة والمدرب: علاش تأكد ولا
+   يعاد، النقطة كاملة، وواش تدير. عرض برك — لا منطق انتقال لا بوابات لا بيانات تبدلت. */
+function trCommentHtml(r, big) {
+  if (!r || !r.trainer_comment) return "";
+  const ko = r.status === "ko", ok = r.status === "ok";
+  const color = ko ? "var(--canc,#c0392b)" : ok ? "var(--ok,#1d9e75)" : "var(--accent,#2563eb)";
+  const bg = ko ? "rgba(192,57,43,.08)" : ok ? "rgba(29,158,117,.08)" : "rgba(37,99,235,.07)";
+  const head = ko ? "🔴 تعليق التصحيح — علاش يعاد وواش تديري" : ok ? "✅ تعليق التصحيح — علاش تأكد" : "📝 تعليق التصحيح";
+  const score = (r.final !== null && r.final !== undefined)
+    ? ` · ⭐ النقطة <strong>${esc(r.final)}/20</strong> (آلي ${esc(r.auto ?? "—")}/10 + دقة ${esc(r.accuracy ?? "—")}/10)` : "";
+  const when = r.judged_at ? ` · ${esc(String(r.judged_at).slice(0, 10))}` : "";
+  return `<div class="tr-trainer-comment" style="margin-top:${big ? 10 : 6}px;border:1px solid ${color};border-inline-start:5px solid ${color};background:${bg};border-radius:10px;padding:${big ? "12px 14px" : "8px 10px"};font-size:${big ? 15 : 13.5}px;line-height:1.7"><strong style="color:${color}">${head}</strong>${score}${when}<br>${esc(r.trainer_comment)}${r.judged_by ? `<br><span class="muted" style="font-size:12px">${esc(r.judged_by)}</span>` : ""}</div>`;
+}
 function trUnifiedList(results, title, withBtn, corr) {
   const CORR = "https://nrvdivbzpfnvdvjpwode.supabase.co/storage/v1/object/public/company-docs/trainee-houa/corrections.pdf";
   const byKey = new Map(); const hist = new Map();
@@ -7592,7 +7606,7 @@ function trUnifiedList(results, title, withBtn, corr) {
     if (r.status === "ok") (hadKo ? redone : ok).push(r); else if (r.status === "pending") pend.push(r); else if (r.status === "ko") ko.push(r); }
   const byEx = (a, b) => String(a.track).localeCompare(String(b.track)) || Number(a.ex) - Number(b.ex);
   [ok, pend, ko, redone].forEach(a => a.sort(byEx));
-  const row = r => { const e = trExercises(r.track).find(x => x.n === r.ex); return `<div class="rowline"><span class="grow"><strong>تمرين ${r.ex}</strong> — ${trTaskHtml(e ? e.task : "")}</span>${r.status === "ok" ? `<span class="badge b-ok">✅ ${r.final}/20</span>` : r.status === "pending" ? `<span class="badge b-warn">🟡 آلي ${r.auto}/10</span>` : `<span class="badge b-canc">🔴 يعاد</span>`}</div>`; };
+  const row = r => { const e = trExercises(r.track).find(x => x.n === r.ex); return `<div class="rowline"><span class="grow"><strong>تمرين ${r.ex}</strong> — ${trTaskHtml(e ? e.task : "")}${trCommentHtml(r)}</span>${r.status === "ok" ? `<span class="badge b-ok">✅ ${r.final}/20</span>` : r.status === "pending" ? `<span class="badge b-warn">🟡 آلي ${r.auto}/10</span>` : `<span class="badge b-canc">🔴 يعاد</span>`}</div>`; };
   /* بناء 2120 — القائمة مضغوطة: العدادات ظاهرة، والتفاصيل تتفتح بالضغط.
      عند مدير التكوين كل الأقسام مغلقة في الأول باش الرئيسية ما تغرقش؛
      عند المتربصة الانتظار والأخطاء مفتوحين لأنهم خدمتها المباشرة. */
@@ -7673,7 +7687,7 @@ async function renderTraining() {
         html += "<div class='card'><h3>📁 تماريني المنجزة — " + T.label + "</h3>" + mine.map(r => {
           const exObj = all.find(e => e.n === r.ex);
           const st = r.status === "ok" ? `<span class="badge b-ok">✅ مؤكد ${r.final}/20</span>` : r.status === "ko" ? `<span class="badge b-canc">🔴 خطأ جسيم — يعاد</span>` : `<span class="badge b-warn">🟡 في انتظار التأكيد (آلي ${r.auto}/10)</span>`;
-          return `<div class="rowline"><span class="grow"><strong>تمرين ${r.ex}</strong> — ${trTaskHtml(exObj ? exObj.task : "")}<br><span class="muted">⏱️ الوقت المستغرق: ${r.mins} دقيقة · السعر: ${fmt(r.price || 0)} دج${r.fileUrl ? `<br><a href="${r.fileUrl}" target="_blank" rel="noopener">📎 مطبوعة الحجز</a>` : ""}</span></span>${st}</div>`;
+          return `<div class="rowline"><span class="grow"><strong>تمرين ${r.ex}</strong> — ${trTaskHtml(exObj ? exObj.task : "")}<br><span class="muted">⏱️ الوقت المستغرق: ${r.mins} دقيقة · السعر: ${fmt(r.price || 0)} دج${r.fileUrl ? `<br><a href="${r.fileUrl}" target="_blank" rel="noopener">📎 مطبوعة الحجز</a>` : ""}</span>${trCommentHtml(r)}</span>${st}</div>`;
         }).join("") + "</div>";
       }
     }
@@ -7692,7 +7706,7 @@ async function renderTraining() {
           else if (r && r.status === "pending") badge = `<span class="badge b-warn">🟡 في الانتظار — آلي ${r.auto}/10</span>`;
           else if (r && r.status === "ko") { badge = `<span class="badge b-canc">🔴 خطأ جسيم — يعاد</span>`; if (l === cur) click = ` data-tr-pick="${e.n}" style="cursor:pointer"`; }
           else { badge = `<span class="badge">لم يبدأ</span>`; if (l === cur) click = ` data-tr-pick="${e.n}" style="cursor:pointer"`; }
-          html += `<div class="rowline"${click}><span class="grow"><strong>تمرين ${e.n}</strong> — ${trTaskHtml(e.task)}</span>${badge}</div>`;
+          html += `<div class="rowline"${click}><span class="grow"><strong>تمرين ${e.n}</strong> — ${trTaskHtml(e.task)}${trCommentHtml(r)}</span>${badge}</div>`;
         }
         html += "</details>";
       }
@@ -7718,13 +7732,13 @@ async function renderTraining() {
           else if (r && r.status === "pending") badge = `<span class="badge b-warn">🟡 في الانتظار — آلي ${r.auto}/10</span>`;
           else if (r && r.status === "ko") { badge = `<span class="badge b-canc">🔴 خطأ جسيم — يعاد</span>`; click = ` data-tr-pick="${e.n}" style="cursor:pointer"`; }
           else { badge = (next && e.n === next.n) ? `<span class="badge b-warn">▶ ابدأ من هنا</span>` : `<span class="badge">لم يبدأ</span>`; click = ` data-tr-pick="${e.n}" style="cursor:pointer"`; }
-          html += `<div class="rowline"${click}><span class="grow"><strong>تمرين ${e.n}</strong> — ${trTaskHtml(e.task)}</span>${badge}</div>`;
+          html += `<div class="rowline"${click}><span class="grow"><strong>تمرين ${e.n}</strong> — ${trTaskHtml(e.task)}${trCommentHtml(r)}</span>${badge}</div>`;
         }
         html += "</div>";
       }
       if (next) {
         const F = T.fields;
-        html += `<div class='card' id='tr-workspace'><h3>📝 التمرين ${next.n} — ${T.label} · المستوى ${next.lvl}${next.lvl < cur ? " — 🔴 إعادة خطأ جسيم قبل الجديد" : ""}</h3><p><strong>${trTaskHtml(next.task)}</strong></p><p class='muted'>${esc(next.detail)}</p>
+        html += `<div class='card' id='tr-workspace'><h3>📝 التمرين ${next.n} — ${T.label} · المستوى ${next.lvl}${next.lvl < cur ? " — 🔴 إعادة خطأ جسيم قبل الجديد" : ""}</h3><p><strong>${trTaskHtml(next.task)}</strong></p><p class='muted'>${esc(next.detail)}</p>${trCommentHtml(_latestTr.get(next.n), true)}
         ${pend ? "<p class='muted'>⏳ عندك " + pend + " تمرين في انتظار تأكيد المدرب (الدقة من 10).</p>" : ""}
         <div id="tr-run">
           <p style="margin:6px 0"><span class="muted">👤 حسابك في Flyntrips: <strong>HOUA OULD YOUCEF</strong> (اسم الدخول: menouerstage) — توقف دائماً قبل الدفع.</span></p>
@@ -7841,7 +7855,7 @@ async function renderTraining() {
     }
     {
       const allEx1910 = trExercises(track); const resMap1910 = new Map(); results.filter(r => r.track === track).forEach(r => resMap1910.set(r.ex, r));
-      html += `<details class="card"><summary style="cursor:pointer;font-weight:bold">📊 الجدول الكامل — كل تمارين ${T.label} (${allEx1910.length}) — اضغط للفتح</summary><div style="margin-top:8px">` + allEx1910.map(e => { const r = resMap1910.get(e.n); const badge = r && r.status === "ok" ? `<span class="badge b-ok">مؤكد ✔ ${r.final}/20</span>` : r && r.status === "pending" ? `<span class="badge b-warn">في الانتظار — آلي ${r.auto}/10</span>` : r && r.status === "ko" ? `<span class="badge b-canc">خطأ جسيم — يعاد</span>` : `<span class="badge">لم ينجز</span>`; return `<div class="rowline"><span class="grow"><strong>تمرين ${e.n}</strong> · المستوى ${e.lvl} — ${trTaskHtml(e.task)}</span>${badge}${r && r.fileUrl ? ` <a href="${r.fileUrl}" target="_blank" rel="noopener" title="المطبوعة المرفقة">📎</a>` : ""}</div>`; }).join("") + "</div></details>";
+      html += `<details class="card"><summary style="cursor:pointer;font-weight:bold">📊 الجدول الكامل — كل تمارين ${T.label} (${allEx1910.length}) — اضغط للفتح</summary><div style="margin-top:8px">` + allEx1910.map(e => { const r = resMap1910.get(e.n); const badge = r && r.status === "ok" ? `<span class="badge b-ok">مؤكد ✔ ${r.final}/20</span>` : r && r.status === "pending" ? `<span class="badge b-warn">في الانتظار — آلي ${r.auto}/10</span>` : r && r.status === "ko" ? `<span class="badge b-canc">خطأ جسيم — يعاد</span>` : `<span class="badge">لم ينجز</span>`; return `<div class="rowline"><span class="grow"><strong>تمرين ${e.n}</strong> · المستوى ${e.lvl} — ${trTaskHtml(e.task)}${trCommentHtml(r)}</span>${badge}${r && r.fileUrl ? ` <a href="${r.fileUrl}" target="_blank" rel="noopener" title="المطبوعة المرفقة">📎</a>` : ""}</div>`; }).join("") + "</div></details>";
     }
     if (myPerms.clients_stage) html += "<div class='card'><h3>🤝 مرحلة استقبال الزبائن</h3><p>تفعلت لك مرحلة الزبائن: تلقى زبائن حقيقيين في تبويب «الزبائن» وترد عليهم تحت إشراف المدرب.</p></div>";
   }
@@ -7890,7 +7904,8 @@ async function renderTraining() {
           else h += "<p class='muted'>🤝 مرحلة استقبال الزبائن تتفتح بعد إكمال مسار التذاكر كاملاً.</p>";
         }
         h += trPaperCard(paper, "📁 الأعمال الورقية الموثقة — " + (emp ? esc(emp.name) : ""));
-        h += pend.length ? pend.map(r => `<div class="rowline"><span class="grow"><strong>${TR_TRACKS[r.track].label} — تمرين ${r.ex}</strong> (مستوى ${r.lvl}) — سعر: ${fmt(r.price || 0)} دج · ${esc(r.dur || "")} · ${r.stops} · ${esc(r.bag || "")} · الوقت: ${r.mins} د<br><span class="muted">${esc(r.note || "")}</span>${r.fileUrl ? `<br><a href="${r.fileUrl}" target="_blank" rel="noopener">📎 مطبوعة الحجز المرفقة — قيّم عليها</a>` : ""}<br><span class="muted">آلي: ${r.auto}/10 (خطوات ${r.stepsScore} + سرعة ${r.speedScore})${(r.problems || []).length ? " · ⚠️ " + r.problems.join(" · ") : ""}</span></span><span><button class="btn small green" type="button" data-tr-ok="${r.rowId}">✅ صحيح (10)</button> <button class="btn small" type="button" data-tr-mid="${r.rowId}">🟡 متوسط (5)</button> <button class="btn small red" type="button" data-tr-ko="${r.rowId}">🔴 خطأ جسيم</button></span></div>`).join("") : "<p class='muted'>لا توجد تمارين معلقة لهذا المتدرب.</p>";
+        h += trUnifiedList(res, "📋 تمارين المتربصة وتعليقات التصحيح — " + (emp ? esc(emp.name) : ""), false, []);
+        h += pend.length ? pend.map(r => `<div class="rowline"><span class="grow"><strong>${TR_TRACKS[r.track].label} — تمرين ${r.ex}</strong> (مستوى ${r.lvl}) — سعر: ${fmt(r.price || 0)} دج · ${esc(r.dur || "")} · ${r.stops} · ${esc(r.bag || "")} · الوقت: ${r.mins} د<br><span class="muted">${esc(r.note || "")}</span>${r.fileUrl ? `<br><a href="${r.fileUrl}" target="_blank" rel="noopener">📎 مطبوعة الحجز المرفقة — قيّم عليها</a>` : ""}<br><span class="muted">آلي: ${r.auto}/10 (خطوات ${r.stepsScore} + سرعة ${r.speedScore})${(r.problems || []).length ? " · ⚠️ " + r.problems.join(" · ") : ""}</span>${trCommentHtml(r)}</span><span><button class="btn small green" type="button" data-tr-ok="${r.rowId}">✅ صحيح (10)</button> <button class="btn small" type="button" data-tr-mid="${r.rowId}">🟡 متوسط (5)</button> <button class="btn small red" type="button" data-tr-ko="${r.rowId}">🔴 خطأ جسيم</button></span></div>`).join("") : "<p class='muted'>لا توجد تمارين معلقة لهذا المتدرب.</p>";
         $("#tr-pending").innerHTML = h;
         const cb = $("#tr-clients-btn");
         if (cb) cb.addEventListener("click", async () => {
