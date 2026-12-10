@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2040";
+const BUILD_ID = "20261210-2050";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -9370,7 +9370,13 @@ async function renderTendersFeed() {
 function printWin(title, bodyHtml) {
   const w = window.open("", "_blank");
   if (!w) { toast("السماح بالنوافذ المنبثقة لازم للطباعة"); return; }
-  w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#111}h1{font-size:19px}h2{font-size:15px;margin-top:18px}table{border-collapse:collapse;width:100%;margin:10px 0}td,th{border:1px solid #999;padding:6px 8px;font-size:13px;text-align:right}.muted{color:#555;font-size:12px}.pre{white-space:pre-wrap;font-size:13px;line-height:1.7}img.hd{max-width:100%}@media print{button{display:none}}</style></head><body><img class="hd" src="https://menouer-travel.github.io/logo.png" alt="" onerror="this.remove()"><h1>${esc(title)}</h1>${bodyHtml}<p class="muted">وكالة منور ترافل — بن غازي، براقي، الجزائر — 0799 99 02 07 / 0660 13 03 45 — menouertravel@gmail.com</p><button onclick="window.print()">طباعة</button></body></html>`);
+  w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#111}h1{font-size:19px}h2{font-size:15px;margin-top:18px}table{border-collapse:collapse;width:100%;margin:10px 0}td,th{border:1px solid #999;padding:6px 8px;font-size:13px;text-align:right}.muted{color:#555;font-size:12px}.pre{white-space:pre-wrap;font-size:13px;line-height:1.7}img.hd{max-width:100%}@media print{button{display:none}}
+/* لوحة المؤسسة — المبالغ على سطر واحد (بناء 20261210-2050) */
+#fin-cards{grid-template-columns:repeat(auto-fit,minmax(178px,1fr))}
+#fin-cards .kpi{padding:16px 8px}
+#fin-cards .kpi .num{font-size:19px;white-space:nowrap;letter-spacing:0}
+#fin-cards .kpi.wide .num{white-space:nowrap}
+</style></head><body><img class="hd" src="https://menouer-travel.github.io/logo.png" alt="" onerror="this.remove()"><h1>${esc(title)}</h1>${bodyHtml}<p class="muted">وكالة منور ترافل — بن غازي، براقي، الجزائر — 0799 99 02 07 / 0660 13 03 45 — menouertravel@gmail.com</p><button onclick="window.print()">طباعة</button></body></html>`);
   w.document.close();
 }
 function tenderMetaTable(t) {
