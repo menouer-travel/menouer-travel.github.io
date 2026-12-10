@@ -393,6 +393,28 @@ nav.tabs button.active{
 @media print{ body{background:#fff} header,nav.tabs{display:none} }
 @media (prefers-reduced-motion:reduce){ *{transition:none !important} }
 
+/* ===== 2170b — تنقّل تصنيفات الإشعارات: رجوع + تبويبات لاصقة الفوق ===== */
+#notif-nav-2170b{position:sticky;z-index:35}
+#notif-nav-2170b:empty{display:none}
+.notif-nav-2170b{display:flex;gap:8px;align-items:stretch;background:var(--card,#fff);border:1.5px solid var(--border,#e6dcc4);border-radius:16px;padding:8px;margin-bottom:12px;box-shadow:0 6px 18px rgba(15,23,42,.13)}
+.notif-nav-2170b button{font:inherit;cursor:pointer;border-radius:12px;-webkit-tap-highlight-color:transparent}
+.notif-back-2170b{flex:0 0 auto;min-height:56px;padding:10px 18px;font-size:16px;font-weight:900;background:#111827;color:#fff;border:2px solid #111827;white-space:nowrap}
+.notif-tabs-2170b{flex:1 1 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;min-width:0}
+.notif-tab-2170b{min-height:56px;min-width:0;padding:6px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:#fff;color:inherit;border:2px solid var(--nc,#999)}
+.notif-tab-2170b .nt-lbl{font-weight:900;font-size:15px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.notif-tab-2170b .nt-count{display:inline-block;background:#dc2626;color:#fff;border-radius:999px;min-width:34px;text-align:center;padding:1px 9px;font-weight:900;font-size:15px;line-height:1.35}
+.notif-tab-2170b[data-notif-tab-active="1"]{background:var(--nc,#999);color:#fff;box-shadow:inset 0 0 0 2px rgba(255,255,255,.55),0 4px 12px rgba(15,23,42,.22)}
+.notif-tab-2170b[data-notif-tab-active="1"] .nt-count{background:#fff;color:#dc2626}
+.notif-nav-2170b button:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+@media (max-width:640px){
+  .notif-nav-2170b{flex-direction:column;gap:7px;padding:7px;border-radius:14px}
+  .notif-back-2170b{width:100%;min-height:52px;font-size:17px}
+  .notif-tabs-2170b{gap:7px}
+  .notif-tab-2170b{min-height:58px;padding:5px 3px}
+  .notif-tab-2170b .nt-lbl{font-size:14px}
+}
+@media print{ #notif-nav-2170b{display:none} }
+
 </style>
 </head>
 <body>
@@ -1099,6 +1121,7 @@ nav.tabs button.active{
     <section id="tab-notifications" class="tabview hidden">
       <h2 class="viewtitle">إشعارات ورسائل</h2>
       <div id="notif-doors"><div class="card"><p class="muted">جارٍ تصنيف الإشعارات…</p></div></div>
+      <div id="notif-nav-2170b"></div>
       <details class="card">
         <summary style="cursor:pointer;font-weight:800">⚙️ تنبيهات الهاتف والصوت</summary>
         <div style="margin-top:10px">
@@ -1625,7 +1648,8 @@ nav.tabs button.active{
     <form id="form-client">
       <input type="hidden" id="cl-id">
       <label class="flabel" id="cl-first-label">الاسم</label>
-      <input id="cl-first" class="finput" type="text" required maxlength="60">
+      <input id="cl-first" class="finput" type="text" maxlength="60" placeholder="الاسم الحقيقي — إجباري">
+      <label style="display:flex;gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="cl-ask-name"> الاسم ما نعرفوش — يُسأل في الاتصال</label>
       <label class="flabel">اللقب</label>
       <input id="cl-last" class="finput" type="text" maxlength="60">
       <label class="flabel">رقم الهاتف / واتساب</label>
@@ -2207,7 +2231,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2160";
+const BUILD_ID = "20261210-2170";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2922,7 +2946,10 @@ async function openClientDetail(c) {
   };
   clogCounts();
   $$("#cd-body [data-clog]").forEach(btn => btn.addEventListener("click", async () => {
-    try { await apiPost("contact_log", { employee_id: me.id, client_id: c.id, kind: btn.dataset.clog }); toast("تسجل التواصل"); clogCounts(); }
+    try { await apiPost("contact_log", { employee_id: me.id, client_id: c.id, kind: btn.dataset.clog });
+      const _lbl = { msg_sent: "رسالة مرسلة", msg_replied: "رد على رسالة", call_in: "مكالمة واردة" }[btn.dataset.clog] || btn.dataset.clog;
+      const _cl = await closeClientEchoAuto2170(c.id, "تسجيل تواصل في صفحة الزبائن (" + _lbl + ")");
+      toast("تسجل التواصل" + (_cl.questions || _cl.notifs ? " — تسكّر " + _cl.questions + " سؤال جودة و" + _cl.notifs + " إشعار صدى" : "")); clogCounts(); }
     catch (e) { toast(e.message); }
   }));
   openModal("#modal-client-detail");
@@ -3042,7 +3069,8 @@ $("#btn-clients-pdf") && $("#btn-clients-pdf").addEventListener("click", () => {
 function openClientModal(c) {
   $("#client-modal-title").textContent = c ? "تعديل زبون" : "زبون جديد";
   $("#cl-id").value = c ? c.id : "";
-  $("#cl-first").value = c ? c.first_name : "";
+  $("#cl-first").value = c && c.first_name !== "يُسأل في الاتصال" ? c.first_name : "";
+  const _an = document.getElementById("cl-ask-name"); if (_an) _an.checked = !!(c && c.first_name === "يُسأل في الاتصال");
   $("#cl-last").value = c ? c.last_name : "";
   $("#cl-phone").value = c ? c.phone : "";
   $("#cl-passport").value = c ? (c.passport_id || "") : "";
@@ -3075,8 +3103,16 @@ $("#cl-type") && $("#cl-type").addEventListener("change", updClientTypeLabel);
 $("#form-client").addEventListener("submit", async ev => {
   ev.preventDefault();
   const id = $("#cl-id").value;
+  const _oldClient2170 = id ? (cacheClients || []).find(x => String(x.id) === String(id)) : null;
+  /* 2170: الاسم إجباري — ولا خيار صريح «يُسأل في الاتصال». ممنوع CLIENT خاوية. */
+  const _askName = document.getElementById("cl-ask-name");
+  let _first2170 = $("#cl-first").value.trim();
+  if (_askName && _askName.checked && !_first2170) _first2170 = "يُسأل في الاتصال";
+  if (!_first2170 || /^(client|cliente|زبون|client\s*\d*|[-—.]+|\d+)$/i.test(_first2170)) {
+    toast("اسم الزبون إجباري — اكتب الاسم الحقيقي، ولا علّم «الاسم ما نعرفوش — يُسأل في الاتصال». «CLIENT» ما تتسجلش."); return;
+  }
   const body = {
-    first_name: $("#cl-first").value.trim(), last_name: $("#cl-last").value.trim(),
+    first_name: _first2170, last_name: _first2170 === "يُسأل في الاتصال" ? "" : $("#cl-last").value.trim(),
     phone: $("#cl-phone").value.trim(), channel: $("#cl-channel").value, client_type: $("#cl-type").value,
     interest: $("#cl-interest").value.trim(), priority: $("#cl-priority").value,
     trip_from: $("#cl-from").value || null, trip_to: $("#cl-to").value || null,
@@ -3106,7 +3142,11 @@ $("#form-client").addEventListener("submit", async ev => {
       toast(err.message);
     }
   }
-  if (savedOk) { closeModal(ev.target); renderClients(); }
+  if (savedOk) {
+    if (id && _oldClient2170 && (body.follow_status !== _oldClient2170.follow_status || String(body.reminder_date || "") !== String(_oldClient2170.reminder_date || "")))
+      await closeClientEchoAuto2170(Number(id), "تحديث متابعة الزبون في صفحتو (الحالة: " + (FOLLOW_LABEL[body.follow_status] || body.follow_status) + (body.reminder_date ? "، التذكير: " + body.reminder_date : "") + ")");
+    closeModal(ev.target); renderClients();
+  }
 });
 
 /* ============================================================
@@ -3243,6 +3283,145 @@ function waPhone(phone) {
   if (d.length === 9) return "213" + d;
   return d;
 }
+
+/* ===== بناء 2170 — أمر صابر 2026-12-10 14:27: خط واحد بين الزبائن والجودة
+   والإشعارات. زبون تكلمنا معه يختفي من الصدى؛ واتساب بجنب كل زبون؛
+   أرقام حقيقية بلا limit كاذب؛ ترتيب بالسخونية.
+   اتفاقية التسكير الآلي (مشتركة مع روبوت التنسيق): الجواب يبدأ حرفيا
+   بـ "[آلي] " ثم المصدر والتاريخ. الآلي ما يتحسبش جواب موظف لا في
+   البسط لا في المقام تاع نسبة الرد (سؤال صدى ما كانش لازم يبقى أصلا). ===== */
+const MT2170_AUTO_PREFIX = "[آلي] ";
+function isAutoQualityAnswer(a) { return /^\s*\[آلي\]/.test(String(a || "")); }
+function qualityStats2170(qs) {
+  const list = qs || [];
+  const auto = list.filter(q => q.answer && isAutoQualityAnswer(q.answer)).length;
+  const staffAns = list.filter(q => q.answer && !isAutoQualityAnswer(q.answer)).length;
+  const base = list.length - auto;
+  return { asked: list.length, auto, staff: staffAns, open: list.filter(q => !q.answer).length,
+           base, rate: base > 0 ? Math.round(100 * staffAns / base) + "%" : "—" };
+}
+async function apiGetAll2170(path) {
+  /* جلب كامل بالتصفح — path بلا limit/offset. سقف أمان 20 صفحة (20 ألف سطر). */
+  const out = [];
+  for (let off = 0; off < 20000; off += 1000) {
+    const rows = await apiGet(path + "&limit=1000&offset=" + off) || [];
+    out.push.apply(out, rows);
+    if (rows.length < 1000) break;
+  }
+  return out;
+}
+function waIntl2170(phone) {
+  let raw = String(phone || "").replace(/\D/g, "");
+  if (raw.startsWith("00")) raw = raw.slice(2);            /* 00213... */
+  if (raw.startsWith("2130") && raw.length === 13) raw = "213" + raw.slice(4);
+  const num = waPhone(raw);
+  if (!num) return "";
+  if (num.startsWith("213")) return num.length === 12 ? num : ""; /* جزائري: 213 + 9 */
+  return (num.length >= 8 && num.length <= 15) ? num : "";
+}
+function clientWaBtnHtml2170(phone, label) {
+  const num = waIntl2170(phone);
+  if (!num) return '<span class="badge b-canc" data-wa-nophone="1">بلا رقم</span>';
+  return '<a class="btn small green" data-wa-client="1" style="background:#25D366;border-color:#25D366;color:#fff;font-weight:800" target="_blank" rel="noopener" href="https://wa.me/' + num + '">' + (label || "💬 واتساب") + "</a>";
+}
+function chunks2170(arr, n) { const o = []; for (let i = 0; i < arr.length; i += n) o.push(arr.slice(i, i + n)); return o; }
+async function lastContactMap2170(ids) {
+  /* آخر تواصل مسجل فعلا: contact_log + محادثات واتساب (وارد/صادر). بلا اختراع. */
+  const last = {}, chats = {};
+  for (const part of chunks2170(ids || [], 80)) {
+    if (!part.length) continue;
+    try { (await apiGet("whatsapp_chats?select=client_id,last_in_at,last_out_at,updated_at&client_id=in.(" + part.join(",") + ")&order=updated_at.desc&limit=500") || [])
+      .forEach(ch => { if (!chats[ch.client_id]) chats[ch.client_id] = ch;
+        [ch.last_in_at, ch.last_out_at].forEach(t => { if (t && (!last[ch.client_id] || t > last[ch.client_id])) last[ch.client_id] = t; }); }); } catch (e) {}
+    try { (await apiGet("contact_log?select=client_id,created_at&client_id=in.(" + part.join(",") + ")&order=created_at.desc&limit=1000") || [])
+      .forEach(r => { if (r.created_at && (!last[r.client_id] || r.created_at > last[r.client_id])) last[r.client_id] = r.created_at; }); } catch (e) {}
+  }
+  return { last, chats };
+}
+async function qualityContext2170(qs) {
+  const ids = Array.from(new Set((qs || []).map(q => q.client_id).filter(Boolean)));
+  const ctx = { chats: {}, last: {}, paid: {}, booking: {} };
+  if (!ids.length) return ctx;
+  const lc = await lastContactMap2170(ids); ctx.last = lc.last; ctx.chats = lc.chats;
+  for (const part of chunks2170(ids, 80)) {
+    try { (await apiGet("bookings?select=id,client_id,stage,payments(amount)&client_id=in.(" + part.join(",") + ")&limit=1000") || [])
+      .forEach(b => { if (b.stage === "cancelled") return;
+        if (!ctx.booking[b.client_id] || b.stage === "confirmed") ctx.booking[b.client_id] = b.stage;
+        ctx.paid[b.client_id] = (ctx.paid[b.client_id] || 0) + (b.payments || []).reduce((x, p) => x + Number(p.amount || 0), 0); }); } catch (e) {}
+  }
+  return ctx;
+}
+function qualityHeat2170(q, c, ctx, nowMs) {
+  /* السخونية — بالحقول الموجودة برك، وبنفس ترتيب الأمر:
+     0 حجز/دفع جزئي (bookings.stage + payments مقابل clients.deal_sell)
+     1 رسالة واتساب >=24 سا بلا رد (whatsapp_chats.last_in_at > last_out_at)
+     2 top بسعر (clients.priority=top و deal_sell>0) — الأغلى أولا
+     3 تذكير فات (clients.reminder_date < اليوم) — الأقدم أولا
+     4 الباقي — السؤال الأقدم أولا */
+  const now = nowMs || Date.now(); ctx = ctx || {};
+  if (!q || !q.client_id || !c) return { rank: 4, sub: 0, label: "" };
+  const sell = Number(c.deal_sell || 0), paid = Number((ctx.paid || {})[c.id] || 0);
+  const stage = (ctx.booking || {})[c.id];
+  if (sell > 0 && paid > 0 && paid < sell) return { rank: 0, sub: -(sell - paid), label: "🔥 دفع جزئي — الباقي " + fmt(sell - paid) };
+  if (stage) return { rank: 0, sub: 100000000 - sell, label: "🔥 " + (STAGE_LABEL[stage] || "حجز") + (sell ? " — " + fmt(sell) : "") };
+  const ch = (ctx.chats || {})[c.id];
+  if (ch && ch.last_in_at && (!ch.last_out_at || ch.last_in_at > ch.last_out_at)) {
+    const hrs = (now - new Date(ch.last_in_at).getTime()) / 3600e3;
+    if (hrs >= 24) return { rank: 1, sub: -hrs, label: "⏰ واتساب بلا رد منذ " + Math.floor(hrs) + " سا" };
+  }
+  if (c.priority === "top" && sell > 0) return { rank: 2, sub: -sell, label: "⭐ الأكثر أهمية — " + fmt(sell) };
+  const today = new Date(now).toISOString().slice(0, 10);
+  if (c.reminder_date && String(c.reminder_date).slice(0, 10) < today)
+    return { rank: 3, sub: Date.parse(c.reminder_date) || 0, label: "📌 تذكير فات: " + String(c.reminder_date).slice(0, 10) };
+  return { rank: 4, sub: 0, label: "" };
+}
+function sortQualityHot2170(qs, cmap, ctx) {
+  const now = Date.now();
+  return (qs || []).slice().map(q => ({ q, h: qualityHeat2170(q, (cmap || {})[q.client_id], ctx, now) }))
+    .sort((a, b) => a.h.rank - b.h.rank || a.h.sub - b.h.sub || String(a.q.created_at || "").localeCompare(String(b.q.created_at || "")))
+    .map(x => { x.q._heat2170 = x.h; return x.q; });
+}
+const MT2170_ECHO_NOTIF = /^(quality_question|followup|winback|dead|revival|client_followup)/;
+async function closeClientEchoAuto2170(clientId, source) {
+  /* الخط الواحد من الواجهة: تواصل مسجل على زبون يسكّر أسئلة متابعتو
+     المفتوحة (suivi/suivi_pool/بلا kind برك — ماشي أسئلة الدور/المصادقة)
+     ويعلّم إشعارات الصدى تاع نفس الموضوع مقروءة. الدفع/الحجز ما يتمسوش. */
+  const out = { questions: 0, notifs: 0 };
+  if (!clientId) return out;
+  const when = new Date().toISOString();
+  try {
+    const open = await apiGet("followup_questions?select=id,kind&client_id=eq." + clientId + "&answer=is.null&limit=500") || [];
+    const ids = open.filter(q => !q.kind || q.kind === "suivi" || q.kind === "suivi_pool").map(q => q.id);
+    for (const part of chunks2170(ids, 100))
+      await apiPatch("followup_questions?id=in.(" + part.join(",") + ")&answer=is.null",
+        { answer: MT2170_AUTO_PREFIX + "تسكّر آلياً: " + source + " — " + when.slice(0, 16).replace("T", " ") + (me ? " (سجّلها " + me.name + ")" : ""), answered_at: when });
+    out.questions = ids.length;
+  } catch (e) {}
+  try {
+    const ns = await apiGet("notifications?select=id,type&client_id=eq." + clientId + "&is_read=eq.false&limit=500") || [];
+    const ids = ns.filter(n => MT2170_ECHO_NOTIF.test(String(n.type || ""))).map(n => n.id);
+    for (const part of chunks2170(ids, 100)) await apiPatch("notifications?id=in.(" + part.join(",") + ")", { is_read: true });
+    out.notifs = ids.length;
+  } catch (e) {}
+  if (typeof renderQualityBadge === "function") { try { renderQualityBadge(); } catch (e) {} }
+  if (typeof refreshNotifBadge === "function") { try { refreshNotifBadge(); } catch (e) {} }
+  return out;
+}
+function qualityEchoSummary2170(echoCount, openCount, innerHtml, suffix) {
+  const id = "qecho-2170-" + suffix;
+  return '<div class="card" data-quality-echo-summary="1" style="border:2px solid #7c3aed;margin-bottom:10px">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">'
+    + '<div><strong style="font-size:16px">❓ عندك ' + (openCount === null || openCount === undefined ? echoCount : openCount) + ' سؤال جودة مفتوح</strong>'
+    + ' <span class="muted">· ' + echoCount + ' إشعار صدى مجمّع في سطر واحد — القائمة الحقيقية في صفحة الجودة، مرتبة بالسخونية وبجنب كل زبون واتساب</span></div>'
+    + '<span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small" type="button" onclick="switchTab(\'quality\')">❓ فتح أسئلة الجودة</button>'
+    + '<button class="btn small secondary" type="button" onclick="document.getElementById(\'' + id + '\').classList.toggle(\'hidden\')">عرض الصدى (' + echoCount + ') ▼</button></span></div>'
+    + '<div class="hidden" id="' + id + '" style="margin-top:10px">' + innerHtml + "</div></div>";
+}
+async function myOpenQualityCount2170() {
+  try { return (await apiGetAll2170("followup_questions?select=id&answer=is.null&employee_id=eq." + me.id)).length; }
+  catch (e) { return null; }
+}
+function qualityMore2170() { window._qShown2170 = (window._qShown2170 || 50) + 50; if (typeof renderQuality === "function") renderQuality(); }
 function openWaModal(title, msg, phone) {
   $("#wa-title").textContent = title;
   $("#wa-text").value = msg;
@@ -3258,18 +3437,29 @@ async function notifClientPhones(rows) {
   const map = {};
   if (!ids.length) return map;
   try {
-    const cs = await apiGet("clients?select=id,phone&id=in.(" + ids.join(",") + ")&limit=500") || [];
-    cs.forEach(c => { map[String(c.id)] = c.phone || ""; });
+    for (const part of chunks2170(ids, 80)) {
+      const cs = await apiGet("clients?select=id,phone,first_name,last_name,interest&id=in.(" + part.join(",") + ")&limit=500") || [];
+      cs.forEach(c => { map[String(c.id)] = c; });
+    }
+    const lc = await lastContactMap2170(ids.map(Number).filter(Boolean));
+    Object.keys(map).forEach(k => { map[k]._last2170 = lc.last[k] || null; });
   } catch (e) {}
   return map;
 }
 function notifWaChatHtml(n, phones, wrapped) {
   if (!n || n.client_id === null || n.client_id === undefined || n.client_id === "") return "";
   if (n.type === "winback" && wbParseNotif(n)) return ""; /* winback عندو زر الإرسال الجاهز */
-  const num = waPhone((phones || {})[String(n.client_id)] || "");
-  if (!num) return "";
-  const a = `<a class="btn small green" style="background:#25D366;border-color:#25D366;color:#fff" target="_blank" rel="noopener" href="https://wa.me/${num}">💬 دخول محادثة واتساب</a>`;
+  const c = (phones || {})[String(n.client_id)];
+  const a = clientWaBtnHtml2170(c ? c.phone : "", "💬 دخول محادثة واتساب");
   return wrapped ? `<div style="margin-top:8px">${a}</div>` : a;
+}
+function notifClientLine2170(n, clients) {
+  if (!n || !n.client_id) return "";
+  const c = (clients || {})[String(n.client_id)];
+  if (!c) return "";
+  return '<div class="muted" data-notif-client-line="1" style="margin-top:4px">🤝 <strong>' + esc(fullName(c) || ("زبون #" + c.id)) + "</strong>"
+    + (c.interest ? " · " + esc(c.interest) : "")
+    + " · آخر تواصل: " + (c._last2170 ? esc(fmtDate(c._last2170)) : "ما كاش تواصل مسجل") + "</div>";
 }
 function clientServiceText(s) {
   return String(s || "").replace(/\s*[—–-]\s*فلاين تريبس/g, "").replace(/فلاين تريبس/g, "").replace(/\s{2,}/g, " ").trim();
@@ -4105,7 +4295,7 @@ async function fillBulletinPrime() {
     try { const incs = await apiGet("incidents?select=id&employee_id=eq." + emp.id + "&incident_date=gte." + b.first + "&incident_date=lt." + b.next + "&limit=200") || []; incCount = incs.length; errors += incs.length; } catch (e) {}
     try { const qs = await apiGet("hr_questionnaires?select=id,created_at&employee_id=eq." + emp.id + "&status=eq.unjustified&limit=200") || []; errors += qs.filter(q => { const d = String(q.created_at).slice(0, 10); return d >= b.first && d < b.next; }).length; } catch (e) {}
     let fqAsked = 0, fqAnswered = 0;
-    try { const fqs = await apiGet("followup_questions?select=answer,created_at&employee_id=eq." + emp.id + "&limit=500") || []; fqs.forEach(q => { const d = String(q.created_at).slice(0, 10); if (d >= b.first && d < b.next) { fqAsked++; if (q.answer) fqAnswered++; } }); } catch (e) {}
+    try { const fqs = await apiGetAll2170("followup_questions?select=answer,created_at&employee_id=eq." + emp.id + "&order=created_at.asc"); fqs.forEach(q => { const d = String(q.created_at).slice(0, 10); if (d >= b.first && d < b.next && !isAutoQualityAnswer(q.answer)) { fqAsked++; if (q.answer) fqAnswered++; } }); /* 2170: الآلي خارج البسط والمقام */ } catch (e) {}
     let qualScore;
     if (fqAsked > 0) qualScore = Math.min(20, Math.max(0, Math.round(20 * fqAnswered / fqAsked) - 5 * errors));
     else qualScore = Math.max(0, 20 - 5 * errors);
@@ -8015,6 +8205,50 @@ function notifCategory(n) {
   if ((n && (n.client_id || n.booking_id)) || /client|booking|flyntrips|winback|followup|tender|dead|departure|search|revival|umrah|robot|payment|debt|unpaid/.test(t)) return "clients";
   return "quality";
 }
+/* ===== 2170b — أمر صابر 2026-12-10 14:33: «لازم يكون فيه الرجوع باش
+   نقدر نحل تصنيف ثاني وثالث». نفس المتغيرات والدوال الموجودة برك:
+   NOTIF_CATS + window._notifCat + _counts تاع renderNotifications +
+   renderNotifications نفسها (بلا إعادة تحميل، بلا منطق موازي).
+   window._notifShowRead ما يتمسش، وصدى الجودة/الواتساب يبقاو من
+   نفس الرندر. ===== */
+function notifNavScroll2170b(toDoors) {
+  /* التمرير يحسب ارتفاع الـheader اللاصق، وإلا الشريط يتخبى تحتو.
+     مرجعنا الأبواب (ماشي الشريط اللاصق، اللي بلاصتو تتبدّل كي يلصق). */
+  const doors = document.getElementById("notif-doors");
+  if (!doors) return;
+  const hdr = document.querySelector("header");
+  const hdrH = hdr ? hdr.offsetHeight : 0;
+  const r = doors.getBoundingClientRect();
+  const y = (toDoors ? r.top : r.bottom) + window.scrollY - hdrH - 6;
+  window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+}
+async function goNotifCat2170b(cat) {
+  /* cat فارغة = رجوع لشاشة التصنيفات الثلاثة. */
+  if (cat && (window._notifCat || "") === cat) { notifNavScroll2170b(false); return; }
+  window._notifCat = cat || "";
+  await renderNotifications();
+  notifNavScroll2170b(!cat);
+}
+function renderNotifNav2170b(cat, counts) {
+  const nav = document.getElementById("notif-nav-2170b");
+  if (!nav) return;
+  if (!cat || !NOTIF_CATS[cat]) { nav.innerHTML = ""; return; }
+  const hdr = document.querySelector("header");
+  nav.style.top = ((hdr ? hdr.offsetHeight : 0) + 6) + "px";
+  nav.innerHTML = `<div class="notif-nav-2170b" data-notif-nav="2170b" data-notif-open-cat="${cat}" role="navigation" aria-label="تصنيفات الإشعارات">
+      <button type="button" class="notif-back-2170b" data-notif-back="2170b">⬅️ رجوع للتصنيفات</button>
+      <div class="notif-tabs-2170b" role="tablist">` +
+    Object.keys(NOTIF_CATS).map(k => { const c = NOTIF_CATS[k]; const sel = cat === k;
+      return `<button type="button" class="notif-tab-2170b" role="tab" data-notif-tab="${k}" data-notif-tab-active="${sel ? "1" : "0"}" aria-selected="${sel ? "true" : "false"}"${sel ? ' aria-current="true"' : ""} title="${c.title} — ${counts[k]} غير مقروء" style="--nc:${c.color}"><span class="nt-lbl">${c.icon} ${c.title.replace(/^إشعارات\s+/, "")}</span><span class="nt-count" data-notif-tab-count="${k}">${counts[k]}</span></button>`;
+    }).join("") + `</div></div>`;
+  nav.querySelector("[data-notif-back]").addEventListener("click", () => goNotifCat2170b(""));
+  nav.querySelectorAll("[data-notif-tab]").forEach(b => b.addEventListener("click", () => goNotifCat2170b(b.dataset.notifTab)));
+}
+window.addEventListener("resize", () => {   /* دوران الهاتف يبدّل ارتفاع الـheader */
+  const nav = document.getElementById("notif-nav-2170b");
+  const hdr = document.querySelector("header");
+  if (nav && nav.innerHTML && hdr) nav.style.top = (hdr.offsetHeight + 6) + "px";
+});
 async function renderNotifications() {
   const _cat = window._notifCat || "";
   const _msgsCard = document.getElementById("msgs-card");
@@ -8066,7 +8300,7 @@ async function renderNotifications() {
       }));
     }
   } catch (e) {}
-  const unreadN = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&is_read=eq.false&order=created_at.desc&limit=1000") || [];
+  const unreadN = await apiGetAll2170("notifications?select=*&employee_id=eq." + me.id + "&is_read=eq.false&order=created_at.desc");
   const showRead = !!window._notifShowRead;
   const readN = showRead ? (await apiGet("notifications?select=*&employee_id=eq." + me.id + "&is_read=eq.true&order=created_at.desc&limit=300") || []) : [];
   const _counts = { quality: 0, employees: 0, clients: 0 };
@@ -8083,11 +8317,9 @@ async function renderNotifications() {
           <div style="margin-top:7px"><span style="display:inline-block;background:#dc2626;color:#fff;border-radius:999px;min-width:38px;text-align:center;padding:2px 10px;font-weight:900;font-size:18px">${_counts[k]}</span> <span style="font-size:12px;opacity:.82">غير مقروء</span></div>
           <div style="font-size:12px;opacity:.78;margin-top:7px">${c.sub}</div>
         </button>`; }).join("") + `</div></div>`;
-    _doors.querySelectorAll("[data-notif-cat]").forEach(b => b.addEventListener("click", () => {
-      window._notifCat = b.dataset.notifCat;
-      renderNotifications().then(() => { const l = document.getElementById("notifications-list"); if (l) l.scrollIntoView({ behavior: "smooth", block: "start" }); });
-    }));
+    _doors.querySelectorAll("[data-notif-cat]").forEach(b => b.addEventListener("click", () => goNotifCat2170b(b.dataset.notifCat)));
   }
+  renderNotifNav2170b(_cat, _counts);   /* 2170b: رجوع + تبويبات، بنفس عدّادات الأبواب */
   const rows = _cat ? unreadN.concat(readN).filter(n => notifCategory(n) === _cat && n.type !== "message" && n.type !== "message_sent") : [];
   const readCount = rows.filter(n => n.is_read).length;
   const _cPhones = await notifClientPhones(rows);
@@ -8096,7 +8328,7 @@ async function renderNotifications() {
     ? `<div class="empty">👆 اختار الجودة، الموظفين، ولا الزبائن — وكل باب يبين غير إشعاراتو.</div>`
     : `<div class="card" style="border-right:5px solid ${NOTIF_CATS[_cat].color}"><h3 style="margin:0">${NOTIF_CATS[_cat].icon} ${NOTIF_CATS[_cat].title} — ${_counts[_cat]} غير مقروء</h3>
        <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn small secondary" type="button" id="btn-show-read">${showRead ? "إخفاء المقروءة (" + readCount + ")" : "عرض المقروءة"}</button>${_counts[_cat] ? `<button class="btn small green" type="button" id="btn-read-cat">✔️ قراءة إشعارات هذا الباب برك</button>` : ""}</div></div>`;
-  $("#notifications-list").innerHTML = head + (!_cat ? "" : rows.length ? rows.map(n => `
+  const _nCard2170 = n => `
     <div class="card ${n.is_read ? "" : "notif-unread"}" data-read="${n.is_read ? "1" : "0"}">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;cursor:pointer" data-ntoggle="${n.id}">
         <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:70%">${esc(String(n.message || "").split("\n")[0].slice(0, 70))}</div>
@@ -8104,13 +8336,20 @@ async function renderNotifications() {
       </div>
       <div class="hidden" id="nbody-${n.id}" style="margin-top:8px">
       <div>${esc(n.message)}</div>
+      ${notifClientLine2170(n, _cPhones)}
       ${n.client_id && _waB[n.client_id] ? `<div style="margin-top:6px">${_waB[n.client_id]}</div>` : ""}
       <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
       ${n.type === "quality_question" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-notif-quality="${n.id}">❓ فتح أسئلتي والرد عليها</button></div>` : ""}
       ${isManager() ? `<div style="margin-top:8px"><button class="btn small secondary" type="button" data-wa-remind="${n.id}">📤 تذكير موظف بالواتساب</button></div>` : ""}
       ${n.type === "hr_proposal" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-hr-reply="${n.id}">↩️ الرد على الاقتراح</button> <button class="btn small green" type="button" data-hr-approve="${n.id}">✅ موافق — ابدأ التوظيف</button><div id="hrreplybox-${n.id}" class="hidden" style="margin-top:8px"><textarea class="finput" id="hrreplytext-${n.id}" rows="2" placeholder="اكتب ردك لمدير الموارد البشرية..."></textarea><button class="btn small green" type="button" data-hr-replysend="${n.id}" style="margin-top:6px">إرسال الرد</button></div></div>` : ""}
       </div>
-    </div>`).join("") : "<div class='empty'>لا توجد إشعارات غير مقروءة 🎉</div>");
+    </div>`;
+  const _echo2170 = rows.filter(n => n.type === "quality_question" && !n.is_read);
+  const _rest2170 = rows.filter(n => !(n.type === "quality_question" && !n.is_read));
+  const _openQ2170 = _echo2170.length ? await myOpenQualityCount2170() : null;
+  $("#notifications-list").innerHTML = head + (!_cat ? "" : rows.length
+    ? (_echo2170.length ? qualityEchoSummary2170(_echo2170.length, _openQ2170, _echo2170.map(_nCard2170).join(""), "door") : "") + _rest2170.map(_nCard2170).join("")
+    : "<div class='empty'>لا توجد إشعارات غير مقروءة 🎉</div>");
   $$("#notifications-list [data-notif-quality]").forEach(b => b.addEventListener("click", () => openMyQuality(Number(b.dataset.notifQuality))));
   $$("#notifications-list [data-wa-remind], #home-notifs [data-wa-remind]").forEach(b => b.addEventListener("click", () => {
     const card = b.closest(".card"); const bodyEl = card ? card.querySelector("[id^='nbody-'] div") : null;
@@ -8601,16 +8840,23 @@ async function renderHome() {
     const rows = await apiGet("notifications?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=6") || [];
     const _cPhones = await notifClientPhones(rows);
     const _waB = await notifWaBadges(rows);
-    $("#home-notifs").innerHTML = rows.length ? rows.map(n => `
+    const _hCard2170 = n => `
       <div class="card ${n.is_read ? "" : "notif-unread"}" style="margin-bottom:8px">
         <div>${esc(n.message)}</div>
+        ${notifClientLine2170(n, _cPhones)}
         ${n.client_id && _waB[n.client_id] ? `<div style="margin-top:6px">${_waB[n.client_id]}</div>` : ""}
         ${(() => { const _wb = n.type === "winback" ? wbParseNotif(n) : null; return _wb ? `<div style="margin-top:8px"><a class="btn small green" style="background:#25D366;border-color:#25D366;color:#fff" target="_blank" rel="noopener" href="https://wa.me/${_wb.phone}?text=${encodeURIComponent(_wb.text)}" data-wb-send="${n.id}">📲 إرسال واتساب</a></div>` : ""; })()}${notifWaChatHtml(n, _cPhones, true)}${n.is_read ? "" : `<div style="margin-top:8px"><button class="btn small green" type="button" data-notif-read="${n.id}">✔ قراءة — تعليم كمقروء</button></div>`}
         <div class="muted" style="margin-top:4px">${fmtDate(n.created_at)}${n.is_read ? "" : " — جديد"}</div>
         ${n.type === "quality_question" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-notif-quality="${n.id}">❓ فتح أسئلتي والرد عليها</button></div>` : ""}
       ${isManager() ? `<div style="margin-top:8px"><button class="btn small secondary" type="button" data-wa-remind="${n.id}">📤 تذكير موظف بالواتساب</button></div>` : ""}
         ${n.type === "hr_proposal" ? `<div style="margin-top:8px"><button class="btn small" type="button" data-hr-reply="${n.id}">↩️ الرد على الاقتراح</button> <button class="btn small green" type="button" data-hr-approve="${n.id}">✅ موافق — ابدأ التوظيف</button><div id="hrreplybox-${n.id}" class="hidden" style="margin-top:8px"><textarea class="finput" id="hrreplytext-${n.id}" rows="2" placeholder="اكتب ردك لمدير الموارد البشرية..."></textarea><button class="btn small green" type="button" data-hr-replysend="${n.id}" style="margin-top:6px">إرسال الرد</button></div></div>` : ""}
-      </div>`).join("") : "<p class='muted'>لا توجد إشعارات.</p>";
+      </div>`;
+    const _hEcho = rows.filter(n => n.type === "quality_question" && !n.is_read);
+    const _hRest = rows.filter(n => !(n.type === "quality_question" && !n.is_read));
+    const _hOpen = _hEcho.length ? await myOpenQualityCount2170() : null;
+    $("#home-notifs").innerHTML = rows.length
+      ? (_hEcho.length ? qualityEchoSummary2170(_hEcho.length, _hOpen, _hEcho.map(_hCard2170).join(""), "home") : "") + _hRest.map(_hCard2170).join("")
+      : "<p class='muted'>لا توجد إشعارات.</p>";
   } catch (e) { $("#home-notifs").innerHTML = ""; }
   $$("#home-notifs [data-notif-quality]").forEach(b => b.addEventListener("click", () => openMyQuality(Number(b.dataset.notifQuality))));
   $$("#home-notifs [data-notif-read]").forEach(b => b.addEventListener("click", async () => {
@@ -9457,6 +9703,7 @@ async function renderHotClients() {
       b.disabled = true; b.textContent = "جارٍ التسجيل…";
       try {
         await apiPost("followup_questions", { employee_id: me.id, client_id: cid, question: "تم الرد على الزبون من القائمة المشتركة (الصفحة الرئيسية)", choices: [], kind: "suivi", answer: "تم الاتصال بالزبون", answered_at: new Date().toISOString() });
+        await closeClientEchoAuto2170(cid, "رد مسجل من قائمة الزبائن المهتمين في الرئيسية");
         toast("تسجل الرد باسمك — الزبون اختفى من عند الجميع");
         renderHotClients();
       } catch (e) { b.disabled = false; b.textContent = "✋ رديت / اتصلت به"; toast("ما تسجلش — عاود المحاولة"); }
@@ -10198,7 +10445,7 @@ function qualityChoices(q) {
 async function renderQualityBadge() {
   if (!me) return;
   try {
-    const rows = await apiGet("followup_questions?select=id&answer=is.null&employee_id=eq." + me.id + "&limit=1000") || [];
+    const rows = await apiGetAll2170("followup_questions?select=id&answer=is.null&employee_id=eq." + me.id + "&order=created_at.asc");
     $$("#home-quality-badge, .js-quality-badge").forEach(b => { b.textContent = rows.length; b.classList.toggle("hidden", rows.length === 0); });
   } catch (e) {}
 }
@@ -10207,23 +10454,30 @@ async function qualityClientsMap(qs) {
   const map = {};
   if (!ids.length) return map;
   try {
-    const rows = await apiGet("clients?select=id,first_name,last_name,phone,interest&id=in.(" + ids.join(",") + ")&limit=500") || [];
-    rows.forEach(c => { map[c.id] = c; });
+    for (const part of chunks2170(ids, 80)) {
+      const rows = await apiGet("clients?select=id,first_name,last_name,phone,interest,priority,follow_status,reminder_date,deal_sell,deal_confirmed,updated_at&id=in.(" + part.join(",") + ")&limit=500") || [];
+      rows.forEach(c => { map[c.id] = c; });
+    }
   } catch (e) {}
   return map;
 }
-function qualityCardHtml(q, c, withButtons, empName) {
+function qualityCardHtml(q, c, withButtons, empName, ctx) {
   const name = c ? fullName(c) : ("زبون #" + (q.client_id || "—"));
   let h = "<div class=\"card\" style=\"margin-bottom:8px\">";
   h += "<div><strong>" + esc(name) + "</strong>";
   if (c && c.phone) h += " · <span dir=\"ltr\">" + esc(c.phone) + "</span>";
   if (c && c.interest) h += " · " + esc(c.interest);
   if (empName) h += " · <span class=\"muted\">المسند إليه: " + esc(empName) + "</span>";
+  if (q.client_id) h += ' <span style="display:inline-block;margin-inline-start:8px;vertical-align:middle">' + clientWaBtnHtml2170(c ? c.phone : "") + "</span>";
+  if (!q.answer && q._heat2170 && q._heat2170.label) h += ' <span class="badge" data-quality-heat="' + q._heat2170.rank + '" style="background:#fff7ed;border:1px solid #d97706;color:#9a3412;font-weight:800">' + esc(q._heat2170.label) + "</span>";
   h += "</div>";
+  if (q.client_id) h += '<div class="muted" style="margin-top:2px">آخر تواصل: ' + (ctx && ctx.last && ctx.last[q.client_id] ? esc(fmtDate(ctx.last[q.client_id])) : "ما كاش تواصل مسجل") + (c && c.reminder_date ? " · التذكير: " + esc(c.reminder_date) : "") + "</div>";
   h += "<div style=\"margin-top:4px\">" + esc(q.question) + "</div>";
   h += "<div class=\"muted\" style=\"margin-top:2px\">" + fmtDate(q.created_at) + (q.kind === "suivi_pool" ? " · سؤال جماعي (pool)" : "") + "</div>";
   if (q.answer) {
-    h += "<div style=\"margin-top:6px\">✅ الجواب: <strong>" + esc(q.answer) + "</strong> <span class=\"muted\">" + fmtDate(q.answered_at) + "</span></div>";
+    h += isAutoQualityAnswer(q.answer)
+      ? "<div style=\"margin-top:6px\" data-quality-auto=\"1\">🤖 <strong>" + esc(String(q.answer).replace(/^\s*\[آلي\]\s*/, "")) + "</strong> <span class=\"muted\">— تسكير آلي، ما يتحسبش جواب موظف · " + fmtDate(q.answered_at) + "</span></div>"
+      : "<div style=\"margin-top:6px\">✅ الجواب: <strong>" + esc(q.answer) + "</strong> <span class=\"muted\">" + fmtDate(q.answered_at) + "</span></div>";
   } else if (withButtons) {
     h += "<div style=\"margin-top:8px;display:flex;flex-wrap:wrap;gap:6px\">";
     qualityChoices(q).forEach(ch => {
@@ -10368,11 +10622,20 @@ async function answerQuality(qid, choice, clientId) {
   try {
     await apiPatch("followup_questions?id=eq." + qid, { answer: choice, answered_at: new Date().toISOString() });
     if (clientId) {
-      const patch = {};
+      /* كان يحدّث الحالة/التذكير من قبل؛ 2170 يزيد: updated_at، «قيد المتابعة»
+         بلا تهبيط مشتري، وتسكير أسئلة/إشعارات الصدى الباقية تاع نفس الزبون.
+         ما كاش عمود last_contact في clients — آخر تواصل يتحسب من
+         contact_log/whatsapp_chats، وجواب سؤال ما يخترعش سطر تواصل. */
+      const patch = { updated_at: new Date().toISOString() };
+      let _cur = null;
+      try { const _r = await apiGet("clients?select=follow_status&id=eq." + clientId) || []; _cur = _r[0] ? _r[0].follow_status : null; } catch (e) {}
       if (choice === "حجز") patch.follow_status = "converted";
-      else if (choice === "لم يرد") patch.reminder_date = finDateStr(new Date(Date.now() + 864e5));
-      else patch.reminder_date = finDateStr(new Date(Date.now() + 3 * 864e5));
+      else {
+        if (_cur && _cur !== "converted") patch.follow_status = "following";
+        patch.reminder_date = finDateStr(new Date(Date.now() + (choice === "لم يرد" ? 864e5 : 3 * 864e5)));
+      }
       try { await apiPatch("clients?id=eq." + clientId, patch); } catch (e) {}
+      await closeClientEchoAuto2170(clientId, "جواب سؤال جودة على نفس الزبون («" + choice + "»)");
     }
     toast("تم الحفظ");
     renderQualityBadge();
@@ -10389,15 +10652,21 @@ async function renderQuality() {
   } catch (e) { body.innerHTML = "<p class=\"muted\">خطأ في التحميل: " + esc(e.message) + "</p>"; }
 }
 async function renderQualityMine(body) {
-  const qs = await apiGet("followup_questions?select=*&employee_id=eq." + me.id + "&order=created_at.desc&limit=200") || [];
+  const qs = await apiGetAll2170("followup_questions?select=*&employee_id=eq." + me.id + "&order=created_at.desc");
   const cmap = await qualityClientsMap(qs);
-  const open = qs.filter(q => !q.answer), done = qs.filter(q => q.answer);
-  const rate = qs.length ? Math.round(100 * done.length / qs.length) + "%" : "—";
-  let h = "<div class=\"card\" style=\"margin-bottom:10px\"><div style=\"display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap\"><div><strong>" + esc(me.name) + "</strong> <span class=\"muted\">· مطروحة " + qs.length + " · مجابة " + done.length + " · نسبة الرد " + rate + " · مفتوحة " + open.length + "</span></div>" + "</div></div>";
+  const ctx = await qualityContext2170(qs.filter(q => !q.answer));
+  const st = qualityStats2170(qs);
+  const open = sortQualityHot2170(qs.filter(q => !q.answer), cmap, ctx);
+  const done = qs.filter(q => q.answer && !isAutoQualityAnswer(q.answer)).sort((a, b) => String(b.answered_at || "").localeCompare(String(a.answered_at || "")));
+  const autoDone = qs.filter(q => q.answer && isAutoQualityAnswer(q.answer)).sort((a, b) => String(b.answered_at || "").localeCompare(String(a.answered_at || "")));
+  const shown = window._qShown2170 || 50;
+  let h = "<div class=\"card\" data-quality-real-counts=\"1\" style=\"margin-bottom:10px\"><div><strong>" + esc(me.name) + "</strong> <span class=\"muted\">· مطروحة " + st.asked + " · جاوبت بنفسك " + st.staff + " · تسكّرت آلياً بالدليل " + st.auto + " (ما تتحسبش عليك ولا ليك) · نسبة ردك " + st.rate + " من " + st.base + " · <strong>مفتوحة " + st.open + "</strong> — مرتبة بالسخونية: حجز/دفع جزئي، واتساب 24 سا بلا رد، الأكثر أهمية بسعر، تذكير فات، ثم الأقدم</span></div></div>";
   h += "<div id=\"quality-mine-top\">";
-  h += open.length ? open.map(q => qualityCardHtml(q, cmap[q.client_id], true)).join("") : "<p class=\"muted\">ما كاش أسئلة مفتوحة — يعطيك الصحة ✅</p>";
+  h += open.length ? open.slice(0, shown).map(q => qualityCardHtml(q, cmap[q.client_id], true, null, ctx)).join("") : "<p class=\"muted\">ما كاش أسئلة مفتوحة — يعطيك الصحة ✅</p>";
+  if (open.length > shown) h += '<div style="text-align:center;margin:12px 0"><button class="btn secondary" type="button" onclick="qualityMore2170()">عرض المزيد — باقي ' + (open.length - shown) + " من " + open.length + " (المعروضة دروك " + shown + " الأسخن)</button></div>";
   h += "</div>";
-  if (done.length) { h += "<h3>أجوبتي الأخيرة (" + done.length + ")</h3>" + done.slice(0, 20).map(q => qualityCardHtml(q, cmap[q.client_id], false)).join(""); }
+  if (done.length) { h += "<h3>أجوبتي الأخيرة (" + done.length + ")</h3>" + done.slice(0, 20).map(q => qualityCardHtml(q, cmap[q.client_id], false, null, ctx)).join(""); }
+  if (autoDone.length) { h += "<h3>🤖 تسكّرت آلياً بالدليل (" + autoDone.length + ")</h3>" + autoDone.slice(0, 20).map(q => qualityCardHtml(q, cmap[q.client_id], false, null, ctx)).join(""); }
   h += qualityFutureHtml();
   body.innerHTML = h;
   bindQualityButtons();
@@ -10418,10 +10687,11 @@ function qAnsKindLabel(kind) {
   return "أسئلة عامة";
 }
 function qAnsLogSectionHtml(all) {
-  qAnsLogRows = (all || []).filter(q => q.answer).slice().sort((a, b) => String(b.answered_at || "").localeCompare(String(a.answered_at || "")));
+  qAnsLogRows = (all || []).filter(q => q.answer && !isAutoQualityAnswer(q.answer)).slice().sort((a, b) => String(b.answered_at || "").localeCompare(String(a.answered_at || "")));
+  const _autoN2170 = (all || []).filter(q => q.answer && isAutoQualityAnswer(q.answer)).length;
   qAnsLogFilter = 0;
   qAnsLogShown = 50;
-  let h = "<div class=\"card\" id=\"answersLog\" style=\"margin-top:12px\"><h3 style=\"margin-top:0;display:flex;justify-content:space-between;align-items:center;cursor:pointer\" onclick=\"qAnsToggle()\"><span>📜 سجل الردود <span class=\"muted\" style=\"font-size:13px\">(" + qAnsLogRows.length + " رد مسجل)</span></span><button type=\"button\" class=\"btn small\" id=\"qans-tg\">فتح ▼</button></h3>";
+  let h = "<div class=\"card\" id=\"answersLog\" style=\"margin-top:12px\"><h3 style=\"margin-top:0;display:flex;justify-content:space-between;align-items:center;cursor:pointer\" onclick=\"qAnsToggle()\"><span>📜 سجل الردود <span class=\"muted\" style=\"font-size:13px\">(" + qAnsLogRows.length + " رد موظف · " + _autoN2170 + " تسكير آلي مفصول)</span></span><button type=\"button\" class=\"btn small\" id=\"qans-tg\">فتح ▼</button></h3>";
   h += "<div id=\"qans-body\" class=\"hidden\">";
   h += "<div id=\"qans-chips\" style=\"display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px\"></div>";
   h += "<div id=\"qans-rows\"></div>";
@@ -10505,17 +10775,20 @@ function openAnswersLog() { qAnsScrollPending = true; switchTab("quality"); }
 async function renderQualityManager(body) {
   const now = new Date();
   const first = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-01";
-  const all = await apiGet("followup_questions?select=*&order=created_at.desc&limit=1000") || [];
+  const all = await apiGetAll2170("followup_questions?select=*&order=created_at.desc");
   const cmap = await qualityClientsMap(all);
+  const ctx = await qualityContext2170(all.filter(q => !q.answer));
   const per = {};
-  all.forEach(q => { if (String(q.created_at).slice(0, 10) >= first) { const pp = per[q.employee_id] = per[q.employee_id] || { asked: 0, answered: 0 }; pp.asked++; if (q.answer) pp.answered++; } });
+  all.forEach(q => { if (String(q.created_at).slice(0, 10) >= first) { const pp = per[q.employee_id] = per[q.employee_id] || { asked: 0, answered: 0, auto: 0 }; pp.asked++; if (q.answer && isAutoQualityAnswer(q.answer)) pp.auto++; else if (q.answer) pp.answered++; } });
   let h = "<h3 style=\"margin-top:0\">ملخص الشهر — الرد على أسئلة الجودة حسب الموظف</h3>";
-  h += "<div class=\"card\"><table style=\"width:100%;border-collapse:collapse;font-size:14px\"><tr><th style=\"text-align:right;padding:6px;border-bottom:1px solid #ddd\">الموظف</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">مطروحة</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">مجابة</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">نسبة الرد</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">الأسئلة المفتوحة</th></tr>";
+  h += "<div class=\"card\"><table style=\"width:100%;border-collapse:collapse;font-size:14px\"><tr><th style=\"text-align:right;padding:6px;border-bottom:1px solid #ddd\">الموظف</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">مطروحة</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">مجابة</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">🤖 آلي</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">نسبة الرد</th><th style=\"padding:6px;border-bottom:1px solid #ddd\">الأسئلة المفتوحة</th></tr>";
   const openByEmp = {};
   all.filter(q => !q.answer).forEach(q => { (openByEmp[q.employee_id] = openByEmp[q.employee_id] || []).push(q); });
+  Object.keys(openByEmp).forEach(k => { openByEmp[k] = sortQualityHot2170(openByEmp[k], cmap, ctx); });
   const myOpenQ = openByEmp[me.id] || [];
-  const qMineTopHtml = "<div id=\"quality-mine-top\" class=\"card\" style=\"border:2px solid #d97706;margin-bottom:12px\"><h3 style=\"margin-top:0\">❓ أسئلتي — بلا جواب (" + myOpenQ.length + ")</h3>" + (myOpenQ.length ? myOpenQ.map(q => qualityCardHtml(q, cmap[q.client_id], true)).join("") : "<p class=\"muted\" style=\"margin:0\">ما كاش أسئلة مفتوحة عندك — يعطيك الصحة ✅</p>") + "</div>";
-  staff.forEach(e => { const pp = per[e.id] || { asked: 0, answered: 0 }; const rate = pp.asked ? Math.round(100 * pp.answered / pp.asked) + "%" : "—"; const oc = (openByEmp[e.id] || []).length; h += "<tr><td style=\"padding:6px;border-bottom:1px solid #eee\">" + esc(e.name) + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.asked + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.answered + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + rate + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + (e.id === me.id ? (oc ? "<span class=\"muted\">⬆️ أسئلتي في الأعلى</span>" : "—") : (oc ? qualityToggleHtml(e.id, oc) : "—")) + "</td></tr>"; });
+  const _shown2170 = window._qShown2170 || 50;
+  const qMineTopHtml = "<div id=\"quality-mine-top\" class=\"card\" style=\"border:2px solid #d97706;margin-bottom:12px\"><h3 style=\"margin-top:0\">❓ أسئلتي — بلا جواب (" + myOpenQ.length + ")</h3>" + (myOpenQ.length ? myOpenQ.slice(0, _shown2170).map(q => qualityCardHtml(q, cmap[q.client_id], true, null, ctx)).join("") + (myOpenQ.length > _shown2170 ? '<div style="text-align:center;margin:12px 0"><button class="btn secondary" type="button" onclick="qualityMore2170()">عرض المزيد — باقي ' + (myOpenQ.length - _shown2170) + " من " + myOpenQ.length + "</button></div>" : "") : "<p class=\"muted\" style=\"margin:0\">ما كاش أسئلة مفتوحة عندك — يعطيك الصحة ✅</p>") + "</div>";
+  staff.forEach(e => { const pp = per[e.id] || { asked: 0, answered: 0, auto: 0 }; const _base = pp.asked - (pp.auto || 0); const rate = _base > 0 ? Math.round(100 * pp.answered / _base) + "%" : "—"; const oc = (openByEmp[e.id] || []).length; h += "<tr><td style=\"padding:6px;border-bottom:1px solid #eee\">" + esc(e.name) + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.asked + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + pp.answered + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + (pp.auto || 0) + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + rate + "</td><td style=\"text-align:center;padding:6px;border-bottom:1px solid #eee\">" + (e.id === me.id ? (oc ? "<span class=\"muted\">⬆️ أسئلتي في الأعلى</span>" : "—") : (oc ? qualityToggleHtml(e.id, oc) : "—")) + "</td></tr>"; });
   h += "</table></div>";
   h += qAnsLogSectionHtml(all);
   const empRows = staff.map(e => ({ id: e.id, name: e.name }));
@@ -10525,7 +10798,7 @@ async function renderQualityManager(body) {
     const list = openByEmp[r.id] || [];
     if (!list.length || r.id === me.id) return;
     anyOpen = true;
-    h += "<div id=\"quality-list-" + r.id + "\"" + (qualityOpenSet.has(r.id) ? " style=\"display:block\"" : " class=\"hidden\" style=\"display:none\"") + "><h3>" + (r.id === me.id ? "أسئلتي المفتوحة" : "أسئلة " + esc(r.name) + " المفتوحة") + " (" + list.length + ")</h3>" + list.map(q => qualityCardHtml(q, cmap[q.client_id], r.id === me.id)).join("") + "</div>";
+    h += "<div id=\"quality-list-" + r.id + "\"" + (qualityOpenSet.has(r.id) ? " style=\"display:block\"" : " class=\"hidden\" style=\"display:none\"") + "><h3>" + (r.id === me.id ? "أسئلتي المفتوحة" : "أسئلة " + esc(r.name) + " المفتوحة") + " (" + list.length + ")</h3>" + list.slice(0, 50).map(q => qualityCardHtml(q, cmap[q.client_id], r.id === me.id, null, ctx)).join("") + (list.length > 50 ? '<p class="muted">المعروضة أول 50 الأسخن من ' + list.length + " — الباقي في حساب الموظف بقائمتو الكاملة المصفّحة.</p>" : "") + "</div>";
   });
   if (!anyOpen && !myOpenQ.length) h += "<p class=\"muted\">ما كاش أسئلة مفتوحة عند الفريق ✅</p>";
   body.innerHTML = "<div style=\"margin-bottom:10px\"><button class=\"btn small\" type=\"button\" onclick=\"scrollToAnswersLog()\">📜 سجل الردود</button></div>" + qMineTopHtml + h;
@@ -11054,8 +11327,8 @@ async function renderDirNumbers() {
     notifTxt = un.length + " / " + all.length;
   } catch (e) {}
   try {
-    const r = await apiGet("followup_questions?select=id,answer&employee_id=eq.1&limit=1000") || [];
-    fqTxt = r.filter(q => q.answer).length + " / " + r.length;
+    const r = await apiGetAll2170("followup_questions?select=id,answer&employee_id=eq.1&order=created_at.asc");
+    const _st1 = qualityStats2170(r); fqTxt = _st1.staff + " / " + _st1.base + (_st1.auto ? " (+" + _st1.auto + " آلي)" : "");
   } catch (e) {}
   kpis.innerHTML =
     "<div class=\"kpi\"><div class=\"num\">" + cCreated + "</div><div class=\"lbl\">زبائن خلقهم المدير</div><div class=\"sub\">منهم السجل المستورد باسمو</div></div>" +
@@ -11290,7 +11563,7 @@ async function evalqCompute(emp, b, pays) {
   try { const incs = await apiGet("incidents?select=id&employee_id=eq." + emp.id + "&incident_date=gte." + b.first + "&incident_date=lt." + b.next + "&limit=200") || []; errors += incs.length; } catch (e) {}
   try { const qs = await apiGet("hr_questionnaires?select=id,created_at&employee_id=eq." + emp.id + "&status=eq.unjustified&limit=200") || []; errors += qs.filter(q => { const d = String(q.created_at).slice(0, 10); return d >= b.first && d < b.next; }).length; } catch (e) {}
   let fqAsked = 0, fqAnswered = 0;
-  try { const fqs = await apiGet("followup_questions?select=answer,created_at&employee_id=eq." + emp.id + "&limit=500") || []; fqs.forEach(q => { const d = String(q.created_at).slice(0, 10); if (d >= b.first && d < b.next) { fqAsked++; if (q.answer) fqAnswered++; } }); } catch (e) {}
+  try { const fqs = await apiGetAll2170("followup_questions?select=answer,created_at&employee_id=eq." + emp.id + "&order=created_at.asc"); fqs.forEach(q => { const d = String(q.created_at).slice(0, 10); if (d >= b.first && d < b.next && !isAutoQualityAnswer(q.answer)) { fqAsked++; if (q.answer) fqAnswered++; } }); /* 2170: الآلي خارج البسط والمقام */ } catch (e) {}
   let qualScore;
   if (fqAsked > 0) qualScore = Math.min(20, Math.max(0, Math.round(20 * fqAnswered / fqAsked) - 5 * errors));
   else qualScore = Math.max(0, 20 - 5 * errors);
