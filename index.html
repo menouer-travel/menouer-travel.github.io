@@ -2207,7 +2207,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2140";
+const BUILD_ID = "20261210-2150";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7459,16 +7459,77 @@ function trExercises(track) {
   }
   window._trEx[track] = ex; return ex;
 }
+/* بناء 2150 — طلب صابر 2026-12-10 13:26: الانتقال بين مستويات/مراحل التربص
+   يمشي أوتوماتيك داخل المنصة نفسها. سجلات الفتح في activity_log بسطور
+   axis = 'FORMUNLOCK-<empId>' (auto عند تحقق بوابة الجودة، ولا director
+   بمصادقة مدير صريحة مسجلة). تصحيح المدرب وredo ما يتلغاوش: المدرب يقيّم
+   التمارين، والمنصة وحدها تفتح اللي بعدها وتشعر المتربص والمدرب والمدير مرة وحدة. */
+async function trLoadUnlocks(empId) {
+  const rows = await apiGet("activity_log?select=id,activity,created_at&axis=eq." + encodeURIComponent("FORMUNLOCK-" + empId) + "&order=id.asc&limit=200").catch(() => []) || [];
+  return rows.map(r => { let j = {}; try { j = JSON.parse(r.activity); } catch (e) {} return { rowId: r.id, created_at: r.created_at, ...j }; }).filter(u => u.track && u.lvl);
+}
 async function trLoadResults(empId) {
   const rows = await apiGet("activity_log?select=id,activity,created_at&axis=eq." + encodeURIComponent("FORM-" + empId) + "&order=id.asc&limit=1000").catch(() => []) || [];
-  return rows.map(r => { let j = {}; try { j = JSON.parse(r.activity); } catch (e) {} if (!j.track) j.track = "vol"; return { rowId: r.id, created_at: r.created_at, ...j }; });
+  const res = rows.map(r => { let j = {}; try { j = JSON.parse(r.activity); } catch (e) {} if (!j.track) j.track = "vol"; return { rowId: r.id, created_at: r.created_at, ...j }; });
+  res.unlocks = await trLoadUnlocks(empId);
+  return res;
 }
 function trLevelState(results, track, lvl) {
   const T = TR_TRACKS[track];
-  const val = results.filter(r => r.track === track && r.lvl === lvl && r.status === "ok");
+  const total = trExercises(track).filter(e => e.lvl === lvl).length || T.per;
+  const latest = new Map();
+  for (const r of results) if (r.track === track && r.lvl === lvl && r.ex) latest.set(r.ex, r);
+  const rows = [...latest.values()];
+  const val = rows.filter(r => r.status === "ok");
   const avg = val.length ? val.reduce((s, r) => s + (r.final || 0), 0) / val.length : 0;
-  const need = Math.ceil(T.per * 0.9);
-  return { done: val.length, avg, passed: val.length >= need && avg >= T.gate[lvl] };
+  const need = Math.ceil(total * 0.9);
+  const gatePassed = val.length >= need && avg >= T.gate[lvl];
+  const unlock = (results.unlocks || []).find(u => u.track === track && Number(u.lvl) === lvl) || null;
+  return { done: val.length, total, need, gate: T.gate[lvl], avg, submitted: rows.length,
+    pending: rows.filter(r => r.status === "pending").length,
+    ko: rows.filter(r => r.status === "ko").length,
+    gatePassed, unlock, passed: gatePassed || !!unlock };
+}
+async function trAutoAdvance(emp, results) {
+  if (!emp || !emp.id) return results;
+  try {
+    results.unlocks = await trLoadUnlocks(emp.id);
+    for (const track of Object.keys(TR_TRACKS)) {
+      const T = TR_TRACKS[track];
+      for (let lvl = 1; lvl <= T.levels; lvl++) {
+        const st = trLevelState(results, track, lvl);
+        if (!st.passed) break;
+        if (!st.gatePassed || st.unlock) continue;
+        const opens = lvl < T.levels ? ("المستوى " + (lvl + 1) + " في " + T.label)
+          : track === "vol" ? "مرحلة الفنادق" : track === "hotel" ? "مرحلة البرامج والرحلات" : "مرحلة استقبال الزبائن";
+        const rec = { type: "level-unlock", track, lvl, opens, source: "auto", at: new Date().toISOString(),
+          evidence: { ok: st.done, total: st.total, need: st.need, avg: Math.round(st.avg * 10) / 10, gate: st.gate, pending: st.pending, ko: st.ko },
+          note: "فتح أوتوماتيكي من المنصة عند تحقق بوابة الجودة المسجلة — بلا تدخل في الفتح." };
+        await apiPost("activity_log", { log_date: new Date().toISOString().slice(0, 10), axis: "FORMUNLOCK-" + emp.id, activity: JSON.stringify(rec), party: null, channel: "training", result: "auto-unlock", next_step: opens, created_by: emp.id });
+        results.unlocks.push(rec);
+        const msg = "🎓 انتقال أوتوماتيكي في التربص: " + (emp.name || "") + " كملت المستوى " + lvl + " في " + T.label + " (" + st.done + "/" + st.total + " مؤكد، المعدل " + st.avg.toFixed(1) + "/20) — تفتحت لها " + opens + " وحدها من المنصة.";
+        const ids = [...new Set([emp.id, 13, 1])];
+        try { await apiPost("notifications", ids.map(id => ({ employee_id: id, type: "training", message: msg, booking_id: null, client_id: null }))); } catch (e) {}
+      }
+    }
+  } catch (e) { /* الفتح الأوتوماتيكي ما يوقفش عرض التكوين */ }
+  return results;
+}
+function trAdvanceCard(results, track) {
+  const T = TR_TRACKS[track]; const cur = trCurrentLevel(results, track);
+  if (trTrackLocked(results, track)) return "";
+  if (cur > T.levels) return `<div class="card" style="border:2px solid var(--ok,#1d9e75)"><h3>✅ ${T.label} — كملتي المسار كامل</h3><p class="muted">المرحلة اللي بعدها تتفتح أوتوماتيكياً من المنصة.</p></div>`;
+  const st = trLevelState(results, track, cur);
+  const prev = cur > 1 ? trLevelState(results, track, cur - 1) : null;
+  const prevNote = prev && prev.unlock ? `<p class="muted">🔓 المستوى ${cur - 1} تجاوزتيه ${prev.unlock.source === "director" ? "بمصادقة المدير المسجلة" : "بالفتح الأوتوماتيكي"} (${esc(String(prev.unlock.at || prev.unlock.created_at || "").slice(0, 10))})${prev.pending ? " — و" + prev.pending + " تمرين منو مازالو عند المدرب للتصحيح، والخطأ الجسيم يعاد" : ""}.</p>` : "";
+  const left = [];
+  if (st.done < st.need) left.push((st.need - st.done) + " تمرين مؤكد زايد على الأقل");
+  if (st.avg < st.gate) left.push("المعدل المؤكد يوصل " + st.gate + "/20 (درك " + (st.done ? st.avg.toFixed(1) : "—") + ")");
+  if (st.ko) left.push(st.ko + " خطأ جسيم يتعاود");
+  return `<div class="card" style="border:2px solid var(--accent,#2563eb)"><h3>🧭 راكي في: ${T.label} — المستوى ${cur} من ${T.levels}</h3>
+    <div style="font-size:15px">📨 سلّمتي <strong>${st.submitted}/${st.total}</strong> · ✅ مؤكد <strong>${st.done}</strong> · 🟡 عند المدرب <strong>${st.pending}</strong> · 🔴 يعاد <strong>${st.ko}</strong> · ⭐ المعدل المؤكد <strong>${st.done ? st.avg.toFixed(1) : "—"}/20</strong></div>
+    <div style="background:var(--border,#e5e5e5);border-radius:99px;height:14px;margin:8px 0;overflow:hidden"><div style="height:100%;width:${st.total ? Math.round(st.submitted / st.total * 100) : 0}%;background:var(--accent,#2563eb)"></div></div>
+    <p class="muted">🚀 الانتقال أوتوماتيكي: كي يتأكد <strong>${st.need}/${st.total}</strong> على الأقل بمعدل <strong>${st.gate}/20</strong>، المنصة تفتح اللي بعدو وحدها وتشعرك انت والمدرب والمدير — ما تستناي حتى واحد يفتحلك. ${left.length ? "اللي بقى للانتقال: " + left.join(" · ") + "." : ""}</p>${prevNote}</div>`;
 }
 function trCurrentLevel(results, track) { const T = TR_TRACKS[track]; for (let l = 1; l <= T.levels; l++) { if (!trLevelState(results, track, l).passed) return l; } return T.levels + 1; }
 function trTrackDone(results, track) { return trCurrentLevel(results, track) > TR_TRACKS[track].levels; }
@@ -7560,7 +7621,7 @@ async function renderTraineeHome() {
   if (!box) { box = document.createElement("div"); box.id = "trainee-home-card"; home.insertBefore(box, home.firstChild); }
   box.style.display = "";
   const perms = me.permissions || {};
-  const results = await trLoadResults(me.id);
+  const results = await trAutoAdvance(me, await trLoadResults(me.id));
   const corr = await trLoadCorrections(me.id).catch(() => []);
   const myUnread = ((await apiGet("notifications?select=id&employee_id=eq." + me.id + "&is_read=eq.false").catch(() => [])) || []).length;
   let total = 0, doneAll = 0;
@@ -7575,7 +7636,7 @@ async function renderTraineeHome() {
     <button class="btn green" type="button" onclick="switchTab('training')">▶️ ابدأ / كمل التكوين</button>
     ${myUnread ? `<div style="margin-top:10px"><button class="btn" type="button" style="background:var(--red);color:#fff;font-size:15px" onclick="switchTab('notifications')">🔔 عندك ${myUnread} إشعارات جديدة — اضغطي باش تشوفيهم</button></div>` : ""}
     ${perms.clients_stage ? "<p style='margin-top:8px'>🤝 مرحلة استقبال الزبائن مفعلة لك — تلقاها في تبويب «الزبائن».</p>" : ""}
-  </div>` + trStageMap(results, perms) + trUnifiedList(results, "📋 قائمتي الموحدة — وين وصلت ووين غلطت", true, corr);
+  </div>` + trStageMap(results, perms) + trAdvanceCard(results, !trTrackDone(results, "vol") ? "vol" : !trTrackDone(results, "hotel") ? "hotel" : "prog") + trUnifiedList(results, "📋 قائمتي الموحدة — وين وصلت ووين غلطت", true, corr);
 }
 async function renderTraining() {
   const box = $("#training-body"); if (!box) return;
@@ -7587,7 +7648,7 @@ async function renderTraining() {
   let html = isTrainee ? "<p class='muted'>🎓 تكوينك العملي: اختر تمرين من القائمة، نفذو في Flyntrips بحساب «stage»، توقف دائماً قبل الدفع، وبعدها سجل النتيجة هنا. القاعدة الذهبية: أسماء تجريبية (TEST) فقط — أي حجز حقيقي يلغى فوراً.</p>" : "<p class='muted'>التكوين العملي حسب PR-MT-04: مسارات متدرجة، المراحل ما تتفتحش حتى تتجاوز بوابة العبور، والتقييم آلي (الخطوات والسرعة) + تأكيد المدرب للدقة. القاعدة الذهبية: أسماء تجريبية (TEST) والتوقف دائماً قبل الدفع — وحساب Flyntrips «stage» مراقب: أي حجز حقيقي يلغى فوراً.</p>";
   html += `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${Object.keys(TR_TRACKS).map(k => `<button class="btn small ${k === track ? "green" : "secondary"}" type="button" data-tr-track="${k}">${TR_TRACKS[k].label} (${TR_TRACKS[k].levels * TR_TRACKS[k].per})</button>`).join("")}</div>`;
   if (isTrainee || !isTrainer) {
-    const results = await trLoadResults(me.id);
+    const results = await trAutoAdvance(me, await trLoadResults(me.id));
     const paper = await trLoadPaper(me.id);
     // فتح آلي لمرحلة الزبائن عند إكمال كل المسارات
     if (isTrainee && trTrackDone(results, "vol") && trTrackDone(results, "hotel") && trTrackDone(results, "prog") && !myPerms.clients_stage) {
@@ -7598,7 +7659,7 @@ async function renderTraining() {
         try { await notify([1, 13, 5], "training", "🏆 " + me.name + " أكمل كل مسارات التكوين — تفتحت له مرحلة استقبال الزبائن أوتوماتيكياً.", null, null); } catch (e) {}
       } catch (e) {}
     }
-    html += trStageMap(results, myPerms);
+    html += trStageMap(results, myPerms) + trAdvanceCard(results, track);
     // عداد حي: المنجز والباقي في هذا المسار + سجل تماريني
     {
       const all = trExercises(track);
@@ -7623,7 +7684,7 @@ async function renderTraining() {
     {
       const resMapG = new Map(); results.filter(r => r.track === track).forEach(r => resMapG.set(r.ex, r));
       for (let l = 1; l <= T.levels; l++) { const st = trLevelState(results, track, l);
-        html += `<details ${l === cur ? "open" : ""} style="border:1px solid var(--border,#e5e5e5);border-radius:8px;margin:6px 0;padding:6px 10px"><summary style="cursor:pointer;font-weight:bold">المستوى ${l} — مؤكد: ${st.done}/${T.per} ${st.done ? "— المعدل " + st.avg.toFixed(1) + "/20" : ""} <span class="badge ${st.passed ? "b-ok" : (l === cur ? "b-warn" : "")}">${st.passed ? "ناجح ✔" : (l === cur ? "جارٍ الآن" : "مقفل 🔒")}</span></summary>`;
+        html += `<details ${l === cur ? "open" : ""} style="border:1px solid var(--border,#e5e5e5);border-radius:8px;margin:6px 0;padding:6px 10px"><summary style="cursor:pointer;font-weight:bold">المستوى ${l} — مسلّم: ${st.submitted}/${st.total} · مؤكد: ${st.done} ${st.done ? "— المعدل " + st.avg.toFixed(1) + "/20" : ""} <span class="badge ${st.passed ? "b-ok" : (l === cur ? "b-warn" : "")}">${st.passed ? (st.unlock && st.unlock.source === "director" && !st.gatePassed ? "تم بمصادقة المدير ✔" : "ناجح ✔") : (l === cur ? "جارٍ الآن" : "مقفل 🔒")}</span></summary>`;
         for (const e of trExercises(track).filter(x => x.lvl === l)) {
           const r = resMapG.get(e.n);
           let badge, click = "";
@@ -7643,7 +7704,9 @@ async function renderTraining() {
       const exs = trExercises(track).filter(e => e.lvl === cur);
       const doneNums = new Set(results.filter(r => r.track === track && r.lvl === cur && r.status !== "ko").map(r => r.ex));
       const picked = exs.find(e => e.n === Number(window._trPick || 0) && !doneNums.has(e.n));
-      const next = picked || exs.find(e => !doneNums.has(e.n));
+      const _latestTr = new Map(); results.filter(r => r.track === track).forEach(r => _latestTr.set(r.ex, r));
+      const _redo = trExercises(track).filter(e => e.lvl <= cur && (_latestTr.get(e.n) || {}).status === "ko").sort((a, b) => a.n - b.n)[0];
+      const next = _redo || picked || exs.find(e => !doneNums.has(e.n));
       const pend = results.filter(r => r.status === "pending").length;
       {
         const resByEx = new Map(); results.filter(r => r.track === track).forEach(r => resByEx.set(r.ex, r));
@@ -7661,7 +7724,7 @@ async function renderTraining() {
       }
       if (next) {
         const F = T.fields;
-        html += `<div class='card' id='tr-workspace'><h3>📝 التمرين ${next.n} — ${T.label} · المستوى ${cur}</h3><p><strong>${trTaskHtml(next.task)}</strong></p><p class='muted'>${esc(next.detail)}</p>
+        html += `<div class='card' id='tr-workspace'><h3>📝 التمرين ${next.n} — ${T.label} · المستوى ${next.lvl}${next.lvl < cur ? " — 🔴 إعادة خطأ جسيم قبل الجديد" : ""}</h3><p><strong>${trTaskHtml(next.task)}</strong></p><p class='muted'>${esc(next.detail)}</p>
         ${pend ? "<p class='muted'>⏳ عندك " + pend + " تمرين في انتظار تأكيد المدرب (الدقة من 10).</p>" : ""}
         <div id="tr-run">
           <p style="margin:6px 0"><span class="muted">👤 حسابك في Flyntrips: <strong>HOUA OULD YOUCEF</strong> (اسم الدخول: menouerstage) — توقف دائماً قبل الدفع.</span></p>
@@ -7746,8 +7809,8 @@ async function renderTraining() {
             let problems = [];
             if (!(price > 0)) problems.push("السعر ناقص");
             if (track === "vol" && next.task.includes("بإسكال") && !(stops >= 1)) problems.push("التمرين بإسكال بصح سجلت 0 إسكال");
-            if (track === "vol" && !next.task.includes("بإسكال") && cur <= 3 && stops > 0) problems.push("اخترت رحلة بإسكال والمطلوب مباشرة");
-            const ref = T.refmin[cur];
+            if (track === "vol" && !next.task.includes("بإسكال") && next.lvl <= 3 && stops > 0) problems.push("اخترت رحلة بإسكال والمطلوب مباشرة");
+            const ref = T.refmin[next.lvl];
             const speedScore = mins <= ref ? 5 : mins <= ref * 1.25 ? 4 : mins <= ref * 1.5 ? 3 : mins <= ref * 2 ? 2 : 1;
             const auto = stepsScore + speedScore;
             let fileUrl = null, fileName = null;
@@ -7761,7 +7824,7 @@ async function renderTraining() {
                 fileUrl = SUPABASE_URL.replace(/\/$/, "") + "/storage/v1/object/public/company-docs/" + fpath; fileName = file.name;
               } catch (e) { toast("فشل رفع الملف — التمرين ما تسجلش، عاود المحاولة"); return; }
             }
-            const rec = { track, ex: next.n, lvl: cur, price, dur, stops, bag: bagT, note: noteT, mins, stepsScore, speedScore, auto, status: "pending", final: null, problems, fileUrl, fileName };
+            const rec = { track, ex: next.n, lvl: next.lvl, price, dur, stops, bag: bagT, note: noteT, mins, stepsScore, speedScore, auto, status: "pending", final: null, problems, fileUrl, fileName };
             try {
               await apiPost("activity_log", { log_date: new Date().toISOString().slice(0, 10), axis: "FORM-" + me.id, activity: JSON.stringify(rec), party: null, channel: "training", result: "pending", next_step: null, created_by: me.id });
               $("#tr-result").innerHTML = `<div class="note">🎯 التقييم الآلي: الخطوات ${stepsScore}/5 + السرعة ${speedScore}/5 (درت ${mins} دقيقة، المرجع ${ref}) = <strong>${auto}/10</strong>. الدقة (10) يؤكدها المدرب من حساب التكوين.${problems.length ? "<br>⚠️ تنبيهات: " + problems.join(" · ") : ""}</div>`;
@@ -7771,7 +7834,7 @@ async function renderTraining() {
           });
         }, 0);
       } else {
-        html += "<div class='card'><p>🎉 كملت كل تمارين هذا المستوى — استنى تأكيد المدرب للانتقال للمستوى الموالي.</p></div>";
+        html += "<div class='card'><p>🎉 سلّمتي كل تمارين هذا المستوى — المدرب يصحح، وكي تتحقق بوابة الجودة المنصة تفتح المستوى الموالي وحدها أوتوماتيكياً وتشعرك.</p></div>";
       }
     } else {
       html += "<div class='card'><p>🏆 كملت هذا المسار كاملاً — مبروك!</p></div>";
@@ -7814,12 +7877,12 @@ async function renderTraining() {
       const paint = async () => {
         const eid = Number(sel.value);
         const emp = (staff || []).find(e => e.id === eid);
-        const res = await trLoadResults(eid);
+        const res = await trAutoAdvance(emp || { id: eid, name: "" }, await trLoadResults(eid));
         const paper = await trLoadPaper(eid);
         const pend = res.filter(r => r.status === "pending");
         let h = "";
         for (const k of Object.keys(TR_TRACKS)) { const Tk = TR_TRACKS[k];
-          for (let l = 1; l <= Tk.levels; l++) { const st = trLevelState(res, k, l); h += `<div class="rowline"><span class="grow">${Tk.label} · مستوى ${l}: مؤكد ${st.done}/${Tk.per} — المعدل ${st.avg ? st.avg.toFixed(1) : "—"}/20</span><span class="badge ${st.passed ? "b-ok" : ""}">${st.passed ? "ناجح ✔" : "…"}</span></div>`; } }
+          for (let l = 1; l <= Tk.levels; l++) { const st = trLevelState(res, k, l); h += `<div class="rowline"><span class="grow">${Tk.label} · مستوى ${l}: مسلّم ${st.submitted}/${st.total} · مؤكد ${st.done} (يلزم ${st.need}) — المعدل ${st.avg ? st.avg.toFixed(1) : "—"}/20 (البوابة ${st.gate})</span><span class="badge ${st.passed ? "b-ok" : ""}">${st.passed ? (st.unlock && st.unlock.source === "director" && !st.gatePassed ? "مصادقة مدير ✔" : "ناجح ✔") : "…"}</span></div>`; } }
         const allDone = trTrackDone(res, "vol");
         if (emp && (emp.permissions || {}).training_trainee) {
           if ((emp.permissions || {}).clients_stage) h += "<p class='muted'>🤝 مرحلة استقبال الزبائن: مفعلة ✔</p>";
