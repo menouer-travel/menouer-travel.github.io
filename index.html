@@ -1871,11 +1871,11 @@ nav.tabs button.active{
       <input type="hidden" id="pay-booking">
       <p class="muted" id="pay-info"></p>
       <label class="flabel">سعر البيع الكلي للزبون (دج) — منو يتحسب الباقي</label>
-      <input id="pay-sell" class="finput" type="number" min="0" step="1">
+      <input id="pay-sell" class="finput" type="number" min="1" step="1" required>
       <label class="flabel">سعر الشراء الكلي من المورد (دج)</label>
-      <input id="pay-buy" class="finput" type="number" min="0" step="1">
+      <input id="pay-buy" class="finput" type="number" min="1" step="1" required>
       <label class="flabel">المبلغ المدفوع (دج)</label>
-      <input id="pay-amount" class="finput" type="number" min="0" step="1" required>
+      <input id="pay-amount" class="finput" type="number" min="1" step="1" required>
       <label class="flabel">التكلفة (دج) — باش يتحسب الربح والعمولة</label>
       <input id="pay-cost" class="finput" type="number" min="0" step="1" value="0" required>
       <label class="flabel">طريقة الدفع</label>
@@ -1886,6 +1886,9 @@ nav.tabs button.active{
         <option value="debt">دين — عند الزبون (غير محصل)</option>
       </select>
       <p class="muted" style="margin:2px 0 6px">« دين » = ما يدخل حتى مبلغ في الصندوق/البنك/البريد — يبقى المبلغ عند الزبون ويخرج في المبالغ غير المحصلة.</p>
+      <label class="flabel">تاريخ التسديد المبرمج — إجباري إذا الطريقة «دين»</label>
+      <input id="pay-due" class="finput" type="date">
+      <p class="muted" style="margin:2px 0 6px"><strong>خط واحد:</strong> ما كاينش تأكيد دفع بلا سطر دفع حقيقي، ولا دين بلا سجل دين. البيع والشراء والمبلغ والطريقة والوصل كامل إجباريين.</p>
       <label class="flabel">المورد — صاحب التذكرة (يتكتب في تأكيد الدفع والوصل)</label>
       <select id="pay-supplier" class="finput">
         <option value="flyntrips">flyntrips</option>
@@ -2231,7 +2234,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2170";
+const BUILD_ID = "20261210-2180";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3125,6 +3128,8 @@ $("#form-client").addEventListener("submit", async ev => {
     nif: $("#cl-nif").value.trim() || null, nis: $("#cl-nis").value.trim() || null, ai_number: $("#cl-ai").value.trim() || null,
     notes: $("#cl-notes").value.trim(), updated_at: new Date().toISOString()
   };
+  if (fakePhone2180(body.phone)) { toast("رقم الهاتف وهمي ولا ناقص — دخلي الرقم الحقيقي تاع الزبون. الأرقام المكررة كيف 0555555555 مرفوضة."); return; }
+  if (!id && !(await parallelBookingGuard2180(body))) return;
   let savedOk = false;
   for (let attempt = 0; attempt < 8 && !savedOk; attempt++) {
     try {
@@ -3191,7 +3196,7 @@ function bookingCard(b, actionsHtml) {
   </div>`;
 }
 async function loadBookingsJoined() {
-  cacheBookings = await apiGet("bookings?select=*,clients(first_name,last_name,phone,interest,client_type,deal_sell,assigned_employee_id),payments(amount,cost,receipt_number,recorded_by_id,created_at,method),satisfaction(rating,is_complaint)&order=created_at.desc&limit=500");
+  cacheBookings = await apiGet("bookings?select=*,clients(first_name,last_name,phone,interest,client_type,deal_sell,deal_buy,assigned_employee_id),payments(amount,cost,receipt_number,recorded_by_id,created_at,method),satisfaction(rating,is_complaint)&order=created_at.desc&limit=500");
   return cacheBookings;
 }
 async function renderBookings() {
@@ -5347,6 +5352,71 @@ function toggleSection(btn) {
   const title = tEl ? tEl.textContent : "";
   if (title) { if (willOpen) secOpenKeys.add(title); else secOpenKeys.delete(title); }
 }
+
+/* ===== 2180: سد ثقب الخط الواحد — دفع حقيقي/دين مسجل، مؤكدة بلا دفع ظاهرة، منع البطاقة الموازية ===== */
+/*2180-HELPERS-START*/
+function fakePhone2180(phone) {
+  let d = String(phone || "").replace(/\D/g, "");
+  if (d.startsWith("00213")) d = "0" + d.slice(5);
+  else if (d.startsWith("213") && d.length >= 12) d = "0" + d.slice(3);
+  if (d.length < 9 || d.length > 15) return true;
+  if (/^(\d)\1+$/.test(d)) return true;
+  if (/(\d)\1{6,}/.test(d)) return true; /* 0555555555 وأخواتها */
+  if (["0123456789","012345678","123456789","12345678","0987654321","987654321"].some(x => d.includes(x))) return true;
+  const tail = d.slice(-9);
+  if (/^(\d)\1+$/.test(tail) || /^(\d{2})\1{3,}/.test(tail)) return true;
+  return false;
+}
+function routeKey2180(text) {
+  const t = String(text || "").toUpperCase().replace(/[À-Å]/g,"A").replace(/[È-Ë]/g,"E");
+  const places = [
+    ["PARIS", /PARIS|باريس/], ["GUANGZHOU", /GUANGZHOU|GWANZGHOU|قوانغ|قوانزو|\bCAN\b/],
+    ["ISTANBUL", /ISTANBUL|إسطنبول|اسطنبول|\bIST\b/], ["DUBAI", /DUBAI|دبي|\bDXB\b/],
+    ["JEDDAH", /JEDDAH|جدة|\bJED\b/], ["ROME", /ROME|ROMA|روما|\bFCO\b/],
+    ["LONDON", /LONDON|لندن|\bLHR\b/], ["MADRID", /MADRID|مدريد/],
+    ["FRANKFURT", /FRANKFURT|فرانكفورت|\bFRA\b/], ["DOHA", /DOHA|الدوحة|\bDOH\b/],
+    ["ORAN", /ORAN|وهران|\bORN\b/], ["CONSTANTINE", /CONSTANTINE|قسنطينة|\bCZL\b/],
+    ["DJANET", /DJANET|جانت/], ["TUNIS", /TUNIS|تونس/], ["CAIRO", /CAIRO|القاهرة/]
+  ];
+  const hit = places.find(x => x[1].test(t));
+  if (hit) return hit[0];
+  const stop = new Set(["BILLET","ALG","ALGER","ALGIERS","الجزائر","تذكرة","تذاكر","PNR","فلاين","تريبس","VOYAGE","TRAVEL"]);
+  return t.replace(/PNR\s*[A-Z0-9]+/g," ").split(/[^A-ZÀ-ÿ\u0600-\u06FF]+/).filter(x => x.length > 2 && !stop.has(x)).sort().join("-");
+}
+async function parallelBookingGuard2180(body) {
+  const financial = Number(body.deal_sell || 0) > 0 || Number(body.deal_buy || 0) > 0 || body.priority === "booked" || body.follow_status === "converted" || /VENDU|ACHETER|ACHETE|تباع|شرا|مباع/i.test(String(body.notes || ""));
+  if (!financial) return true;
+  const key = routeKey2180(body.interest); if (!key) return true;
+  let rows = [];
+  try { rows = await apiGet("bookings?select=id,client_id,service,stage,trip_date,created_at,clients(first_name,last_name,deal_sell)&stage=eq.confirmed&order=created_at.desc&limit=500") || []; }
+  catch (e) { return true; }
+  const today = finDateStr(new Date());
+  const candidates = rows.filter(b => routeKey2180(b.service) === key && ((body.trip_from && b.trip_date === body.trip_from) || finDateStr(new Date(b.created_at)) === today));
+  if (!candidates.length) return true;
+  const lines = candidates.slice(0,3).map(b => "• حجز #" + b.id + " — " + fullName(b.clients || {}) + " — " + (b.service || "") + (b.trip_date ? " — السفر " + b.trip_date : "") + (b.clients && b.clients.deal_sell ? " — " + fmt(b.clients.deal_sell) : " — السعر ناقص")).join("\n");
+  const useExisting = confirm("⚠️ كاين حجز مؤكد موجود في نفس الخط ونفس النهار/تاريخ السفر:\n\n" + lines + "\n\nإذا هذي هي نفس البيعة، اضغطي OK: ما تتخلقش بطاقة موازية، كملي الأسعار والدفع في الحجز الموجود من المحاسبة.\nإذا زبون مختلف فعلاً، اضغطي Annuler/Cancel باش تكملي الإدخال.");
+  if (useExisting) { toast("ما تخلقتش بطاقة موازية — استعملي الحجز المؤكد الموجود في المحاسبة"); return false; }
+  return true;
+}
+function bookingPaid2180(b) { return (b.payments || []).reduce((s,p) => s + Number(p.amount || 0), 0); }
+function debtForBooking2180(b, debts) {
+  const open = (debts || []).filter(d => d.direction === "receivable" && Number(d.amount_total || 0) - Number(d.amount_paid || 0) > 0);
+  return open.find(d => String(d.label || "").includes("حجز #" + b.id)) || open.find(d => Number(d.client_id) === Number(b.client_id)) || null;
+}
+function confirmedUnpaid2180(bookings) { return (bookings || []).filter(b => b.stage === "confirmed" && bookingPaid2180(b) <= 0); }
+function unpaidBookingRow2180(b, debts, attr) {
+  const c = b.clients || {}, sell = Number(c.deal_sell || 0), debt = debtForBooking2180(b, debts);
+  const auto = /PNR|فلاين تريبس/i.test(String(b.service || ""));
+  const sameClient = confirmedUnpaid2180(cacheBookings || []).filter(x => x.client_id === b.client_id).length;
+  const price = sell > 0 ? `<strong style="color:#dc2626">${fmt(sell)}</strong>${sameClient > 1 ? ' <span class="badge" style="background:#f59e0b;color:#fff">سعر البطاقة — ' + sameClient + ' حجوزات، تحقق التكرار</span>' : ""}` : '<span class="badge" style="background:#dc2626;color:#fff">السعر ناقص</span>';
+  return `<div class="rowline" data-unpaid-confirmed="${b.id}" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — حجز #${b.id} — ${esc(b.service || "")}${b.trip_date ? " — السفر <span class=\"ltr\">" + esc(b.trip_date) + "</span>" : ""}<br>${price} ${auto ? '<span class="badge b-int">حجز آلي</span>' : ""} ${debt ? '<span class="badge" style="background:#f59e0b;color:#fff">دين مسجل #' + debt.id + " — الباقي " + fmt(Number(debt.amount_total)-Number(debt.amount_paid)) + "</span>" : '<span class="badge" style="background:#dc2626;color:#fff">بلا سطر دفع وبلا دين</span>'} <span class="muted">البائعة/المنشئ: ${esc(staffName(b.created_by_id))}</span></span><button class="btn small green" type="button" ${attr}="${b.id}">💰 الفورم الكامل</button></div>`;
+}
+function unpaidConfirmedCard2180(bookings, debts, attr) {
+  const rows = confirmedUnpaid2180(bookings);
+  if (!rows.length) return `<div class="card" data-unpaid-confirmed-card="2180"><h3>✅ حجوزات مؤكدة بلا دفع</h3><p class="muted">ما كاين حتى حجز مؤكد بلا سطر دفع.</p></div>`;
+  return `<div class="card" data-unpaid-confirmed-card="2180" style="border:2px solid #dc2626;background:rgba(220,38,38,.05)"><h3 style="color:#dc2626">🚨 مهام دفع — حجوزات مؤكدة بلا دفع (${rows.length})</h3><p class="muted">كل سطر لازم يسالي بواحدة من زوج: سطر دفع حقيقي بالفورم الكامل، ولا سجل دين بتاريخ تسديد. «تأكيد فقط» تنحى.</p>${rows.map(b => unpaidBookingRow2180(b, debts, attr)).join("")}</div>`;
+}
+/*2180-HELPERS-END*/
 async function renderMissionsAccounting(body) {
   await loadBookingsJoined();
   const now = Date.now(), today = finDateStr(new Date());
@@ -5374,10 +5444,11 @@ async function renderMissionsAccounting(body) {
     const pendingPc = Object.keys(latestPc).filter(cid => latestPc[cid].activity === "requested");
     if (pendingPc.length) {
       const pcClients = await apiGet("clients?select=id,first_name,last_name,phone,deal_sell,assigned_employee_id&id=in.(" + pendingPc.join(",") + ")") || [];
-      h += sec("طلبات تأكيد الدفع من البائعين — أكدي الدفع", pendingPc.map(cid => { const c = pcClients.find(x => x.id === Number(cid)); if (!c) return ""; const rest = Number(c.deal_sell || 0) - clientPaidInfo(c).paidSum; return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — الباقي: <strong style="color:#dc2626">${fmt(rest)}</strong> <span class="muted">— البائعة: ${esc(staffName(c.assigned_employee_id))}</span></span><button class="btn small green" type="button" data-payreg="${c.id}">💰 تسجيل الدفع</button> <button class="btn small secondary" type="button" data-payconf="${c.id}" data-seller="${c.assigned_employee_id || ""}" data-cname="${esc(fullName(c))}">تأكيد فقط</button></div>`; }));
+      h += sec("طلبات تأكيد الدفع من البائعين — الفورم الكامل إجباري", pendingPc.map(cid => { const c = pcClients.find(x => x.id === Number(cid)); if (!c) return ""; const rest = Number(c.deal_sell || 0) - clientPaidInfo(c).paidSum; return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — الباقي: <strong style="color:#dc2626">${fmt(rest)}</strong> <span class="muted">— البائعة: ${esc(staffName(c.assigned_employee_id))}</span></span><button class="btn small green" type="button" data-payreg="${c.id}">💰 الفورم الكامل</button></div>`; }));
     }
   } catch (e) {}
-  h += sec("حجوزات بانتظار الدفع — سجلي دفعاتهم", queue.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><button class="btn small green" type="button" data-mq-pay="${b.id}">تسجيل الدفع</button></div>`));
+  h += unpaidConfirmedCard2180(cacheBookings, debts, "data-mq-pay");
+  h += sec("حجوزات أولية بانتظار الدفع — سجلي دفعاتهم", queue.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><button class="btn small green" type="button" data-mq-pay="${b.id}">تسجيل الدفع</button></div>`));
   h += sec("ديون للتحصيل قريبة/متأخرة الاستحقاق — تاريخ التسديد وصل", dueDebts.slice(0, 5).map(d => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(d.party_name)} — الباقي ${fmt(Number(d.amount_total) - Number(d.amount_paid))} — تاريخ التسديد <span class="ltr">${esc(d.due_date)}</span></span><span>${waDebtLink(d) ? `<a class="btn small green" target="_blank" rel="noopener" href="${waDebtLink(d)}">واتساب الزبون</a> ` : ""}<button class="btn small" type="button" data-mq-debt="${d.id}">تذكير التسويق بالتحصيل</button> <button class="btn small secondary" type="button" data-mq-debtpay="${d.id}">تسديد</button></span></div>`));
   h += sec("ديون علينا قريبة/متأخرة — للدفع", duePayables.slice(0, 5).map(d => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(d.party_name)} — الباقي ${fmt(Number(d.amount_total) - Number(d.amount_paid))} — تاريخ التسديد <span class="ltr">${esc(d.due_date)}</span></span><button class="btn small green" type="button" data-mq-debtpay="${d.id}">تسديد الدين</button></div>`));
   h += sec("رحلات اليوم/غدا — تذكير خدمة الزبون", trips.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")} — ${esc(b.trip_date)} <span class="muted">(البائعة: ${esc(staffName(b.created_by_id))})</span></span><span><button class="btn small" type="button" data-mq-svc="${b.id}">تذكير البائعة</button> <button class="btn small green" type="button" data-mq-trip="${b.id}">واتساب للزبون</button></span></div>`));
@@ -5401,16 +5472,6 @@ async function renderMissionsAccounting(body) {
     }
   } catch (e) {}
   body.innerHTML = h;
-  body.querySelectorAll("[data-payconf]").forEach(btn => btn.addEventListener("click", async () => {
-    const cid = Number(btn.dataset.payconf);
-    try {
-      await apiPost("activity_log", { axis: "PAYCONF-" + cid, channel: "payconf", log_date: finDateStr(new Date()), activity: "confirmed", created_by: me.id });
-      const sellerId = Number(btn.dataset.seller);
-      if (sellerId) await notify([sellerId], "payment_confirmed", "المحاسبة أكدت الدفع: الزبون " + (btn.dataset.cname || "") + " — تم الدفع ✓. البيع مؤكد الدفع عند المحاسبة.", null, cid);
-      toast("تأكد الدفع عند المحاسبة");
-      renderMissions(currentRadarBody());
-    } catch (e) { toast(e.message); }
-  }));
   body.querySelectorAll("[data-payreg]").forEach(btn => btn.addEventListener("click", async () => {
     const cid = Number(btn.dataset.payreg);
     try {
@@ -5540,13 +5601,13 @@ async function renderMissions(targetBody) {
     try {
       const allC = await apiGet("clients?select=id,first_name,last_name,phone,interest,deal_sell,assigned_employee_id&deal_sell=not.is.null&limit=500") || [];
       const confClientIds = new Set(cacheBookings.filter(b => b.stage === "confirmed").map(b => b.client_id));
-      owing = allC.map(c => ({ c, rest: Number(c.deal_sell) - clientPaidInfo(c).paidSum })).filter(x => x.rest > 0 && confClientIds.has(x.c.id)).sort((a, b) => b.rest - a.rest);
+      owing = allC.map(c => { const paid = clientPaidInfo(c).paidSum; return { c, paid, rest: Number(c.deal_sell) - paid }; }).filter(x => x.rest > 0 && confClientIds.has(x.c.id)).sort((a, b) => b.rest - a.rest);
     } catch (e) {}
     const payConf = {};
     try { const pcRows = await apiGet("activity_log?select=axis,activity&channel=eq.payconf&order=created_at.desc&limit=200") || []; pcRows.forEach(r => { const cid = Number(String(r.axis || "").replace("PAYCONF-", "")); if (cid && !payConf[cid]) payConf[cid] = r.activity; }); } catch (e) {}
     secOpenKeys.add("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن");
     body.innerHTML = myStatsHtml +
-      sec("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن", owing.slice(0, 12).map(x => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(x.c))}</strong> — ${esc(x.c.interest || "")} — الباقي: <strong style="color:#dc2626">${fmt(x.rest)}</strong> <span class="muted">— عند: ${esc(staffName(x.c.assigned_employee_id))}</span></span><span>${payConf[x.c.id] === "requested" ? '<span class="badge" style="background:#f59e0b;color:#fff">⏳ طلب التأكيد عند المحاسبة</span>' : payConf[x.c.id] === "confirmed" ? '<span class="badge b-conf">✅ أكدت المحاسبة: تم الدفع</span>' : payConf[x.c.id] === "debt" ? '<span class="badge" style="background:#f59e0b;color:#fff">🟠 مسجل كدين عند الزبون — غير محصل</span>' : `<button class="btn small green" type="button" data-payreq="${x.c.id}" data-rest="${x.rest}">💰 طلب تأكيد الدفع من المحاسبة</button>`}</span>${waBtn(x.c.phone)}</div>`)) +
+      sec("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن", owing.slice(0, 12).map(x => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(x.c))}</strong> — ${esc(x.c.interest || "")} — الباقي: <strong style="color:#dc2626">${fmt(x.rest)}</strong> <span class="muted">— عند: ${esc(staffName(x.c.assigned_employee_id))}</span></span><span>${payConf[x.c.id] === "requested" ? '<span class="badge" style="background:#f59e0b;color:#fff">⏳ طلب التأكيد عند المحاسبة</span>' : payConf[x.c.id] === "confirmed" && x.paid > 0 ? '<span class="badge b-conf">✅ دفع مسجل عند المحاسبة</span>' : payConf[x.c.id] === "confirmed" ? '<span class="badge" style="background:#dc2626;color:#fff">🚨 تأكيد قديم بلا سطر دفع — لازم الفورم الكامل</span>' : payConf[x.c.id] === "debt" ? '<span class="badge" style="background:#f59e0b;color:#fff">🟠 مسجل كدين عند الزبون — غير محصل</span>' : `<button class="btn small green" type="button" data-payreq="${x.c.id}" data-rest="${x.rest}">💰 طلب تأكيد الدفع من المحاسبة</button>`}</span>${waBtn(x.c.phone)}</div>`)) +
       sec("حجوزات أولية عالقة أكثر من 48 ساعة — تابعيها اليوم", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
       sec("دفعات مسجلة تستنى تأكيدك للبيع النهائي", paidWait.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span><span class="muted">من تبويب الحجوزات: تأكيد البيع النهائي</span></div>`)) +
       sec("زبائن «الأكثر أهمية» بلا حجز — اتصلي بيهم", topClients.map(c => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}</span>${waBtn(c.phone)}</div>`)) +
@@ -5566,7 +5627,7 @@ async function renderMissions(targetBody) {
       const cObj = owing.find(x => x.c.id === cid);
       try {
         await apiPost("activity_log", { axis: "PAYCONF-" + cid, channel: "payconf", log_date: finDateStr(new Date()), activity: "requested", created_by: me.id });
-        await notify([4], "payment_confirm_request", "طلب تأكيد دفع من " + me.name + ": الزبون " + (cObj ? fullName(cObj.c) : "") + " — الباقي " + fmt(Number(btn.dataset.rest)) + " — أكدي باللي خلّص من رادار المحاسبة ولا سجلي الدفع.", null, cid);
+        await notify([4], "payment_confirm_request", "طلب تأكيد دفع من " + me.name + ": الزبون " + (cObj ? fullName(cObj.c) : "") + " — الباقي " + fmt(Number(btn.dataset.rest)) + " — سجليها بالفورم الكامل في المحاسبة: مقبوض وشراء وطريقة ووصل، ولا سجل دين.", null, cid);
         toast("تبعث الطلب للمحاسبة");
         renderMissions(currentRadarBody());
       } catch (e) { toast(e.message); }
@@ -6260,11 +6321,13 @@ async function openPaymentModal(b) {
   $("#pay-info").textContent = fullName(b.clients || {}) + " — " + (b.service || "") + " — البائعة: " + staffName(b.created_by_id);
   $("#pay-amount").value = ""; $("#pay-cost").value = 0; $("#pay-receipt").value = "…"; $("#pay-method").value = "cash"; if ($("#pay-supplier")) $("#pay-supplier").value = "flyntrips"; if ($("#pay-supplier-other")) $("#pay-supplier-other").value = "";
   try {
-    const cl = (cacheClients || []).find(x => x.id === b.client_id);
+    const cl = (cacheClients || []).find(x => x.id === b.client_id) || b.clients || null;
     const act = (cacheBookings || []).filter(x => x.client_id === b.client_id && x.stage !== "cancelled");
     if (cl && cl.deal_sell != null && act.length === 1) { const pd = (b.payments || []).reduce((s, p) => s + Number(p.amount), 0); const rest = Number(cl.deal_sell) - pd; if (rest > 0) $("#pay-amount").value = rest; }
     if (cl) { $("#pay-sell").value = cl.deal_sell != null ? Number(cl.deal_sell) : ""; $("#pay-buy").value = cl.deal_buy != null ? Number(cl.deal_buy) : ""; }
   } catch (e) {}
+  if ($("#pay-due")) $("#pay-due").value = "";
+  if (!(b.payments || []).length && Number($("#pay-buy").value || 0) > 0) $("#pay-cost").value = Number($("#pay-buy").value);
   openModal("#modal-payment");
   try {
     const all = await apiGet("payments?select=receipt_number&limit=5000") || [];
@@ -6279,32 +6342,61 @@ $("#form-payment").addEventListener("submit", async ev => {
   const b = cacheBookings.find(x => x.id === bookingId);
   const payMethod = $("#pay-method").value;
   const isDebt = payMethod === "debt";
+  const sell = Number($("#pay-sell").value || 0), buy = Number($("#pay-buy").value || 0);
+  const amount = Number($("#pay-amount").value || 0), receipt = $("#pay-receipt").value.trim();
+  const due = $("#pay-due") ? $("#pay-due").value : "";
+  const priorPaid = b ? bookingPaid2180(b) : 0;
+  let cost = Number($("#pay-cost").value || 0);
+  if (!priorPaid && cost <= 0) cost = buy;
   try {
-    if (!isDebt) await apiPost("payments", {
-      booking_id: bookingId, amount: Number($("#pay-amount").value),
-      cost: Number($("#pay-cost").value || 0), method: $("#pay-method").value, receipt_number: $("#pay-receipt").value.trim(),
-      recorded_by_id: me.id
-    });
-    if (b && b.client_id) { try { const cl2 = (cacheClients || []).find(x => x.id === b.client_id); const sv = $("#pay-sell").value === "" ? null : Number($("#pay-sell").value); const bv = $("#pay-buy").value === "" ? null : Number($("#pay-buy").value); const upd = {}; if (sv !== null && (!cl2 || Number(cl2.deal_sell || 0) !== sv)) upd.deal_sell = sv; if (bv !== null && (!cl2 || Number(cl2.deal_buy || 0) !== bv)) upd.deal_buy = bv; if (Object.keys(upd).length) { await apiPatch("clients?id=eq." + b.client_id, upd); if (cl2) Object.assign(cl2, upd); } } catch (e) {} }
+    if (!b || !b.client_id) throw new Error("الحجز غير موجود — ما يتسجل حتى دفع بلا حجز مربوط");
+    if (!["cash","post","bank","debt"].includes(payMethod)) throw new Error("اختاري طريقة الدفع: صندوق، بريد، بنك ولا دين");
+    if (!(sell > 0)) throw new Error("سعر البيع الكلي إجباري وأكبر من صفر");
+    if (!(buy > 0)) throw new Error("سعر الشراء من المورد إجباري وأكبر من صفر");
+    if (!(amount > 0)) throw new Error(isDebt ? "مبلغ الدين إجباري وأكبر من صفر" : "المبلغ المقبوض إجباري وأكبر من صفر");
+    if (!receipt || receipt === "…") throw new Error("رقم الوصل إجباري");
+    if (isDebt && !due) throw new Error("تاريخ التسديد المبرمج إجباري في الدين");
+    if (amount > sell - priorPaid) throw new Error("المبلغ أكبر من الباقي على الحجز (" + fmt(Math.max(0, sell - priorPaid)) + ") — صححي البيع ولا المبلغ");
     const supplierName = ($("#pay-supplier-other").value || "").trim() || $("#pay-supplier").value;
-    if (b && !isDebt) { try { await apiPost("activity_log", { axis: "PAYSUP-" + bookingId, channel: "paysup", log_date: finDateStr(new Date()), activity: supplierName, created_by: me.id }); } catch (e) {} }
-    if (b && b.client_id) { try { await apiPost("activity_log", { axis: "PAYCONF-" + b.client_id, channel: "payconf", log_date: finDateStr(new Date()), activity: isDebt ? "debt" : "confirmed", created_by: me.id }); } catch (e) {} }
-    if (isDebt && b && b.client_id) { try { await apiPost("activity_log", { axis: "DEBTREG-" + b.client_id, channel: "debtreg", log_date: finDateStr(new Date()), activity: "بيع بالدين — سعر البيع " + fmt(Number($("#pay-sell").value || $("#pay-amount").value || 0)) + " — المبلغ غير محصل عند الزبون", party: fullName(b.clients || {}), created_by: me.id }); } catch (e) {} }
-    if (!b || b.stage === "preliminary") await apiPatch("bookings?id=eq." + bookingId, { stage: "paid", updated_at: new Date().toISOString() });
-    if (b) await markClientBooked(b.client_id);
-    const recipients = managers().slice();
-    if (b && b.created_by_id !== me.id) {
-      recipients.push(b.created_by_id);
-      /* البائعة اللي تقدر تأكد بنفسها (مروة عند التعويض) يوصلها بصيغة خاصة */
+    let paymentRow = null, debtRow = null;
+    if (!isDebt) {
+      const created = await apiPost("payments", { booking_id: bookingId, amount, cost, method: payMethod, receipt_number: receipt, recorded_by_id: me.id });
+      paymentRow = created && created[0];
+      if (!paymentRow || !paymentRow.id) throw new Error("سطر الدفع ما تأكدش في القاعدة — PAYCONF ما تكتبش");
+    } else {
+      const existing = await apiGet("debts?select=*&client_id=eq." + b.client_id + "&direction=eq.receivable&limit=50") || [];
+      debtRow = existing.find(d => String(d.label || "").includes("حجز #" + bookingId) && Number(d.amount_total || 0) - Number(d.amount_paid || 0) > 0);
+      if (!debtRow) {
+        const created = await apiPost("debts", {
+          direction: "receivable", client_id: b.client_id, party_name: fullName(b.clients || {}),
+          label: "حجز #" + bookingId + " — " + (b.service || "بيع بالدين"),
+          amount_total: amount, amount_paid: 0, due_date: due,
+          notes: "فورم المحاسبة 2180 — بيع " + sell + " دج، شراء " + buy + " دج، وصل/مرجع " + receipt + "، المورد " + supplierName,
+          recorded_by_id: me.id
+        });
+        debtRow = created && created[0];
+      }
+      if (!debtRow || !debtRow.id) throw new Error("سجل الدين ما تأكدش في القاعدة — PAYCONF ما تكتبش");
     }
+    await apiPatch("clients?id=eq." + b.client_id, { deal_sell: sell, deal_buy: buy });
+    const cl2 = (cacheClients || []).find(x => x.id === b.client_id); if (cl2) { cl2.deal_sell = sell; cl2.deal_buy = buy; }
+    if (b.clients) { b.clients.deal_sell = sell; b.clients.deal_buy = buy; }
+    if (!isDebt) { try { await apiPost("activity_log", { axis: "PAYSUP-" + bookingId, channel: "paysup", log_date: finDateStr(new Date()), activity: supplierName, created_by: me.id }); } catch (e) {} }
+    /* PAYCONF غير بعد دليل مرجع من القاعدة: payments.id ولا debts.id. */
+    await apiPost("activity_log", { axis: "PAYCONF-" + b.client_id, channel: "payconf", log_date: finDateStr(new Date()), activity: isDebt ? "debt" : "confirmed", created_by: me.id });
+    if (isDebt) await apiPost("activity_log", { axis: "DEBTREG-" + b.client_id, channel: "debtreg", log_date: finDateStr(new Date()), activity: "بيع بالدين — حجز #" + bookingId + " — دين #" + debtRow.id + " — " + fmt(amount) + " — التسديد " + due, party: fullName(b.clients || {}), created_by: me.id });
+    if (b.stage === "preliminary" && !isDebt) await apiPatch("bookings?id=eq." + bookingId, { stage: "paid", updated_at: new Date().toISOString() });
+    await markClientBooked(b.client_id);
+    const recipients = managers().slice();
+    if (b.created_by_id !== me.id) recipients.push(b.created_by_id);
     await notify(recipients, "payment",
-      (isDebt ? "تسجل بيع بالدين للزبون " : "تسجل دفع للزبون ") + (b ? fullName(b.clients || {}) : "") + " بمبلغ " + fmt(Number($("#pay-amount").value)) +
-      " (" + (isDebt ? "دين — غير محصل، يبقى عند الزبون ويخرج في بواقي الزبائن" : $("#pay-method").value === "bank" ? "بنك/تحويل — دخل في رصيد البنك" : $("#pay-method").value === "post" ? "بريد CCP — دخل في رصيد البريد" : "نقدا — دخل في الصندوق النقدي") + ")" +
-      " — وصل رقم " + $("#pay-receipt").value.trim() + " — المورد: " + supplierName + ". الحجز عند " + (b ? staffName(b.created_by_id) : "") + " لتأكيد البيع.",
-      bookingId, b ? b.client_id : null);
-    toast(isDebt ? "تسجل كدين عند الزبون — يخرج في المبالغ غير المحصلة عند الزبائن" : "تسجل الدفع: " + fmt(Number($("#pay-amount").value)) + ($("#pay-method").value === "bank" ? " دخلت في رصيد البنك" : $("#pay-method").value === "post" ? " دخلت في رصيد البريد" : " دخلت في الصندوق النقدي") + " — البائعة تقدر تأكد البيع النهائي درك");
+      (isDebt ? "تسجل دين حقيقي #" + debtRow.id + " للزبون " : "تسجل دفع حقيقي #" + paymentRow.id + " للزبون ") + fullName(b.clients || {}) + " بمبلغ " + fmt(amount) +
+      " (" + (isDebt ? "دين غير محصل — التسديد " + due : payMethod === "bank" ? "بنك/تحويل" : payMethod === "post" ? "بريد CCP" : "نقدا — الصندوق") + ")" +
+      " — بيع " + fmt(sell) + "، شراء " + fmt(buy) + "، وصل " + receipt + " — المورد: " + supplierName + ".",
+      bookingId, b.client_id);
+    toast(isDebt ? "تسجل الدين في سجل الديون — ماشي دفع" : "تسجل سطر الدفع والوصل ✅");
     closeModal(ev.target); renderPayments();
-    if (!isDebt) { const receiptData = { amount: Number($("#pay-amount").value), cost: Number($("#pay-cost").value || 0), method: $("#pay-method").value, receipt_number: $("#pay-receipt").value.trim(), created_at: new Date().toISOString(), recorded_by_id: me.id, supplier: supplierName }; openReceipt(receiptData, b); }
+    if (!isDebt) openReceipt({ amount, cost, method: payMethod, receipt_number: receipt, created_at: new Date().toISOString(), recorded_by_id: me.id, supplier: supplierName }, b);
   } catch (err) { toast(err.message); }
 });
 
@@ -6386,9 +6478,12 @@ async function renderPayments() {
   await loadBookingsJoined();
   cachePayments = await apiGet("payments?select=*,bookings(service,specialty,trip_date,clients(first_name,last_name))&order=created_at.desc&limit=100");
   const queue = cacheBookings.filter(b => b.stage === "preliminary");
-  $("#payments-queue").innerHTML = queue.length ? queue.map(b => bookingCard(b,
-    canAccount() ? `<button class="btn small green" data-act="pay" data-id="${b.id}">تسجيل الدفع والوصل</button>` : ""
-  )).join("") : "<div class='empty'>لا توجد حجوزات بانتظار الدفع.</div>";
+  let debts2180 = [];
+  try { debts2180 = await apiGet("debts?select=*&limit=500") || []; cacheDebts = debts2180; } catch (e) {}
+  $("#payments-queue").innerHTML = unpaidConfirmedCard2180(cacheBookings, debts2180, "data-id") +
+    `<h3 style="margin:14px 0 8px">حجوزات أولية بانتظار الدفع (${queue.length})</h3>` +
+    (queue.length ? queue.map(b => bookingCard(b, canAccount() ? `<button class="btn small green" data-act="pay" data-id="${b.id}">تسجيل الدفع والوصل</button>` : "")).join("") : "<div class='empty'>لا توجد حجوزات أولية بانتظار الدفع.</div>");
+  $$("#payments-queue [data-unpaid-confirmed] [data-id]").forEach(btn => btn.addEventListener("click", () => { const b = cacheBookings.find(x => x.id === Number(btn.dataset.id)); if (b) openPaymentModal(b); }));
   $$("#payments-queue [data-act='pay']").forEach(btn => btn.addEventListener("click", () => {
     const b = cacheBookings.find(x => x.id === Number(btn.dataset.id));
     if (b) openPaymentModal(b);
