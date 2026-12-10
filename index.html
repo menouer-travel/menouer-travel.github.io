@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-1930";
+const BUILD_ID = "20261210-1940";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7246,7 +7246,7 @@ function trPaperCard(p, title) {
   let h = "<div class='card'><h3>" + title + "</h3>";
   h += `<div class="rowline"><span class="grow"><strong>التقييم العام: ${esc(p.global || "—")}</strong><br><span class="muted">${esc(p.source || "")} · ${esc(p._date || "")}</span></span><span class="badge b-info">✅ ${p.green || 0} · 🟡 ${p.yellow || 0} · 🔴 ${p.red || 0} من ${p.attempts || 0} محاولة</span></div>`;
   if (p.scores) for (const k of Object.keys(p.scores)) h += `<div class="rowline"><span class="grow">${esc(k)}</span><strong>${esc(p.scores[k])}</strong></div>`;
-  if (p.items && p.items.length) h += p.items.map(it => `<div class="rowline"><span class="grow">${ic[it.g] || "•"} ${esc(it.t)}</span></div>`).join("");
+  if (p.items && p.items.length) h += `<div style="margin-top:8px"><strong>📋 القائمة الكاملة للحجوزات (${p.items.length}) — مرتبة: 🔴 الأخطاء ثم 🟡 المتوسطة ثم ✅ الصحيحة</strong><div style="max-height:340px;overflow:auto;border:1px solid var(--border,#e5e5e5);border-radius:8px;padding:4px 8px;margin-top:6px">` + p.items.map(it => `<div class="rowline"><span class="grow">${ic[it.g] || "•"} ${esc(it.t)}</span></div>`).join("") + "</div></div>";
   if (p.note) h += `<p class="muted">${esc(p.note)}</p>`;
   return h + "</div>";
 }
