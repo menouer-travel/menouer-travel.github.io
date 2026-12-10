@@ -865,7 +865,7 @@ nav.tabs button.active{
     <!-- المحاسبة -->
     <section id="tab-payments" class="tabview hidden">
       <h2 class="viewtitle">المحاسبة</h2>
-      <div class="card" data-rule-2190="1" style="border:2px solid #b45309;background:rgba(245,158,11,.07)"><strong>⚖️ قاعدة المدير (2026-12-10):</strong> البائعة تحجز الحجز الأولي، والتأكيد يكون من حساب المحاسبة فقط. كي تدير المحاسبة الدفع بالاستمارة (ولا سجل دين) يصرا الحجز نهائي. <strong>ما كاش استمارة = ما كاش تأكيد = ما يعتبرش تم الدفع.</strong> المعلومة المالية تخرج من حساب المحاسبة فقط، والدفع يدخل وحدو في الصندوق بقناتو، حساب الزبائن والموردين، الربح، لوحة المؤسسة، عمولة البائعة، التقارير وبطاقة الزبون.</div>
+      <div class="card" data-rule-2190="1" style="border:2px solid #b45309;background:rgba(245,158,11,.07)"><strong>⚖️ قاعدة المدير (2026-12-10):</strong> البائعة تحجز الحجز الأولي، والتأكيد يكون من حساب المحاسبة فقط. كي تدير المحاسبة الدفع بالاستمارة (ولا سجل دين) يصرا الحجز نهائي. <strong>ما كاش استمارة = ما كاش تأكيد = ما يعتبرش تم الدفع.</strong> المعلومة المالية تخرج من حساب المحاسبة فقط، والدفع يدخل وحدو في الصندوق بقناتو، حساب الزبائن والموردين، الربح، لوحة المؤسسة، عمولة البائعة، التقارير وبطاقة الزبون.<div style="margin-top:8px"><button class="btn small" type="button" data-proc-link="2200" onclick="switchTab('procedures')">📘 إجراء المحاسبة الرسمي ISO — الخطوات كاملة</button></div></div>
       <div id="fin-dash">
         <div class="card">
           <h3>📊 لوحة المؤسسة — النتيجة والمسار</h3><p class="muted" style="margin:2px 0 8px">اختر فترة جاهزة، ولا خصّص التاريخ بنفسك بـ «من / إلى» واضغط «عرض» — كل أرقام اللوحة تتحسب على الفترة المختارة.</p>
@@ -2236,7 +2236,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2190";
+const BUILD_ID = "20261210-2200";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2408,6 +2408,49 @@ document.addEventListener("click", ev => {
   answerContra2190(Number(btn.dataset.contraBk), btn.dataset.contra).catch(e => toast(e.message));
 });
 /*2190-HELPERS-END*/
+/* ===== 2200 — سد ثقوب الخط المالي (Saber 2026-12-10 16:16) =====
+   العمولة المستحقة من مصدر واحد معلن: دفعات الاستمارة (payments.amount>0،
+   غير الملغاة) × نسبة الإعدادات من الربح. الدليل الحي: سطور commissions
+   الأربعة هي نفس حجوزات الدفعات (729.7 و544.7 = 10% من الربح بالضبط،
+   وزوج سطور قديمة بقاعدة صفر) — جمعهم مع المحسوبة كان تكرار. الجدول يبقى
+   سجل إغلاق/تسليم (due/paid) برك، عمرو ما يتزاد على المستحقة. الدين بلا
+   دفع ما يعطيش عمولة حتى يتحصل بالاستمارة. */
+/*2200-HELPERS-START*/
+function realPay2200(p) { return !!p && Number(p.amount || 0) > 0; } /* سطر 0 دج ماشي دفع (حي: payments#2) */
+function notifDisplayCount(rows) {
+  /* عدّاد الإشعارات الوحيد: غير المقروءة ماشي صدى الجودة + 1 إذا كاين صدى
+     جودة (الصدى يبان بطاقة وحدة ملخصة، ماشي عشرات). الشارة والأبواب
+     والتبويبات وبطاقات الرئيسية الكل من هنا — حتى رقم ما يختلف على الآخر. */
+  const un = (rows || []).filter(n => n && !n.is_read);
+  return un.filter(n => n.type !== "quality_question").length
+    + (un.some(n => n.type === "quality_question") ? 1 : 0);
+}
+function debtBookingId2200(d) {
+  if (!d) return null;
+  if (d.booking_id != null) return Number(d.booking_id);
+  const m = String(d.label || "").match(/حجز #(\d+)(?!\d)/);
+  return m ? Number(m[1]) : null;
+}
+async function commEarnedBy2200(first, next) {
+  /* {empId: عمولة مستحقة} من الدفعات برك — نفس نسبة البائعة في التقرير:
+     منشئ الحجز إذا ماشي المدير، وإلا مسندة الزبون. */
+  let rate = 10;
+  try { if (!settings) await loadSettings(); if (settings && settings.commission_rate != null) rate = Number(settings.commission_rate); } catch (e) {}
+  const pays = await apiGet("payments?select=amount,cost,created_at,booking_id,bookings!inner(stage,created_by_id,clients(assigned_employee_id))&limit=1000") || [];
+  const profitBy = {};
+  pays.forEach(p => {
+    if (!realPay2200(p)) return;
+    const d = String(p.created_at).slice(0, 10);
+    if (first && (d < first || d >= next)) return;
+    const bk = p.bookings || {}; if (bk.stage === "cancelled") return;
+    const owner = (bk.created_by_id && bk.created_by_id !== 1) ? bk.created_by_id : (bk.clients ? bk.clients.assigned_employee_id : null);
+    if (owner) profitBy[owner] = (profitBy[owner] || 0) + Number(p.amount || 0) - Number(p.cost || 0);
+  });
+  const out = {};
+  Object.keys(profitBy).forEach(id => { out[id] = Math.round(profitBy[id] * rate / 100); });
+  return out;
+}
+/*2200-HELPERS-END*/
 
 function isHR() { return !!me && me.role === "hr"; }
 
@@ -2650,8 +2693,8 @@ async function refreshNotifBadge() {
   const badge = $("#nav-notif-badge");
   if (!me) return;
   try {
-    const rows = await apiGet("notifications?select=id&employee_id=eq." + me.id + "&is_read=eq.false");
-    const n = rows ? rows.length : 0;
+    const rows = await apiGetAll2170("notifications?select=id,type,is_read&employee_id=eq." + me.id + "&is_read=eq.false&order=id.asc"); /* 2200: تصفح كامل — سقف 1000 كان يكذب */
+    const n = notifDisplayCount(rows);
     $$("#nav-notif-badge, .js-notif-badge").forEach(b => { b.textContent = n; b.classList.toggle("hidden", n === 0); });
     if (typeof registerPushSub === "function" && (!registerPushSub._t || Date.now() - registerPushSub._t > 600000)) { registerPushSub._t = Date.now(); registerPushSub(); }
     if ("setAppBadge" in navigator) { try { if (n > 0) navigator.setAppBadge(n); else navigator.clearAppBadge(); } catch (e) {} }
@@ -2711,7 +2754,7 @@ async function renderAcctDash() {
     try { acctDashPayments = await apiGet("payments?select=amount,cost,created_at,booking_id,bookings(stage)&order=created_at.desc&limit=1000"); acctDashPayAt = Date.now(); }
     catch (e) { if (!acctDashPayments) acctDashPayments = []; }
   }
-  const pays = (acctDashPayments || []).filter(p => inAcctRange(p.created_at) && (!p.bookings || p.bookings.stage !== "cancelled"));
+  const pays = (acctDashPayments || []).filter(p => realPay2200(p) && inAcctRange(p.created_at) && (!p.bookings || p.bookings.stage !== "cancelled")); /* 2200 */
   const sales = new Set(pays.map(p => p.booking_id)).size;
   const turnover = pays.reduce((s, p) => s + Number(p.amount), 0);
   const supCost = pays.reduce((s, p) => s + Number(p.cost || 0), 0);
@@ -2892,7 +2935,7 @@ async function renderSellerIcons() {
   const stats = {};
   sellers.forEach(s => { stats[s.id] = { all: { t: 0, p: 0, n: 0, c: 0 }, mon: { t: 0, p: 0, n: 0, c: 0 } }; });
   pays.forEach(p => {
-    if (!p.bookings || p.bookings.stage === "cancelled") return;
+    if (!realPay2200(p) || !p.bookings || p.bookings.stage === "cancelled") return; /* 2200 */
     const crS = p.bookings.created_by_id; const st = stats[crS] ? stats[crS] : stats[asgByClient[p.bookings.client_id]];
     if (!st) return;
     const t = Number(p.amount) || 0, pr = t - (Number(p.cost) || 0);
@@ -3351,7 +3394,7 @@ async function renderBookings() {
       actions += `<button class="btn small green" data-act="pay" data-id="${b.id}">${(b.payments || []).length ? "دفعة إضافية بالاستمارة" : "استمارة الدفع / الدين"}</button>`;
     if (b.created_by_id === 1 && me.id !== 1 && canSell() && String(b.service || "").includes("فلاين تريبس"))
       actions += `<button class="btn small green" data-act="claim" data-id="${b.id}">هذا حجزي — نسبو ليا</button>`;
-    if ((b.payments || []).length && b.stage !== "cancelled" && canPayForm2190())
+    if ((b.payments || []).some(realPay2200) && b.stage !== "cancelled" && canPayForm2190())
       actions += `<button class="btn small" data-act="confirm" data-id="${b.id}">إغلاق المحاسبة + عمولة البائعة</button>`;
     if (tripEligible2190(b) && b.trip_date)
       actions += `<button class="btn small green" data-act="waremind" data-id="${b.id}">تذكير واتساب بالرحلة</button>`;
@@ -3392,7 +3435,7 @@ async function confirmSale(b) {
   /* 2190: الحجز نهائي من نهار الاستمارة؛ هذي غير إغلاق محاسبة + عمولة،
      وعند المحاسبة/المدير برك. المجاميع من كل سطور الدفع (cost في الأول). */
   if (!canPayForm2190()) { toast("التأكيد والإغلاق من حساب المحاسبة فقط"); return; }
-  const pays = b.payments || [], pay = pays[0];
+  const pays = (b.payments || []).filter(realPay2200), pay = pays[0]; /* 2200: سطر صفر ما يغلقش وما يعطيش عمولة */
   if (!pay) { toast("ما كاش استمارة دفع لهذا الحجز — ما كاش نهائي"); return; }
   if (!confirm("إغلاق المحاسبة لهذا الحجز النهائي بالاستمارة؟ تتولد عمولة للبائعة " + staffName(b.created_by_id) + " على الربح المحصل حتى درك")) return;
   await loadSettings();
@@ -3812,9 +3855,10 @@ async function renderDebts() {
       const dueTxt = d.due_date ? ' — الاسترداد <span class="ltr"' + ((dueState === "over" || dueState === "today") ? ' style="color:#dc2626;font-weight:bold"' : "") + '>' + esc(d.due_date) + "</span>" : "";
       return `<div class="rowline" style="padding:11px 0;border-bottom:2px solid var(--border);${rowBg}">
         <span class="badge ${d.direction === "receivable" ? "b-paid" : "b-conf"}">${d.direction === "receivable" ? "لنا" : "علينا"}</span>
-        <span class="grow"><strong>${esc(d.party_name)}</strong> ${esc(d.label || "")} ${dueBadge}<br>
+        <span class="grow"><strong>${esc(d.party_name)}</strong> ${esc(d.label || "")} ${dueBadge}${d.direction === "receivable" && !debtBookingId2200(d) ? ' <span class="badge" data-debt-unlinked="' + d.id + '" style="background:#dc2626;color:#fff">⚠️ دين بلا ربط بحجز</span>' : ""}<br>
         <span class="muted">الكلي ${fmt(Number(d.amount_total))} — مسدد ${fmt(Number(d.amount_paid))} — <strong>الباقي ${fmt(r)}</strong>${dueTxt}</span></span>
         ${r > 0 && debtWa(d) ? `<a class="btn small green" target="_blank" rel="noopener" href="${debtWa(d)}">💬 واتساب</a>` : ""}
+        ${d.direction === "receivable" && !debtBookingId2200(d) && canPayForm2190() ? `<button class="btn small" type="button" data-debtlink="${d.id}">🔗 ربط بحجز</button>` : ""}
         ${r > 0 ? `<button class="btn small" type="button" data-debtpay="${d.id}">تسديد</button>` : '<span class="badge b-conf">مسدد</span>'}
         ${(isManager() || d.recorded_by_id === me.id) ? `<button class="btn small red" type="button" data-debtdel="${d.id}">حذف</button>` : ""}
       </div>`;
@@ -3828,6 +3872,27 @@ async function renderDebts() {
       $("#debtpay-id").value = d.id;
       $("#debtpay-info").textContent = d.party_name + " — الباقي: " + fmt(Number(d.amount_total) - Number(d.amount_paid));
       openModal("#modal-debtpay");
+    }));
+    $$("#debts-list [data-debtlink]").forEach(btn => btn.addEventListener("click", async () => {
+      /* 2200: ربط يدوي لدين قديم بلا وسم — المحاسبة تختار الحجز، المنصة
+         تتحقق، والوسم يتكتب في label (+ client_id إذا كان ناقص). */
+      const d = cacheDebts.find(x => x.id === Number(btn.dataset.debtlink));
+      if (!d) return;
+      try {
+        const pool = d.client_id
+          ? (await apiGet("bookings?select=id,client_id,service,stage&client_id=eq." + d.client_id + "&stage=neq.cancelled&order=id.asc&limit=50") || [])
+          : (await apiGet("bookings?select=id,client_id,service,stage,clients(first_name,last_name)&stage=neq.cancelled&order=id.desc&limit=100") || []);
+        const pick = prompt("اربطي الدين #" + d.id + " (" + fmt(Number(d.amount_total)) + ") بحجز — اكتبي رقم الحجز:\n" + pool.slice(0, 30).map(x => "#" + x.id + " — " + (x.clients ? fullName(x.clients) + " — " : "") + (x.service || "")).join("\n"), "");
+        if (pick === null) return;
+        const bid = Number(String(pick).replace(/\D/g, ""));
+        const bk = pool.find(x => x.id === bid) || (await apiGet("bookings?select=id,client_id,service,stage&id=eq." + bid) || [])[0];
+        if (!bk || bk.stage === "cancelled") { toast("الحجز غير موجود ولا ملغى"); return; }
+        if (d.client_id && Number(bk.client_id) !== Number(d.client_id)) { toast("هاد الحجز تاع زبون آخر — الربط ترفض باش ما يتخلطش الخط"); return; }
+        if (!confirm("نربط الدين #" + d.id + " بالحجز #" + bid + "؟ الحجز يولي نهائي بدين مسجل.")) return;
+        await apiPatch("debts?id=eq." + d.id, { label: "حجز #" + bid + " — " + String(d.label || "دين زبون"), client_id: d.client_id || bk.client_id });
+        await loadDebts2190(true);
+        toast("تربط الدين بالحجز #" + bid + " ✅"); renderDebts();
+      } catch (err) { toast(err.message); }
     }));
     $$("#debts-list [data-debtdel]").forEach(btn => btn.addEventListener("click", async () => {
       if (!confirm("حذف هذا الدين نهائيا؟")) return;
@@ -3851,9 +3916,24 @@ $("#form-debt").addEventListener("submit", async ev => {
   ev.preventDefault();
   if (!$("#debt-due").value) { toast("لازم تعمّر تاريخ الاسترداد المبرمج"); return; }
   try {
+    /* 2200: دين زبون بلا وسم حجز يهرب من الخط (debts ما عندهاش booking_id) —
+       الاستمارة تفرض «حجز #id» وتتحقق الحجز تاع هاد الزبون فعلاً.
+       دين مورد (payable) ما عندوش حجز، يبقى كيما هو. */
+    let _label2200 = $("#debt-label").value.trim();
+    const _cid2200 = $("#debt-client").value ? Number($("#debt-client").value) : null;
+    if ($("#debt-direction").value === "receivable") {
+      if (!_cid2200) { toast("دين الزبون لازم يتربط بزبون من السجل أولاً"); return; }
+      const _bks = await apiGet("bookings?select=id,service,stage&client_id=eq." + _cid2200 + "&stage=neq.cancelled&order=id.asc&limit=50") || [];
+      if (!_bks.length) { toast("هاد الزبون ما عندوش حجز نشط — افتحي الحجز الأولي أولاً، والدين يتسجل باستمارة المحاسبة عليه"); return; }
+      const _pick = prompt("رقم الحجز اللي يخصو الدين (إجباري — الوسم يربط الدين بالحجز):\n" + _bks.map(x => "#" + x.id + " — " + (x.service || "")).join("\n"), String(_bks.length === 1 ? _bks[0].id : ""));
+      if (_pick === null) return;
+      const _bid = Number(String(_pick).replace(/\D/g, ""));
+      if (!_bks.some(x => x.id === _bid)) { toast("رقم الحجز ماشي من حجوزات هاد الزبون النشطة"); return; }
+      _label2200 = "حجز #" + _bid + " — " + (_label2200 || "دين زبون");
+    }
     await apiPost("debts", {
-      direction: $("#debt-direction").value, client_id: $("#debt-client").value ? Number($("#debt-client").value) : null, party_name: $("#debt-party").value.trim(),
-      label: $("#debt-label").value.trim(), amount_total: Number($("#debt-total").value),
+      direction: $("#debt-direction").value, client_id: _cid2200, party_name: $("#debt-party").value.trim(),
+      label: _label2200, amount_total: Number($("#debt-total").value),
       amount_paid: Number($("#debt-paid").value || 0), due_date: $("#debt-due").value || null,
       notes: $("#debt-notes").value.trim(), recorded_by_id: me.id
     });
@@ -3883,7 +3963,7 @@ function finPeriodRange(type) {
 async function sendFinReport(type) {
   const { from, to } = finPeriodRange(type);
   const pays = (await apiGet("payments?select=*,bookings(stage)&order=created_at.desc&limit=1000") || [])
-    .filter(p => { const d = new Date(p.created_at); return d >= from && d <= to && !isCancelled(p); }); /* 2190: الملغاة كانت تدخل */
+    .filter(p => { const d = new Date(p.created_at); return realPay2200(p) && d >= from && d <= to && !isCancelled(p); }); /* 2190+2200 */
   const exps = (await apiGet("expenses?select=*&order=created_at.desc&limit=1000") || [])
     .filter(x => { const d = new Date(String(x.spent_on) + "T12:00:00"); return d >= from && d <= to; });
   const turnover = pays.reduce((s, p) => s + Number(p.amount), 0);
@@ -4280,6 +4360,12 @@ async function fillBulletinAttendance() {
 }
 /* عمولات بيع البرامج: ربح صفقات ملف الزبون (deal_buy/deal_sell) للفترة، إذا الزبون ما عندوش دفعات في نفس الفترة (باش الربح ما يتحسبش مرتين) */
 async function dealProfitMap(first, next) {
+  /* 2200 (Saber 2026-12-10): deal_sell/deal_buy أسعار عرض في بطاقة الزبون،
+     ماشي فلوس — حتى على حجز نهائي بدين، الربح/المبيعات/العمولة ما يتحسبوش
+     من العرض. الدين يبان في غير المحصل والديون المبرمجة، والربح والعمولة
+     يدخلو نهار التحصيل باستمارة دفع (amount/cost حقيقيين). الدالة تبقى
+     باسمهـا وترجع خاوية باش حتى بلاصة ما تعاود تحسب العرض فلوس. */
+  return {};
   const out = {};
   try {
     const cls = (await apiGet("clients?select=id,deal_buy,deal_sell,deal_confirmed,assigned_employee_id,created_by_id,updated_at&deal_sell=gt.0&limit=1000") || [])
@@ -4319,14 +4405,15 @@ async function fillBulletinCommissions() {
   if (empPerms(emp).has_commission === false) { commEl.value = 0; bulletinRefresh(); return; }
   try {
     const b = monthBounds(perEl.value);
-    const rows = await apiGet("commissions?select=amount,created_at&employee_id=eq." + emp.id + "&limit=500") || [];
-    let sum = rows.filter(x => { const d = String(x.created_at).slice(0, 10); return d >= b.first && d < b.next; }).reduce((s, x) => s + Number(x.amount || 0), 0);
-    if (!sum) {
+    /* 2200: مصدر واحد — الدفعات. قبل: سطور commissions إذا وجدت (ناقصة:
+       غير الحجوزات المغلقة، وبعضها بصفر قديم) وإلا الدفعات. */
+    let sum = 0;
+    {
       if (!settings) { try { await loadSettings(); } catch (e) {} }
       const rate = settings && settings.commission_rate != null ? Number(settings.commission_rate) : 10;
       const pays = await apiGet("payments?select=amount,cost,created_at,booking_id,bookings!inner(stage,created_by_id,clients(assigned_employee_id))&limit=1000") || [];
       let profit = 0;
-      pays.forEach(p => { const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; const owner = (bk.created_by_id && bk.created_by_id !== 1) ? bk.created_by_id : (bk.clients ? bk.clients.assigned_employee_id : null); if (owner === emp.id) profit += Number(p.amount || 0) - Number(p.cost || 0); });
+      pays.forEach(p => { if (!realPay2200(p)) return; const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; const owner = (bk.created_by_id && bk.created_by_id !== 1) ? bk.created_by_id : (bk.clients ? bk.clients.assigned_employee_id : null); if (owner === emp.id) profit += Number(p.amount || 0) - Number(p.cost || 0); });
       { const dm = (await dealProfitMap(b.first, b.next))[emp.id]; if (dm) profit += dm.profit; }
       sum = Math.round(profit * rate / 100);
     }
@@ -4423,7 +4510,7 @@ async function fillBulletinPrime() {
     const attScore = Math.max(0, attRatio * 40 - Math.floor(lateTot / 30));
     const pays = await apiGet("payments?select=amount,cost,created_at,booking_id,bookings!inner(stage,created_by_id,clients(assigned_employee_id))&limit=1000") || [];
     const profitBy = {}; let anyPay = false, mySales = 0; const _mySeen2190 = {};
-    pays.forEach(p => { const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; anyPay = true; const owner = (bk.created_by_id && bk.created_by_id !== 1) ? bk.created_by_id : (bk.clients ? bk.clients.assigned_employee_id : null); if (!owner) return; profitBy[owner] = (profitBy[owner] || 0) + Number(p.amount || 0) - Number(p.cost || 0); if (owner === emp.id && !_mySeen2190[p.booking_id]) { _mySeen2190[p.booking_id] = 1; mySales++; } });
+    pays.forEach(p => { if (!realPay2200(p)) return; const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; anyPay = true; const owner = (bk.created_by_id && bk.created_by_id !== 1) ? bk.created_by_id : (bk.clients ? bk.clients.assigned_employee_id : null); if (!owner) return; profitBy[owner] = (profitBy[owner] || 0) + Number(p.amount || 0) - Number(p.cost || 0); if (owner === emp.id && !_mySeen2190[p.booking_id]) { _mySeen2190[p.booking_id] = 1; mySales++; } });
     const myProfit = profitBy[emp.id] || 0;
     const maxProfit = Math.max(0, ...Object.values(profitBy));
     let prodScore;
@@ -4622,8 +4709,8 @@ function gradeOf(t) { return t >= 85 ? "ممتاز" : t >= 70 ? "جيد جدا" 
 async function collectMonthCtx(ym) {
   const b = monthBounds(ym);
   const emps = (await apiGet("employees?select=*&active=eq.true&order=id.asc") || []).filter(e => e.role !== "manager");
-  const pays = (await apiGet("payments?select=amount,cost,created_at,bookings(created_by_id,stage)&order=created_at.desc&limit=1000") || [])
-    .filter(p => { const d = String(p.created_at).slice(0, 10); return d >= b.first && d < b.next && !isCancelled(p); });
+  const pays = (await apiGet("payments?select=amount,cost,created_at,booking_id,bookings(created_by_id,stage)&order=created_at.desc&limit=1000") || [])
+    .filter(p => { const d = String(p.created_at).slice(0, 10); return realPay2200(p) && d >= b.first && d < b.next && !isCancelled(p); }); /* 2200 */
   const bookings = (await apiGet("bookings?select=created_by_id,created_at&limit=1000") || [])
     .filter(x => { const d = String(x.created_at).slice(0, 10); return d >= b.first && d < b.next; });
   const clients = (await apiGet("clients?select=created_by_id,created_at&limit=1000") || [])
@@ -4642,7 +4729,7 @@ async function collectMonthCtx(ym) {
     ctxBy[e.id] = {
       agreement: e.id === 5,
       schedDays: SCHED_DAYS_BY_EMP[e.id] || schedDaysFor(e.role, b.y, b.m0, b.lastDay),
-      salesCount: myPays.length, salesAmount,
+      salesCount: new Set(myPays.map(p => p.booking_id)).size, salesAmount, /* 2200: حجوزات ماشي سطور أقساط */
       profit: myPays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0),
       bookingsCreated: bookings.filter(x => x.created_by_id === e.id).length,
       clientsAdded: clients.filter(x => x.created_by_id === e.id).length,
@@ -5534,8 +5621,11 @@ async function parallelBookingGuard2180(body) {
 }
 function bookingPaid2180(b) { return (b.payments || []).reduce((s,p) => s + Number(p.amount || 0), 0); }
 function debtForBooking2180(b, debts) {
-  const open = (debts || []).filter(d => d.direction === "receivable" && Number(d.amount_total || 0) - Number(d.amount_paid || 0) > 0);
-  return open.find(d => String(d.label || "").includes("حجز #" + b.id)) || open.find(d => Number(d.client_id) === Number(b.client_id)) || null;
+  /* 2200: قبل — includes («حجز #1» يطابق #12) + أي دين للزبون حتى بزوج
+     حجوزات. دروك نفس debtForBooking2190 الوحيدة: وسم بالضبط، ولا بلا وسم
+     غير إذا حجز نشط واحد؛ والمفتوح برك للشارة. */
+  const d = debtForBooking2190(b, debts, (typeof cacheBookings !== "undefined" ? cacheBookings : []));
+  return (d && Number(d.amount_total || 0) - Number(d.amount_paid || 0) > 0) ? d : null;
 }
 function confirmedUnpaid2180(bookings) { return (bookings || []).filter(b => bookingState2190(b, debts2190, bookings).code === "waiting_accounting"); } /* 2190: بانتظار المحاسبة، والدين المسجل نهائي يخرج */
 function unpaidBookingRow2180(b, debts, attr) {
@@ -5747,7 +5837,7 @@ async function renderMissions(targetBody) {
     try { const pcRows = await apiGet("activity_log?select=axis,activity&channel=eq.payconf&order=created_at.desc&limit=200") || []; pcRows.forEach(r => { const cid = Number(String(r.axis || "").replace("PAYCONF-", "")); if (cid && !payConf[cid]) payConf[cid] = r.activity; }); } catch (e) {}
     secOpenKeys.add("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن");
     body.innerHTML = myStatsHtml +
-      sec("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن", owing.slice(0, 12).map(x => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(x.c))}</strong> — ${esc(x.c.interest || "")} — الباقي: <strong style="color:#dc2626">${fmt(x.rest)}</strong> <span class="muted">— عند: ${esc(staffName(x.c.assigned_employee_id))}</span></span><span>${payConf[x.c.id] === "requested" ? '<span class="badge" style="background:#f59e0b;color:#fff">⏳ طلب التأكيد عند المحاسبة</span>' : payConf[x.c.id] === "confirmed" && x.paid > 0 ? '<span class="badge b-conf">✅ دفع مسجل عند المحاسبة</span>' : payConf[x.c.id] === "confirmed" ? '<span class="badge" style="background:#dc2626;color:#fff">🚨 تأكيد قديم بلا سطر دفع — لازم الفورم الكامل</span>' : payConf[x.c.id] === "debt" ? '<span class="badge" style="background:#f59e0b;color:#fff">🟠 مسجل كدين عند الزبون — غير محصل</span>' : `<button class="btn small green" type="button" data-payreq="${x.c.id}" data-rest="${x.rest}">💰 طلب تأكيد الدفع من المحاسبة</button>`}</span>${waBtn(x.c.phone)}</div>`)) +
+      sec("💰 بواقي الزبائن — مبالغ مازالت عند الزبائن", owing.slice(0, 12).map(x => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(x.c))}</strong> — ${esc(x.c.interest || "")} — الباقي: <strong style="color:#dc2626">${fmt(x.rest)}</strong> <span class="muted">— عند: ${esc(staffName(x.c.assigned_employee_id))}</span></span><span>${payConf[x.c.id] === "requested" ? '<span class="badge" style="background:#f59e0b;color:#fff">⏳ طلب التأكيد عند المحاسبة</span>' : payConf[x.c.id] === "confirmed" && x.paid > 0 ? '<span class="badge b-conf">✅ دفع مسجل عند المحاسبة</span>' : payConf[x.c.id] === "confirmed" ? '<span class="badge" style="background:#dc2626;color:#fff">🚨 تأكيد قديم بلا سطر دفع — لازم الفورم الكامل</span>' : payConf[x.c.id] === "debt" && (debts2190 || []).some(d => d.direction === "receivable" && Number(d.client_id) === Number(x.c.id) && Number(d.amount_total || 0) > 0) ? '<span class="badge" style="background:#f59e0b;color:#fff">🟠 مسجل كدين عند الزبون — غير محصل</span>' : payConf[x.c.id] === "debt" ? '<span class="badge" style="background:#dc2626;color:#fff">🚨 PAYCONF دين بلا سجل دين — لازم استمارة المحاسبة</span>' : `<button class="btn small green" type="button" data-payreq="${x.c.id}" data-rest="${x.rest}">💰 طلب تأكيد الدفع من المحاسبة</button>`}</span>${waBtn(x.c.phone)}</div>`)) +
       sec("حجوزات أولية عالقة أكثر من 48 ساعة — تابعيها اليوم", stale.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span>${waBtn((b.clients || {}).phone)}</div>`)) +
       sec("محجوز عند المورد — بانتظار تأكيد المحاسبة (بلا استمارة)", paidWait.slice(0, 5).map(b => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(b.clients || {}))} — ${esc(b.service || "")}</span><span class="muted">النهائي غير باستمارة المحاسبة — جاوبي على التناقض من بطاقة الحجز</span></div>${contraHtml2190(b)}`)) +
       sec("زبائن «الأكثر أهمية» بلا حجز — اتصلي بيهم", topClients.map(c => `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow">${esc(fullName(c))} — ${esc(c.interest || "")}</span>${waBtn(c.phone)}</div>`)) +
@@ -5790,7 +5880,7 @@ async function renderManagerRadar(body) {
   let poolCount = 0;
   try { poolCount = ((await apiGet("clients?select=id&assigned_employee_id=is.null&channel=eq.whatsapp&limit=500")) || []).length; } catch (e) {}
   let unreadCount = 0;
-  try { unreadCount = ((await apiGet("notifications?select=id&employee_id=eq." + me.id + "&is_read=eq.false")) || []).length; } catch (e) {}
+  try { unreadCount = notifDisplayCount(await apiGetAll2170("notifications?select=id,type,is_read&employee_id=eq." + me.id + "&is_read=eq.false&order=id.asc")); } catch (e) {} /* 2200 */
   const waBtn = phone => phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(phone)}">واتساب</a>` : "";
   const own = id => ` <span class="muted">— عند: ${esc(staffName(id))}</span>`;
   const sec = (title, items) => secBoxHtml(title, items);
@@ -5963,7 +6053,7 @@ async function renderIsoIndicators() {
     const expected = staff.filter(e => e.role !== "manager");
     const submitted = new Set(reps.filter(r => r.period_type === "daily" && String(r.created_at).slice(0, 10) === yest).map(r => r.author_employee_id));
     const compHtml = `<span>تقارير البارح اليومية: <strong>${expected.filter(e => submitted.has(e.id)).length}/${expected.length}</strong> أرسلو</span>`;
-    const pays = (await apiGet("payments?select=amount,cost,created_at,bookings(stage)&limit=1000") || []).filter(p => { const d = String(p.created_at).slice(0, 10); return d >= b.first && d < b.next && !isCancelled(p); });
+    const pays = (await apiGet("payments?select=amount,cost,created_at,bookings(stage)&limit=1000") || []).filter(p => { const d = String(p.created_at).slice(0, 10); return realPay2200(p) && d >= b.first && d < b.next && !isCancelled(p); }); /* 2200: متوسط الربح ما يتقسمش على سطر صفر */
     const monthProfit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
     const prelim = allBookings.filter(x => bookingState2190(x, debts2190, allBookings).code === "preliminary").length;
     const waitIso2190 = allBookings.filter(x => bookingState2190(x, debts2190, allBookings).code === "waiting_accounting").length;
@@ -6002,7 +6092,7 @@ function blankStaffDash() {
 async function collectStaffDash(ym) {
   const b = monthBounds(ym);
   const pays = (await apiGet("payments?select=amount,cost,created_at,booking_id,bookings(client_id,created_by_id,stage)&limit=1000") || [])
-    .filter(p => { const d = String(p.created_at).slice(0, 10); return d >= b.first && d < b.next && !isCancelled(p); });
+    .filter(p => { const d = String(p.created_at).slice(0, 10); return realPay2200(p) && d >= b.first && d < b.next && !isCancelled(p); }); /* 2200 */
   const clients = await apiGet("clients?select=*&limit=1000") || [];
   const asgByClient = {}; clients.forEach(c => { asgByClient[c.id] = c.assigned_employee_id; });
   const comms = await apiGet("commissions?select=employee_id,amount,status&limit=1000") || [];
@@ -6022,7 +6112,7 @@ async function collectStaffDash(ym) {
       if (c.follow_status === "following") g.following++;
     }
   });
-  comms.forEach(x => { if (x.status === "due" && x.amount != null) get(x.employee_id).dueComm += Number(x.amount); });
+  /* 2200: سطور commissions ما تتزادش هنا — هي نفس عمولات الدفعات المحسوبة فوق (تكرار مؤكد بالبيانات)؛ الجدول سجل تسليم برك. */
   { const dm = await dealProfitMap(b.first, b.next); Object.keys(dm).forEach(id => { const g = get(Number(id)); g.sales += dm[id].sales; g.salesCount += dm[id].count; g.profit += dm[id].profit; g.dueComm += Math.round(dm[id].profit * commRate / 100); }); }
   return { per, totalProfit, bounds: b };
 }
@@ -6158,7 +6248,7 @@ async function computeSellerReport(type, custom) {
   const r = reportRange(type, custom);
   const inRange = ds => { const d = String(ds).slice(0, 10); return d >= r.from && d <= r.to; };
   const pays = (await apiGet("payments?select=amount,cost,created_at,booking_id,bookings(created_by_id,stage,clients(assigned_employee_id))&limit=1000") || [])
-    .filter(p => { if (!p.bookings || p.bookings.stage === "cancelled" || !inRange(p.created_at)) return false; const owner = p.bookings.clients ? p.bookings.clients.assigned_employee_id : null; const eff = (p.bookings.created_by_id && p.bookings.created_by_id !== 1) ? p.bookings.created_by_id : owner; return eff === me.id; });
+    .filter(p => { if (!realPay2200(p) || !p.bookings || p.bookings.stage === "cancelled" || !inRange(p.created_at)) return false; /* 2200 */ const owner = p.bookings.clients ? p.bookings.clients.assigned_employee_id : null; const eff = (p.bookings.created_by_id && p.bookings.created_by_id !== 1) ? p.bookings.created_by_id : owner; return eff === me.id; });
   const salesAmount = pays.reduce((s, p) => s + Number(p.amount), 0);
   let profit = pays.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
   { const nx = new Date(r.to + "T00:00:00"); nx.setDate(nx.getDate() + 1); const dm = (await dealProfitMap(r.from, nx.toISOString().slice(0, 10)))[me.id]; if (dm) profit += dm.profit; }
@@ -6167,10 +6257,9 @@ async function computeSellerReport(type, custom) {
   const byPr = { interested: 0, very_interested: 0, top: 0 };
   received.forEach(c => { if (byPr[c.priority] != null) byPr[c.priority]++; });
   const waiting = clients.filter(c => c.assigned_employee_id === me.id && c.follow_status === "new").length;
-  const comms = (await apiGet("commissions?select=amount,created_at&employee_id=eq." + me.id + "&limit=500") || []).filter(x => x.amount != null && inRange(x.created_at));
   let commRatePct = 10;
   try { if (!settings) await loadSettings(); if (settings && settings.commission_rate != null) commRatePct = Number(settings.commission_rate); } catch (e) {}
-  const commTotal = Math.round(profit * commRatePct / 100) + comms.reduce((s, x) => s + Number(x.amount), 0);
+  const commTotal = Math.round(profit * commRatePct / 100); /* 2200: مرة وحدة من الدفعات — سطور commissions نفس العمولات (تكرار) */
   const bookingsOpened = (await apiGet("bookings?select=id,created_at&created_by_id=eq." + me.id + "&limit=500") || []).filter(x => inRange(x.created_at)).length;
   let monthLine = "";
   if (type === "yearly" && salesAmount > 0) {
@@ -6454,7 +6543,7 @@ $("#form-booking-edit").addEventListener("submit", async ev => {
   try {
     const _newStage = $("#be-stage").value, _oldStage = (window._beOld2190 && window._beOld2190.id === id) ? window._beOld2190.stage : null;
     const _bk = (cacheBookings || []).find(x => x.id === id);
-    if (_newStage !== _oldStage && _newStage === "paid" && !(_bk && (_bk.payments || []).length)) throw new Error("«مدفوع» غير باستمارة المحاسبة — ما كاش استمارة، ما يعتبرش تم الدفع");
+    if (_newStage !== _oldStage && _newStage === "paid" && !(_bk && (_bk.payments || []).some(realPay2200))) throw new Error("«مدفوع» غير باستمارة المحاسبة — ما كاش استمارة، ما يعتبرش تم الدفع");
     if (_newStage !== _oldStage && (_newStage === "confirmed" || _newStage === "paid") && !canPayForm2190()) throw new Error("التأكيد من حساب المحاسبة فقط — البائعة تحجز الأولي وتطلب التأكيد");
     await apiPatch("bookings?id=eq." + id, { service: $("#be-service").value.trim(), specialty: $("#be-specialty").value.trim(), trip_date: $("#be-date").value || null, stage: _newStage, hold_until: $("#be-hold").value ? new Date($("#be-hold").value).toISOString() : null, hold_reminded: false, updated_at: new Date().toISOString() });
     if (_bk && isFinal2190(_bk) && beClientId) await markClientBooked(beClientId); /* 2190: booked غير بالاستمارة */
@@ -6517,7 +6606,7 @@ $("#form-payment").addEventListener("submit", async ev => {
       if (!paymentRow || !paymentRow.id) throw new Error("سطر الدفع ما تأكدش في القاعدة — PAYCONF ما تكتبش");
     } else {
       const existing = await apiGet("debts?select=*&client_id=eq." + b.client_id + "&direction=eq.receivable&limit=50") || [];
-      debtRow = existing.find(d => String(d.label || "").includes("حجز #" + bookingId) && Number(d.amount_total || 0) - Number(d.amount_paid || 0) > 0);
+      debtRow = existing.find(d => debtBookingId2200(d) === Number(bookingId) && Number(d.amount_total || 0) - Number(d.amount_paid || 0) > 0); /* 2200: وسم بالضبط */
       if (!debtRow) {
         const created = await apiPost("debts", {
           direction: "receivable", client_id: b.client_id, party_name: fullName(b.clients || {}),
@@ -7123,15 +7212,29 @@ async function fillBoardAsync() {
     const agEl = $("#fin-agency-num"); if (agEl) agEl.textContent = fmt(profitAll + funding + opening - expAll);
   } catch (e) {}
   try {
-    const cls = await apiGet("clients?select=id,deal_sell&deal_sell=not.is.null&limit=1000") || [];
+    /* 2200 (تدقيق البيانات الحي): قبل — العدّاد يمشي على الزبائن المسعرين
+       برك (deal_sell not null + باقي>0): 10 حجوزات بانتظار المحاسبة بانو 1،
+       والديون المفتوحة 210.000 بلا حجز مربوط اختفات من غير المحصل.
+       دروك: الحجوزات الكل تتعد (مسعرة/بلا سعر)، والديون في سطرها وحدها. */
+    const cls = await apiGet("clients?select=id,deal_sell&limit=2000") || [];
+    const sellBy = {}; cls.forEach(c => { sellBy[c.id] = Number(c.deal_sell || 0); });
     const bks = await apiGet("bookings?select=id,client_id,stage,payments(amount)&limit=1000") || [];
-    await loadDebts2190();
-    const conf = new Set(), waitC = new Set(), paidBy = {};
-    bks.forEach(b => { const st = bookingState2190(b, debts2190, bks); if (st.final) conf.add(b.client_id); if (st.code === "waiting_accounting") waitC.add(b.client_id); if (b.stage !== "cancelled") paidBy[b.client_id] = (paidBy[b.client_id] || 0) + (b.payments || []).reduce((s, p) => s + Number(p.amount), 0); });
-    let tot = 0, n = 0, wTot = 0, wN = 0;
-    cls.forEach(c => { const rest = Number(c.deal_sell || 0) - (paidBy[c.id] || 0); if (rest <= 0) return; if (conf.has(c.id)) { tot += rest; n++; } else if (waitC.has(c.id)) { wTot += rest; wN++; } });
+    await loadDebts2190(true);
+    const conf = new Set(), paidBy = {}, waitBks = [];
+    bks.forEach(b => { const st = bookingState2190(b, debts2190, bks); if (st.code === "final_paid") conf.add(b.client_id); if (st.code === "waiting_accounting") waitBks.push(b); /* final_debt في سطر الديون برك */ if (b.stage !== "cancelled") paidBy[b.client_id] = (paidBy[b.client_id] || 0) + (b.payments || []).filter(realPay2200).reduce((s, p) => s + Number(p.amount), 0); });
+    let tot = 0, n = 0;
+    conf.forEach(cid => { const rest = (sellBy[cid] || 0) - (paidBy[cid] || 0); if (rest > 0) { tot += rest; n++; } });
+    const waitClients = new Set(waitBks.map(b => b.client_id));
+    const pricedBks = waitBks.filter(b => (sellBy[b.client_id] || 0) > 0);
+    const wTot = [...new Set(pricedBks.map(b => b.client_id))].reduce((s, cid) => s + Math.max(0, sellBy[cid] - (paidBy[cid] || 0)), 0);
+    const openDebts = (debts2190 || []).filter(d => d.direction === "receivable" && Number(d.amount_total || 0) - Number(d.amount_paid || 0) > 0);
+    const debtRem = openDebts.reduce((s, d) => s + Number(d.amount_total) - Number(d.amount_paid), 0);
+    const unlinked = openDebts.filter(d => !debtBookingId2200(d));
     const uEl = $("#fin-uncollected-num"); if (uEl) uEl.textContent = fmt(tot);
-    const uSub = $("#fin-uncollected-sub"); if (uSub) uSub.textContent = n + " زبون نهائي بالاستمارة وباقي غير محصل — وخارج الرقم: " + wN + " بانتظار المحاسبة بلا استمارة (" + fmt(wTot) + " بأسعار البطاقات)";
+    const uSub = $("#fin-uncollected-sub");
+    if (uSub) uSub.innerHTML = n + " زبون دفع بالاستمارة وباقي عندو (عربون/جزئي)"
+      + "<br>⏳ بانتظار تأكيد المحاسبة بلا استمارة: <strong>" + waitBks.length + " حجز / " + waitClients.size + " زبون</strong> — مسعرة " + pricedBks.length + " (" + fmt(wTot) + " بأسعار البطاقات) · <strong style=\"color:#dc2626\">بلا سعر " + (waitBks.length - pricedBks.length) + "</strong>"
+      + "<br>📌 ديون مفتوحة مسجلة: <strong>" + fmt(debtRem) + "</strong> (" + openDebts.length + " دين" + (unlinked.length ? " — منها <strong style=\"color:#dc2626\">" + unlinked.length + " بلا ربط بحجز (" + fmt(unlinked.reduce((s, d) => s + Number(d.amount_total) - Number(d.amount_paid), 0)) + ")</strong>، اربطيهم من «الديون المبرمجة»" : "") + ") — خارج رقم غير المحصل الفوق باش ما يتعاودش";
   } catch (e) {}
 }
 function renderFinance() {
@@ -8555,11 +8658,11 @@ async function renderNotifications() {
   const showRead = !!window._notifShowRead;
   const readN = showRead ? (await apiGet("notifications?select=*&employee_id=eq." + me.id + "&is_read=eq.true&order=created_at.desc&limit=300") || []) : [];
   const _counts = { quality: 0, employees: 0, clients: 0 };
-  unreadN.forEach(n => { _counts[notifCategory(n)]++; });
+  Object.keys(_counts).forEach(k => { _counts[k] = notifDisplayCount(unreadN.filter(n => notifCategory(n) === k)); }); /* 2200: الأبواب والتبويبات بنفس عدّاد الشارة */
   const _doors = document.getElementById("notif-doors");
   if (_doors) {
     _doors.innerHTML = `<div class="card" style="border:1.5px solid var(--violet,#7c3aed)">
-      <h3 style="margin-top:0">🔔 عندك ${unreadN.length} إشعار غير مقروء — اختار باباً وادخل</h3>
+      <h3 style="margin-top:0">🔔 عندك ${notifDisplayCount(unreadN)} إشعار غير مقروء — اختار باباً وادخل</h3>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:10px">` +
       Object.keys(NOTIF_CATS).map(k => { const c = NOTIF_CATS[k]; const sel = _cat === k;
         return `<button type="button" data-notif-cat="${k}" style="text-align:right;cursor:pointer;background:${sel ? c.color : "#fff"};color:${sel ? "#fff" : "inherit"};border:2px solid ${c.color};border-radius:16px;padding:16px 14px;box-shadow:0 2px 8px rgba(0,0,0,.07)">
@@ -9008,16 +9111,16 @@ async function renderHome() {
     const pLbl = range.label;
     const cards = [];
     const card = (num, lbl) => `<div class="kpi"><div class="num">${num}</div><div class="lbl">${lbl}</div></div>`;
-    const unread = await apiGet("notifications?select=id&employee_id=eq." + me.id + "&is_read=eq.false") || [];
+    const unread = await apiGetAll2170("notifications?select=id,type,is_read&employee_id=eq." + me.id + "&is_read=eq.false&order=id.asc"); const unreadN2200 = notifDisplayCount(unread); /* 2200 */
     if (isManager()) {
       const payments = await apiGet("payments?select=amount,cost,created_at,booking_id,bookings(stage)&limit=1000") || [];
-      const mp = payments.filter(p => inMonth(p.created_at) && !isCancelled(p));
+      const mp = payments.filter(p => realPay2200(p) && inMonth(p.created_at) && !isCancelled(p)); /* 2200 */
       const profit = mp.reduce((s, p) => s + Number(p.amount) - Number(p.cost || 0), 0);
       cards.push(card(new Set(mp.map(p => p.booking_id)).size, "مبيعات بالاستمارة " + pLbl));
       cards.push(card(fmt(profit), "ربح " + pLbl));
       cards.push(card(cacheBookings.filter(b => bookingState2190(b).code === "waiting_accounting").length, "بانتظار تأكيد المحاسبة بلا استمارة"));
       cards.push(card(cacheBookings.filter(b => bookingState2190(b).code === "preliminary").length, "حجوزات أولية"));
-      cards.push(card(unread.length, "إشعارات غير مقروءة"));
+      cards.push(card(unreadN2200, "إشعارات غير مقروءة"));
       const debtsAll = await apiGet("debts?select=amount_total,amount_paid,direction&limit=500") || [];
       const debtTotal = debtsAll.filter(d => d.direction === "receivable").reduce((s, d) => s + Math.max(0, Number(d.amount_total) - Number(d.amount_paid)), 0);
       cards.push(card(fmt(debtTotal), "ديون مستحقة غير مسددة"));
@@ -9035,7 +9138,7 @@ async function renderHome() {
       cards.push(card(pend, "مصادقات بانتظار قرارك"));
       cards.push(card(abs, "غيابات هذا الشهر"));
       cards.push(card(incs, "حوادث جودة هذا الشهر"));
-      cards.push(card(unread.length, "إشعارات غير مقروءة"));
+      cards.push(card(unreadN2200, "إشعارات غير مقروءة"));
     } else if (me.role === "accounting") {
       const payments = await apiGet("payments?select=amount,method,created_at,bookings(stage)&limit=1000") || [];
       const exps = await apiGet("expenses?select=amount,method&limit=1000") || [];
@@ -9054,7 +9157,7 @@ async function renderHome() {
       cards.push(card(overdue, "ديون متأخرة للتحصيل"));
       cards.push(card(salDue, "رواتب مستحقة قريبة"));
       try { const poolRows2 = await apiGet("clients?select=id&assigned_employee_id=is.null&channel=eq.whatsapp&limit=200") || []; if (poolRows2.length) cards.push(card(poolRows2.length, "زبائن واتساب جدد — بلا مسند")); } catch (e) {}
-      cards.push(card(unread.length, "إشعارات غير مقروءة"));
+      cards.push(card(unreadN2200, "إشعارات غير مقروءة"));
     } else if (me.role === "tenders") {
       const trows = await apiGet("tenders?select=status,kind,profit,loss_cost,priority&limit=500") || [];
       const isOpen = t => !["deposited", "won", "lost", "cancelled"].includes(t.status);
@@ -9067,7 +9170,7 @@ async function renderHome() {
       cards.push(card(trows.filter(t => t.status === "won").length, "مناقصات ناجحة"));
       cards.push(card(fmt(trows.filter(t => t.status === "won").reduce((s, t) => s + Number(t.profit || 0), 0)), "أرباح الصفقات الناجحة"));
       cards.push(card(fmt(trows.filter(t => t.status === "lost").reduce((s, t) => s + Number(t.loss_cost || 0), 0)), "خسائر العروض الخاسرة"));
-      cards.push(card(unread.length, "إشعارات غير مقروءة"));
+      cards.push(card(unreadN2200, "إشعارات غير مقروءة"));
     } else {
       const dashH = await collectStaffDash(finDateStr(new Date()).slice(0, 7));
       const gH = dashH.per[me.id] || blankStaffDash();
@@ -9083,7 +9186,7 @@ async function renderHome() {
       try { const poolRows = await apiGet("clients?select=id&assigned_employee_id=is.null&channel=eq.whatsapp&limit=200") || []; poolN = poolRows.length; } catch (e) {}
       if (poolN) cards.push(card(poolN, "زبائن واتساب جدد — بلا مسند (شوف «لوحتي»)"));
       cards.push(card(topWait, "زبائن «الأكثر أهمية» بلا حجز"));
-      cards.push(card(unread.length, "إشعارات غير مقروءة"));
+      cards.push(card(unreadN2200, "إشعارات غير مقروءة"));
     }
     kpis.innerHTML = cards.join("");
     if (me && me.role === "tenders") renderHomeDocs().catch(() => {});
@@ -9185,7 +9288,7 @@ async function renderDashboard() {
   $("#dash-kpis").innerHTML = `
     <div class="kpi"><div class="num">${fmt(salesTotal)}</div><div class="lbl">مبيعات هذا الشهر</div></div>
     <div class="kpi"><div class="num">${fmt(profitTotal)}</div><div class="lbl">ربح هذا الشهر</div></div>
-    <div class="kpi"><div class="num">${fmt(dueTotal)}</div><div class="lbl">عمولات مستحقة</div></div>
+    <div class="kpi"><div class="num">${fmt(dueTotal)}</div><div class="lbl">عمولات مغلقة بانتظار التسليم (سجل الإغلاق)</div></div>
     <div class="kpi"><div class="num">${clients.length}</div><div class="lbl">زبون في السجل</div></div>`;
   const dashDebts = await apiGet("debts?select=amount_total,amount_paid,due_date,direction&limit=500") || [];
   const recv = dashDebts.filter(d => d.direction === "receivable").map(d => ({ bal: Number(d.amount_total) - Number(d.amount_paid), due: d.due_date })).filter(d => d.bal > 0);
@@ -9375,10 +9478,7 @@ async function renderHRReview() {
   const ym = (inp && inp.value) || finDateStr(new Date()).slice(0, 7);
   try {
     const { emps, ctxBy, bounds } = await collectMonthCtx(ym);
-    const comms = (await apiGet("commissions?select=employee_id,amount,created_at&limit=1000") || [])
-      .filter(x => { const d = String(x.created_at).slice(0, 10); return d >= bounds.first && d < bounds.next && x.amount != null; });
-    const commBy = {};
-    comms.forEach(x => { commBy[x.employee_id] = (commBy[x.employee_id] || 0) + Number(x.amount); });
+    const commBy = await commEarnedBy2200(bounds.first, bounds.next); /* 2200: من الدفعات، ماشي سجل الإغلاق الناقص */
     bodyEl.innerHTML = emps.length ? `<table class="btable"><tr><th>الموظفة</th><th>الأساسي</th><th>تأخر (د)</th><th>غياب مبرر</th><th>غياب بلا عذر</th><th>حوادث</th><th>الخصم</th><th>البريما</th><th>العمولات</th><th>الصافي</th></tr>` +
       emps.map(e => {
         const c = ctxBy[e.id], f = evalFigures(e, c), comm = commBy[e.id] || 0;
@@ -9405,10 +9505,7 @@ $("#btn-pay-send-hr") && $("#btn-pay-send-hr").addEventListener("click", async (
     const existing = await apiGet("hr_approvals?select=id&month=eq." + ym + "&status=eq.pending&limit=1") || [];
     if (existing.length) { toast("كاين طلب مصادقة معلق لشهر " + ym + " — يستنى قرار عادل"); return; }
     const { emps, ctxBy, bounds } = await collectMonthCtx(ym);
-    const comms = (await apiGet("commissions?select=employee_id,amount,created_at&limit=1000") || [])
-      .filter(x => { const d = String(x.created_at).slice(0, 10); return d >= bounds.first && d < bounds.next && x.amount != null; });
-    const commBy = {};
-    comms.forEach(x => { commBy[x.employee_id] = (commBy[x.employee_id] || 0) + Number(x.amount); });
+    const commBy = await commEarnedBy2200(bounds.first, bounds.next); /* 2200: من الدفعات، ماشي سجل الإغلاق الناقص */
     const lines = emps.map(e => {
       const c = ctxBy[e.id], f = evalFigures(e, c), comm = commBy[e.id] || 0;
       const net = f.salary == null ? null : (f.salary || 0) + (f.bonus || 0) + comm - (f.deduction || 0);
@@ -11230,8 +11327,8 @@ async function mktCountPaid(clientIds) {
   bookings.forEach(b => { bmap[b.id] = b.client_id; });
   const bids = Object.keys(bmap);
   for (let i = 0; i < bids.length; i += 150) {
-    const rows = await apiGet("payments?select=booking_id&booking_id=in.(" + bids.slice(i, i + 150).join(",") + ")&limit=1000") || [];
-    rows.forEach(pay => { if (bmap[pay.booking_id]) paidClients.add(bmap[pay.booking_id]); });
+    const rows = await apiGet("payments?select=booking_id,amount&booking_id=in.(" + bids.slice(i, i + 150).join(",") + ")&limit=1000") || [];
+    rows.forEach(pay => { if (realPay2200(pay) && bmap[pay.booking_id]) paidClients.add(bmap[pay.booking_id]); }); /* 2200 */
   }
   return paidClients.size;
 }
@@ -11252,7 +11349,7 @@ async function renderMktNumbers() {
     const fq = await apiGet("followup_questions?select=id&answer=is.null" + (isManager() ? "" : "&employee_id=eq." + me.id) + "&limit=1000") || [];
     fqOpen = fq.length;
   } catch (e) {}
-  try { const nn = await apiGet("notifications?select=id&employee_id=eq." + me.id + "&is_read=eq.false") || []; notifUnread = nn.length; } catch (e) {}
+  try { notifUnread = notifDisplayCount(await apiGetAll2170("notifications?select=id,type,is_read&employee_id=eq." + me.id + "&is_read=eq.false&order=id.asc")); } catch (e) {} /* 2200 */
   kpis.innerHTML =
     "<div class=\"kpi\"><div class=\"num\">" + waCount + "</div><div class=\"lbl\">زبائن واتساب جدد — هاد الشهر</div><div class=\"sub\">منهم خلّصوا: <strong>" + waPaid + "</strong></div></div>" +
     "<div class=\"kpi\"><div class=\"num\">" + offersCount + "</div><div class=\"lbl\">عروض نشطة في المنصة</div><div class=\"sub\">هي نفسها عروض الروبوتات والكاتالوج</div></div>" +
@@ -11301,7 +11398,7 @@ async function renderMktChannels() {
     clients.forEach(c => { chOf[c.id] = c.channel || "other"; });
     const agg = {};
     clients.forEach(c => { const k = chOf[c.id]; const a = agg[k] = agg[k] || { total: 0, prio: {}, paidSet: {}, rev: 0 }; a.total++; a.prio[c.priority] = (a.prio[c.priority] || 0) + 1; });
-    payments.forEach(pay => { const bk = bmap[pay.booking_id]; if (!bk || bk.stage === "cancelled") return; const k = chOf[bk.client_id]; if (!k || !agg[k]) return; agg[k].paidSet[bk.client_id] = true; agg[k].rev += Number(pay.amount || 0); });
+    payments.forEach(pay => { const bk = bmap[pay.booking_id]; if (!realPay2200(pay) || !bk || bk.stage === "cancelled") return; /* 2200 */ const k = chOf[bk.client_id]; if (!k || !agg[k]) return; agg[k].paidSet[bk.client_id] = true; agg[k].rev += Number(pay.amount || 0); });
     box.innerHTML = "<div style=\"display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px\">" + MKT_CHANNELS.map(ch => {
       const a = { total: 0, prio: {}, paid: 0, rev: 0 };
       ch.vals.forEach(v => { const src = agg[v]; if (src) { a.total += src.total; a.rev += src.rev; a.paid += Object.keys(src.paidSet).length; Object.keys(src.prio).forEach(pr => { a.prio[pr] = (a.prio[pr] || 0) + src.prio[pr]; }); } });
@@ -11566,7 +11663,7 @@ async function renderDirNumbers() {
   try { const r = await apiGet("bookings?select=id&created_by_id=eq.1&limit=1000") || []; bCreated = r.length; } catch (e) {}
   try { const r = await apiGet("offers?select=id&created_by_id=eq.1&limit=200") || []; oCreated = r.length; } catch (e) {}
   try {
-    const r = await apiGet("payments?select=id,amount&recorded_by_id=eq.1&limit=1000") || [];
+    const r = (await apiGet("payments?select=id,amount&recorded_by_id=eq.1&limit=1000") || []).filter(realPay2200);
     payRec = r.length + " (" + r.reduce((a, x) => a + Number(x.amount || 0), 0).toLocaleString("fr-FR") + " دج)";
   } catch (e) {}
   try {
@@ -11577,8 +11674,8 @@ async function renderDirNumbers() {
   } catch (e) {}
   try {
     const all = await apiGet("notifications?select=id&employee_id=eq.1&limit=2000") || [];
-    const un = await apiGet("notifications?select=id&employee_id=eq.1&is_read=eq.false&limit=2000") || [];
-    notifTxt = un.length + " / " + all.length;
+    const un = await apiGetAll2170("notifications?select=id,type,is_read&employee_id=eq.1&is_read=eq.false&order=id.asc");
+    notifTxt = notifDisplayCount(un) + " / " + all.length; /* 2200 */
   } catch (e) {}
   try {
     const r = await apiGetAll2170("followup_questions?select=id,answer&employee_id=eq.1&order=created_at.asc");
@@ -11586,7 +11683,7 @@ async function renderDirNumbers() {
   } catch (e) {}
   kpis.innerHTML =
     "<div class=\"kpi\"><div class=\"num\">" + cCreated + "</div><div class=\"lbl\">زبائن خلقهم المدير</div><div class=\"sub\">منهم السجل المستورد باسمو</div></div>" +
-    "<div class=\"kpi\"><div class=\"num\">" + bCreated + "</div><div class=\"lbl\">حجوزات خلقها بنفسه</div><div class=\"sub\">كامل مؤكدة</div></div>" +
+    "<div class=\"kpi\"><div class=\"num\">" + bCreated + "</div><div class=\"lbl\">حجوزات خلقها بنفسه</div><div class=\"sub\">النهائي غير باستمارة المحاسبة</div></div>" +
     "<div class=\"kpi\"><div class=\"num\">" + oCreated + "</div><div class=\"lbl\">عروض خلقها في المنصة</div><div class=\"sub\">عمرة، جانت، إسطنبول، تأشيرات، منح</div></div>" +
     "<div class=\"kpi\"><div class=\"num\">" + payRec + "</div><div class=\"lbl\">مدفوعات سجلها بنفسه</div><div class=\"sub\">صفر = التفويض خدام: التسجيل عند الفريق والمحاسبة</div></div>" +
     "<div class=\"kpi\"><div class=\"num\">" + owned + "</div><div class=\"lbl\">زبائن مسجلين باسم المدير</div><div class=\"sub\">منهم ساخنين: <strong>" + ownedHot + "</strong> · مازالو جدد: <strong>" + ownedNew + "</strong></div></div>";
@@ -11664,14 +11761,14 @@ const PROCEDURES = {
   reception: { title: "موظفة الاستقبال ومتابعة الزبائن", blocks: [
     ["🎯 مهمة المنصب", ["استقبال الزبائن (واتساب، هاتف، حضور) والرد الأولي في أقل من ساعة خلال أوقات العمل.", "متابعة كل زبون حتى الحجز أو الإغلاق — حتى زبون ما يبقى بلا رد.", "تحويل الاهتمام إلى حجز مؤكد بالتنسيق مع المحاسبة."]],
     ["🕗 العمليات اليومية", ["افتحي «الرئيسية»: رادار المهام + القائمة الساخنة المشتركة — أول رد على زبون يخرجو من عند الجميع.", "الزبائن الجدد في القائمة المشتركة (Pool): أول وحدة تتصل تاخد الزبون لحسابها.", "جاوبي على أسئلة الجودة (المتابعة) في نفس اليوم — النسبة تدخل في علاوة الجودة.", "راجعي إشعاراتك كاملة قبل نهاية الدوام."]],
-    ["🧾 إجراء البيع (بالترتيب)", ["اجمعي: الاسم الكامل + الهاتف + صورة الجواز + الوجهة والتاريخ.", "أنشئي حجزاً أولياً (Préliminaire) في المنصة.", "عند طلب الدفع: أخبري الزبون بوسيلة الدفع — إشعار الدفع يخرج للفريق كامل وأول وحدة تتعامل معاه يتسجل اسمها.", "بعد تأكيد المحاسبة للدفع: البيع يولي مؤكد، وابعتي للزبون التأكيد والوثائق."]],
+    ["🧾 إجراء البيع (بالترتيب) — قاعدة 2026-12-10", ["اجمعي: الاسم الكامل + الهاتف الحقيقي + صورة الجواز + الوجهة والتاريخ — بطاقة وحدة للزبون، حتى بطاقة موازية.", "افتحي الحجز الأولي برك — النهائي ماشي من حسابك.", "الزبون جاي يخلص؟ «💰 طلب تأكيد الدفع من المحاسبة» — طلب برك، ماشي تأكيد، وما تكتبيش «تم الدفع».", "حجز عند المورد (Flyntrips) بلا استمارة = «بانتظار تأكيد المحاسبة»، ماشي بيعة.", "روبوت التناقض سقساك «ليش متوقفة العملية؟» — جاوبي من بطاقة الحجز بوحدة حقيقية: 📅 جاي يخلص (بالتاريخ) / 🚪 ما جاش / 🛑 توقف (بالسبب) / 🟠 دين / 🧾 خلّص والاستمارة جاية.", "بعد استمارة المحاسبة برك يولي الحجز نهائي — ابعتي للزبون التأكيد والوثائق. عمولتك 10% من ربح الدفعات المسجلة بالاستمارة."]],
     ["⚖️ قواعد الجودة", ["الردود قصيرة وواضحة — المعلومة المطلوبة برك.", "ممنوع ذكر اسم أي مورد أو سعر الشراء للزبون.", "أي شكوى أو حالة مستعجلة: حوّليها للمدير فوراً في المنصة.", "سجّلي كل اتصال في ملف الزبون (متابعة) — اللي ما يتسجلش كأنه ما صارش."]]
   ]},
   accounting: { title: "المحاسبة والمالية", blocks: [
-    ["🎯 مهمة المنصب", ["تأكيد الدفعات وتحويل الحجوزات الأولية إلى مبيعات مؤكدة.", "مسك الصندوق والبنك والأرصدة الافتتاحية محدثة.", "تحضير الرواتب وكشوف الأجور في آجالها."]],
-    ["🕗 العمليات اليومية", ["راجعي إشعارات مرحلة الدفع أولاً — هي الأولوية القصوى.", "سجّلي كل دفعة: المبلغ + التكلفة = الربح يتحسب آلياً.", "أصدري وصل الاستلام للزبون بعد كل دفعة مؤكدة.", "طابقي الصندوق في نهاية اليوم مع المنصة."]],
+    ["🎯 مهمة المنصب — قاعدة 2026-12-10", ["النهائي من حسابك برك وبالاستمارة الكاملة: ما كاش استمارة دفع/دين = ما كاش تأكيد = ما يعتبرش تم الدفع. زر «تأكيد فقط» مات.", "مسك الصندوق والبريد CCP والبنك — كل قناة برصيدها، ما يتخلطوش.", "تحضير الرواتب وكشوف الأجور في آجالها."]],
+    ["🕗 العمليات اليومية", ["صفّي مهام المحاسبة: طلبات التأكيد + محجوز عند المورد بلا استمارة + الأولية القديمة — كل سطر يسالي باستمارة، دين بتاريخ تسديد، ولا جواب تناقض.", "الاستمارة كاملة إجبارية: سعر البيع + سعر الشراء الحقيقي + المبلغ المقبوض + التكلفة + القناة الحقيقية (نقدي/CCP بريد/بنك/دين) + المورد + رقم الوصل. CCP هو البريد، ماشي بنك وماشي نقدي.", "الدين في نفس الاستمارة بتاريخ تسديد إجباري — ما يدخل حتى مبلغ، ويبقى غير محصّل ومربوط بالحجز. العربون نهائي بصح ماشي خالص، والتكلفة في أول سطر برك.", "تسوية المورد تتسجل وحدها نهار التسديد الفعلي وبالوصل المرفق — مستحقات الموردين ماشي تسديدات.", "الإقفال اليومي: عدّي الصندوق فعلياً وطابقي CCP والديون المبرمجة؛ أي فرق يتبالغ للمدير في نفس اليوم، حتى سطر وهمي."]],
     ["🧾 إجراءات دورية", ["أسبوعياً: كشف حسابات الموردين (flyntrips وغيره) والمصادقات قبل أجل الدفع.", "شهرياً: الرواتب من جدول الأجور + الحضور (البصمة) + علاوات الجودة والمردودية، وتُعرض على المدير للاعتماد قبل الصرف.", "ملفات الصفقات المالية: تُبنى من عروض الموردين المسجلة في فضاء الموردين."]],
-    ["⚖️ قواعد الجودة", ["حتى دفعة ما تتأكد بلا دليل (وصل/تحويل).", "أي فرق في الصندوق يُبلّغ للمدير في نفس اليوم.", "الأرقام السرية (تكاليف، عمولات) ما تخرجش خارج المنصة."]]
+    ["⚖️ الممنوعات", ["تأكيد بلا استمارة ولا بكلام برك؛ حجز المورد يتحسب بيعة قبل الاستمارة.", "قناة غالطة، دين كدفع، عربون كخالص، دين بلا تاريخ ولا بلا ربط بحجز، بطاقة زبون موازية، سعر شراء تقديري.", "سعر العرض (deal_sell) ماشي دين وماشي فلوس. الأرقام السرية (تكاليف، عمولات) ما تخرجش خارج المنصة.", "الإجراء الكامل المضبوط ISO-PROC-COMPTA يتعرض تحت من القاعدة — هو المرجع."]]
   ]},
   fiscalite: { title: "المحاسبة — الفيسكاليتي والتصريحات والتأمينات", blocks: [
     ["🎯 مهمة المنصب", ["التصريحات الجبائية والاجتماعية في آجالها القانونية لكل الشركات (منور ترافل، SPA SU ZIAMA GROUP وباقي شركات المجموعة).", "متابعة تأمينات الموظفين وتصريحات CNAS، والوضعية الجبائية محيّنة بلا غرامات."]],
@@ -11711,6 +11808,40 @@ const PROCEDURES = {
   ]}
 };
 let procRole = null;
+/* 2200: الوثائق المضبوطة من القاعدة (activity_log ISO-PROC-*) — نسخة جديدة
+   تتسجل في القاعدة وتظهر هنا وحدها بلا بيلد جديد (استقلالية المنصة).
+   آخر سطر لكل محور هو الساري. PROCEDURES المدمجة احتياطية برك إذا القاعدة
+   ما جاوبتش. النص يتهرب كامل قبل أي تنسيق — حتى HTML من القاعدة ما يتنفذش. */
+const ISO_PROC_ROLES2200 = { "ISO-PROC-COMPTA": ["accounting", "reception", "sales", "manager"] };
+function mdSafe2200(md) {
+  const inline = t => esc(t).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  const out = []; let list = null;
+  const closeList = () => { if (list) { out.push("</" + list + ">"); list = null; } };
+  String(md || "").split(/\r?\n/).forEach(raw => {
+    const line = raw.replace(/\s+$/, "");
+    if (!line.trim()) { closeList(); return; }
+    if (/^---+$/.test(line.trim())) { closeList(); out.push("<hr>"); return; }
+    let m;
+    if ((m = line.match(/^(#{1,4})\s+(.*)$/))) { closeList(); const n = Math.min(5, m[1].length + 2); out.push("<h" + n + ' style="margin:14px 0 6px">' + inline(m[2]) + "</h" + n + ">"); return; }
+    if (/^\|?[\s:|-]+\|?$/.test(line) && line.includes("-")) return; /* سطر فاصل جدول */
+    if ((m = line.match(/^\s*[-*]\s+(.*)$/))) { if (list !== "ul") { closeList(); out.push('<ul style="margin:0;padding-inline-start:20px;line-height:1.9">'); list = "ul"; } out.push("<li>" + inline(m[1]) + "</li>"); return; }
+    if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) { if (list !== "ol") { closeList(); out.push('<ol style="margin:0;padding-inline-start:20px;line-height:1.9">'); list = "ol"; } out.push("<li>" + inline(m[1]) + "</li>"); return; }
+    closeList();
+    if (line.trim().startsWith("|")) { out.push('<div style="padding:4px 0;border-bottom:1px solid var(--border);line-height:1.8">' + line.trim().replace(/^\||\|$/g, "").split("|").map(c => inline(c.trim())).join(" · ") + "</div>"); return; }
+    if (line.trim().startsWith(">")) { out.push('<div class="card" style="border:2px solid #b45309;background:rgba(245,158,11,.07)">' + inline(line.trim().replace(/^>\s?/, "")) + "</div>"); return; }
+    out.push('<p style="margin:6px 0;line-height:1.9">' + inline(line.trim()) + "</p>");
+  });
+  closeList();
+  return out.join("");
+}
+async function isoProcedures2200(role) {
+  try {
+    const rows = await apiGet("activity_log?select=id,axis,log_date,activity,party,result&axis=like.ISO-PROC-*&order=id.asc&limit=100") || [];
+    const latest = {};
+    rows.forEach(r => { if (r.axis && r.activity) latest[r.axis] = r; }); /* آخر نسخة لكل محور */
+    return Object.values(latest).filter(r => (ISO_PROC_ROLES2200[r.axis] || ["manager"]).includes(role));
+  } catch (e) { return []; }
+}
 async function renderProcedures() {
   const pick = document.querySelector("#proc-picker");
   const body = document.querySelector("#proc-body");
@@ -11728,7 +11859,11 @@ async function renderProcedures() {
   const P = PROCEDURES[procRole];
   body.innerHTML = `<div class="card" style="border:1.5px solid var(--violet)"><h3 style="margin-top:0">📘 ${P.title}</h3>` +
     P.blocks.map(([h, items]) => `<h4 style="margin:12px 0 6px">${h}</h4><ul style="margin:0;padding-inline-start:20px;line-height:1.9">` + items.map(i => `<li>${i}</li>`).join("") + "</ul>").join("") +
-    `<p class="muted" style="margin-top:12px">المرجع: نظام الجودة ISO 9001 — هاد الإجراءات جزء من الوثائق المضبوطة للوكالة.</p></div>`;
+    `<p class="muted" style="margin-top:12px">المرجع: نظام الجودة ISO 9001 — هاد الإجراءات جزء من الوثائق المضبوطة للوكالة.</p></div><div id="proc-iso-2200"></div>`;
+  const _docs = await isoProcedures2200(procRole);
+  const _box = document.querySelector("#proc-iso-2200");
+  if (_box && _docs.length) _box.innerHTML = _docs.map(d =>
+    `<div class="card" data-iso-proc="${esc(d.axis)}" style="border:2px solid var(--violet);margin-top:12px"><p class="muted" style="margin-top:0">📘 وثيقة مضبوطة سارية من القاعدة — <span class="ltr">${esc(d.axis)}</span> · ${esc(d.result || d.log_date || "")}</p>` + mdSafe2200(d.activity) + `</div>`).join("");
 }
 
 let dirRange = null;
@@ -11755,7 +11890,7 @@ async function dirPeriodRender() {
   const from = dirRange.from, toNext = finDateStr(new Date(new Date(dirRange.to + "T12:00:00").getTime() + 864e5));
   box.innerHTML = "<p class='muted' style='padding:6px'>جارٍ الحساب…</p>";
   try {
-    const pays = (await apiGet("payments?select=amount,cost,created_at,bookings(stage)&created_at=gte." + from + "T00:00:00&created_at=lt." + toNext + "T00:00:00&limit=1000") || []).filter(p => !isCancelled(p)); /* 2190: الملغاة كانت تدخل */
+    const pays = (await apiGet("payments?select=amount,cost,created_at,bookings(stage)&created_at=gte." + from + "T00:00:00&created_at=lt." + toNext + "T00:00:00&limit=1000") || []).filter(p => realPay2200(p) && !isCancelled(p)); /* 2190+2200 */
     const exps = await apiGet("expenses?select=amount,spent_on&spent_on=gte." + from + "&spent_on=lt." + toNext + "&limit=500") || [];
     const cls = await apiGet("clients?select=id,created_at&created_at=gte." + from + "T00:00:00&created_at=lt." + toNext + "T00:00:00&limit=1000") || [];
     const bks = await apiGet("bookings?select=id,created_at&created_at=gte." + from + "T00:00:00&created_at=lt." + toNext + "T00:00:00&limit=1000") || [];
@@ -11806,7 +11941,7 @@ async function evalqCompute(emp, b, pays) {
   const attRatio = schedEff > 0 ? Math.min(1, (attended + justifiedExt) / schedEff) : (attended > 0 ? 1 : 0);
   const attScore = Math.max(0, attRatio * 40 - Math.floor(lateTot / 30));
   const profitBy = {}; let anyPay = false, mySales = 0; const _mySeen2190 = {};
-  pays.forEach(p => { const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; anyPay = true; const owner = (bk.created_by_id && bk.created_by_id !== 1) ? bk.created_by_id : (bk.clients ? bk.clients.assigned_employee_id : null); if (!owner) return; profitBy[owner] = (profitBy[owner] || 0) + Number(p.amount || 0) - Number(p.cost || 0); if (owner === emp.id && !_mySeen2190[p.booking_id]) { _mySeen2190[p.booking_id] = 1; mySales++; } });
+  pays.forEach(p => { if (!realPay2200(p)) return; const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; anyPay = true; const owner = (bk.created_by_id && bk.created_by_id !== 1) ? bk.created_by_id : (bk.clients ? bk.clients.assigned_employee_id : null); if (!owner) return; profitBy[owner] = (profitBy[owner] || 0) + Number(p.amount || 0) - Number(p.cost || 0); if (owner === emp.id && !_mySeen2190[p.booking_id]) { _mySeen2190[p.booking_id] = 1; mySales++; } });
   const myProfit = profitBy[emp.id] || 0;
   const maxProfit = Math.max(0, ...Object.values(profitBy));
   let prodScore;
@@ -11990,7 +12125,7 @@ async function renderOwner() {
   const mFirst = ym + "-01";
   let pays = [];
   try { pays = await apiGet("payments?select=amount,cost,method,created_at,booking_id,bookings(stage)&order=created_at.desc&limit=1000") || []; } catch (e) {}
-  const valid = pays.filter(p => !p.bookings || p.bookings.stage !== "cancelled");
+  const valid = pays.filter(p => realPay2200(p) && (!p.bookings || p.bookings.stage !== "cancelled")); /* 2200 */
   const inRange = (arr, from, to) => arr.filter(p => { const d = String(p.created_at).slice(0, 10); return d >= from && d <= to; });
   const rev = arr => arr.reduce((s, p) => s + Number(p.amount || 0), 0);
   const prof = arr => arr.reduce((s, p) => s + Number(p.amount || 0) - Number(p.cost || 0), 0);
@@ -12022,7 +12157,7 @@ async function renderOwner() {
     newUncontacted = news.filter(c => !withBooking.has(c.id) && !withAnswer.has(c.id)).length;
   } catch (e) {}
   let dirUnread = "—";
-  try { const nn = await apiGet("notifications?select=id&employee_id=eq.1&is_read=eq.false&limit=1000") || []; dirUnread = nn.length; } catch (e) {}
+  try { dirUnread = notifDisplayCount(await apiGetAll2170("notifications?select=id,type,is_read&employee_id=eq.1&is_read=eq.false&order=id.asc")); } catch (e) {} /* 2200 */
   let isoGlobal = null;
   try {
     const b = monthBounds(ym);
@@ -12075,7 +12210,7 @@ async function renderOwnerTotals() {
   let pays = [], exps = [];
   try { pays = await apiGet("payments?select=amount,cost,created_at,booking_id,bookings(stage)&limit=1000") || []; } catch (e) {}
   try { exps = await apiGet("expenses?select=amount,spent_on&limit=1000") || []; } catch (e) {}
-  const valid = pays.filter(p => !p.bookings || p.bookings.stage !== "cancelled");
+  const valid = pays.filter(p => realPay2200(p) && (!p.bookings || p.bookings.stage !== "cancelled")); /* 2200 */
   const inP = valid.filter(p => { const d = String(p.created_at).slice(0, 10); return d >= r.from && d <= r.to; });
   const inE = exps.filter(e => { const d = String(e.spent_on).slice(0, 10); return d >= r.from && d <= r.to; });
   const income = inP.reduce((s, p) => s + Number(p.amount || 0), 0);
