@@ -796,6 +796,7 @@ nav.tabs button.active{
           <button class="btn small secondary" type="button" data-ad-preset="all">الكل</button>
           <span class="muted">من</span><input id="ad-from" class="finput" type="date" style="max-width:165px">
           <span class="muted">إلى</span><input id="ad-to" class="finput" type="date" style="max-width:165px">
+          <button class="btn small green" type="button" id="ad-apply">عرض</button>
         </div>
         <div id="acct-dash-body" style="margin-top:10px"></div>
       </div>
@@ -2202,7 +2203,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2100";
+const BUILD_ID = "20261210-2110";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2550,6 +2551,7 @@ async function renderAcctDash() {
   const card = $("#acct-dash-card"); if (!card) return;
   if (!canAccount()) { card.classList.add("hidden"); return; }
   card.classList.remove("hidden");
+  bindAcctDashControls();
   if ($("#ad-from") && !$("#ad-from").value && acctDashRange) { $("#ad-from").value = acctDashRange.from; $("#ad-to").value = acctDashRange.to; }
   if (!acctDashPayments || Date.now() - acctDashPayAt > 60000) {
     try { acctDashPayments = await apiGet("payments?select=amount,cost,created_at,booking_id,bookings(stage)&order=created_at.desc&limit=1000"); acctDashPayAt = Date.now(); }
@@ -2564,7 +2566,7 @@ async function renderAcctDash() {
   const msgSocial = cls.filter(c => ["whatsapp", "facebook", "instagram", "tiktok", "website"].includes(c.channel)).length;
   const groups = cls.filter(c => c.client_type === "group" || c.client_type === "org").length;
   const box = (label, val) => `<div style="flex:1 1 128px;background:rgba(124,58,237,.06);border:1px solid var(--border);border-radius:12px;padding:10px;text-align:center"><div style="font-size:21px;font-weight:900;color:var(--violet)">${val}</div><div class="muted" style="font-size:12.5px">${label}</div></div>`;
-  $("#acct-dash-body").innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:8px">
+  $("#acct-dash-body").innerHTML = `<p style="margin:0 0 6px"><strong>الفترة المعروضة: ${acctDashRange ? "من " + acctDashRange.from + " إلى " + acctDashRange.to : "كل الفترات"}</strong></p><div style="display:flex;flex-wrap:wrap;gap:8px">
     ${box("عدد المبيعات", sales)}
     ${box("عدد الزبائن المتصلين", cls.length)}
     ${box("المتصلون عبر الرسائل ومواقع التواصل", msgSocial)}
@@ -2575,9 +2577,13 @@ async function renderAcctDash() {
   </div>
   <p class="muted" style="margin:8px 0 0">رقم الأعمال = أموال الزبائن المسجلة في الفترة: أغلبها رأس مال الموردين (ثمن التذاكر والخدمات — يُدفع لهم، ماشي مال الوكالة)، والربح وحده هو مال الوكالة. الزبائن المتصلون هم المسجلون في الفترة، والمجموعات والمنظمات حسب نوع الزبون عند تسجيله.</p>`;
 }
-$$("#acct-dash-card [data-ad-preset]").forEach(b => b.addEventListener("click", () => acctDashSetPreset(b.dataset.adPreset)));
-$("#ad-from") && $("#ad-from").addEventListener("change", () => { acctDashRange = { from: $("#ad-from").value || "0000-01-01", to: $("#ad-to").value || "9999-12-31" }; clientsDateFilterOn = true; if (typeof cacheClients !== "undefined" && cacheClients) { clientsShownCount = 50; paintClients(); } renderAcctDash().catch(() => {}); });
-$("#ad-to") && $("#ad-to").addEventListener("change", () => { acctDashRange = { from: $("#ad-from").value || "0000-01-01", to: $("#ad-to").value || "9999-12-31" }; clientsDateFilterOn = true; if (typeof cacheClients !== "undefined" && cacheClients) { clientsShownCount = 50; paintClients(); } renderAcctDash().catch(() => {}); });
+function acctDashApplyCustom() { const f = $("#ad-from"), t = $("#ad-to"); if (!f || !t) return; if (!f.value && !t.value) return; acctDashRange = { from: f.value || "0000-01-01", to: t.value || "9999-12-31" }; clientsDateFilterOn = true; if (typeof cacheClients !== "undefined" && cacheClients) { clientsShownCount = 50; paintClients(); } renderAcctDash().catch(() => {}); }
+function bindAcctDashControls() {
+  $$("#acct-dash-card [data-ad-preset]").forEach(b => { if (b.dataset.adBound) return; b.dataset.adBound = "1"; b.addEventListener("click", () => acctDashSetPreset(b.dataset.adPreset)); });
+  ["#ad-from", "#ad-to"].forEach(id => { const el = $(id); if (el && !el.dataset.adBound) { el.dataset.adBound = "1"; el.addEventListener("change", acctDashApplyCustom); el.addEventListener("input", acctDashApplyCustom); } });
+  const ap = $("#ad-apply"); if (ap && !ap.dataset.adBound) { ap.dataset.adBound = "1"; ap.addEventListener("click", acctDashApplyCustom); }
+}
+bindAcctDashControls();
 
 let clientsShownCount = 50;
 let clientsPaintTimer = null;
@@ -9459,7 +9465,7 @@ function printWin(title, bodyHtml) {
   const w = window.open("", "_blank");
   if (!w) { toast("السماح بالنوافذ المنبثقة لازم للطباعة"); return; }
   w.document.write(`<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(title)}</title><style>body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#111}h1{font-size:19px}h2{font-size:15px;margin-top:18px}table{border-collapse:collapse;width:100%;margin:10px 0}td,th{border:1px solid #999;padding:6px 8px;font-size:13px;text-align:right}.muted{color:#555;font-size:12px}.pre{white-space:pre-wrap;font-size:13px;line-height:1.7}img.hd{max-width:100%}@media print{button{display:none}}
-/* لوحة المؤسسة — المبالغ على سطر واحد (بناء 20261210-2100) */
+/* لوحة المؤسسة — المبالغ على سطر واحد (بناء 20261210-2110) */
 #fin-cards{grid-template-columns:repeat(auto-fit,minmax(185px,1fr))}
 #fin-cards .kpi{padding:16px 8px}
 #fin-cards .kpi .num{font-size:19px;white-space:nowrap;letter-spacing:0}
