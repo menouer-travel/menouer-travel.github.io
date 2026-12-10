@@ -2169,7 +2169,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-1950";
+const BUILD_ID = "20261210-1960";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7299,7 +7299,7 @@ async function renderTraining() {
       const doneSet = new Set(results.filter(r => r.track === track && r.status !== "ko").map(r => r.ex));
       const doneCount = all.filter(e => doneSet.has(e.n)).length;
       const okCount = results.filter(r => r.track === track && r.status === "ok").length;
-      html += `<div class="card" style="text-align:center"><div style="font-size:15px">🎯 <strong>${T.label}</strong> — أنجزت <strong>${doneCount}</strong> من <strong>${all.length}</strong> تمرين · باقي <strong>${all.length - doneCount}</strong> · مؤكد نهائياً: ${okCount}</div>
+      html += `<div class="card" style="text-align:center"><div style="font-size:15px">🎫 تذاكري في ${T.label} — ✅ المنجزة المؤكدة: <strong>${okCount}</strong> · 🟡 في الانتظار: <strong>${results.filter(r => r.track === track && r.status === "pending").length}</strong> · ⏳ الباقية: <strong>${all.length - doneCount}</strong> من <strong>${all.length}</strong></div>
       <div style="background:var(--border,#e5e5e5);border-radius:99px;height:14px;margin-top:8px;overflow:hidden"><div style="height:100%;width:${all.length ? Math.round(doneCount / all.length * 100) : 0}%;background:var(--ok,#1d9e75)"></div></div></div>`;
       const mine = results.filter(r => r.track === track).slice().sort((a, b) => (b.ex || 0) - (a.ex || 0)).slice(0, 30);
       if (mine.length) {
@@ -7310,11 +7310,26 @@ async function renderTraining() {
         }).join("") + "</div>";
       }
     }
+    html += `<div class="card" style="text-align:center"><strong>📥 تحميل قائمة التمارين للمكتب:</strong> <a class="btn" href="https://nrvdivbzpfnvdvjpwode.supabase.co/storage/v1/object/public/company-docs/training/Liste_Exercices_Formation.pdf" target="_blank" rel="noopener" style="text-decoration:none">📄 PDF</a> <a class="btn" href="https://nrvdivbzpfnvdvjpwode.supabase.co/storage/v1/object/public/company-docs/training/Liste_Exercices_Formation.xlsx" target="_blank" rel="noopener" style="text-decoration:none">📊 Excel</a><div class="muted" style="margin-top:4px">القائمة الكاملة (300 تمرين) مع طريقة العمل — للطباعة والتعليق في المكتب.</div></div>`;
     const cur = trCurrentLevel(results, track);
     html += trPaperCard(paper, "📁 أعمالي الورقية الموثقة — تقييم الروبوت");
-    html += "<div class='card'><h3>📈 تقدمي — " + T.label + "</h3>";
-    for (let l = 1; l <= T.levels; l++) { const st = trLevelState(results, track, l);
-      html += `<div class="rowline"><span class="grow">المستوى ${l} — مؤكد: ${st.done}/${T.per} ${st.done ? "— المعدل " + st.avg.toFixed(1) + "/20" : ""}</span><span class="badge ${st.passed ? "b-ok" : (l === cur ? "b-warn" : "")}">${st.passed ? "ناجح ✔" : (l === cur ? "جارٍ الآن" : "مقفل 🔒")}</span></div>`; }
+    html += "<div class='card'><h3>📚 مجموعات المستويات — " + T.label + "</h3><p class='muted'>اضغط على أي مستوى باش يفتح وتشوف تمارينو، وعاود اضغط باش يتغلق — باش ما تعمرش اللوحة.</p>";
+    {
+      const resMapG = new Map(); results.filter(r => r.track === track).forEach(r => resMapG.set(r.ex, r));
+      for (let l = 1; l <= T.levels; l++) { const st = trLevelState(results, track, l);
+        html += `<details ${l === cur ? "open" : ""} style="border:1px solid var(--border,#e5e5e5);border-radius:8px;margin:6px 0;padding:6px 10px"><summary style="cursor:pointer;font-weight:bold">المستوى ${l} — مؤكد: ${st.done}/${T.per} ${st.done ? "— المعدل " + st.avg.toFixed(1) + "/20" : ""} <span class="badge ${st.passed ? "b-ok" : (l === cur ? "b-warn" : "")}">${st.passed ? "ناجح ✔" : (l === cur ? "جارٍ الآن" : "مقفل 🔒")}</span></summary>`;
+        for (const e of trExercises(track).filter(x => x.lvl === l)) {
+          const r = resMapG.get(e.n);
+          let badge, click = "";
+          if (r && r.status === "ok") badge = `<span class="badge b-ok">✅ مؤكد ${r.final}/20</span>`;
+          else if (r && r.status === "pending") badge = `<span class="badge b-warn">🟡 في الانتظار — آلي ${r.auto}/10</span>`;
+          else if (r && r.status === "ko") { badge = `<span class="badge b-canc">🔴 خطأ جسيم — يعاد</span>`; if (l === cur) click = ` data-tr-pick="${e.n}" style="cursor:pointer"`; }
+          else { badge = `<span class="badge">لم يبدأ</span>`; if (l === cur) click = ` data-tr-pick="${e.n}" style="cursor:pointer"`; }
+          html += `<div class="rowline"${click}><span class="grow"><strong>تمرين ${e.n}</strong> — ${esc(e.task.slice(0, 80))}</span>${badge}</div>`;
+        }
+        html += "</details>";
+      }
+    }
     html += "</div>";
     if (trTrackLocked(results, track)) {
       html += "<div class='card'><p>🔒 هذا المسار مقفل — كمل المسار اللي قبلو في خريطة المراحل وهو يتفتح لك أوتوماتيكياً.</p></div>";
@@ -7340,11 +7355,11 @@ async function renderTraining() {
       }
       if (next) {
         const F = T.fields;
-        html += `<div class='card'><h3>📝 التمرين ${next.n} — ${T.label} · المستوى ${cur}</h3><p><strong>${esc(next.task)}</strong></p><p class='muted'>${esc(next.detail)}</p>
+        html += `<div class='card' id='tr-workspace'><h3>📝 التمرين ${next.n} — ${T.label} · المستوى ${cur}</h3><p><strong>${esc(next.task)}</strong></p><p class='muted'>${esc(next.detail)}</p>
         ${pend ? "<p class='muted'>⏳ عندك " + pend + " تمرين في انتظار تأكيد المدرب (الدقة من 10).</p>" : ""}
         <div id="tr-run">
-          <p style="margin:6px 0"><a class="btn" href="https://flyntrips.pro" target="_blank" rel="noopener" style="text-decoration:none">${track === "hotel" ? "🏨 افتح Flyntrips وابدأ حجز الفندق" : track === "prog" ? "🧳 افتح Flyntrips وابدأ بناء البرنامج" : "✈️ افتح Flyntrips وابدأ حجز التذكرة"}</a> <span class="muted">بحسابك «stage» — توقف دائماً قبل الدفع.</span></p>
-          <button class="btn green" type="button" id="tr-start">▶️ ابدأ التمرين (يبدأ المؤقت)</button>
+          <p style="margin:6px 0"><span class="muted">👤 حسابك في Flyntrips: <strong>HOUA OULD YOUCEF</strong> (اسم الدخول: menouerstage) — توقف دائماً قبل الدفع.</span></p>
+          <button class="btn green" type="button" id="tr-start" style="font-size:16px;padding:12px 20px">✈️ ابدأ التمرين في Flyntrips — يفتح Flyntrips ويبدأ المؤقت</button>
           <div id="tr-form" class="hidden" style="margin-top:10px">
             <div class="muted">⏱️ الوقت يجري… أكمل التمرين ثم سجل النتيجة هنا.</div>
             <label>${F[0]}</label><input class="finput" id="tr-price" type="number" min="0" placeholder="مثال: 45200">
@@ -7359,9 +7374,9 @@ async function renderTraining() {
         </div></div>`;
         setTimeout(() => {
           $$("#training-body [data-tr-track]").forEach(b => b.addEventListener("click", () => { window._trTrack = b.dataset.trTrack; window._trPick = 0; renderTraining(); }));
-          $$("#training-body [data-tr-pick]").forEach(b => b.addEventListener("click", () => { window._trPick = Number(b.dataset.trPick); renderTraining(); }));
+          $$("#training-body [data-tr-pick]").forEach(b => b.addEventListener("click", () => { window._trPick = Number(b.dataset.trPick); renderTraining(); setTimeout(() => { const ws = $("#tr-workspace"); if (ws) ws.scrollIntoView({ behavior: "smooth", block: "start" }); }, 450); }));
           const sb = $("#tr-start"); if (!sb) return;
-          sb.addEventListener("click", () => { window._trStart = Date.now(); $("#tr-form").classList.remove("hidden"); sb.classList.add("hidden"); });
+          sb.addEventListener("click", () => { window.open("https://flyntrips.pro", "_blank"); window._trStart = Date.now(); $("#tr-form").classList.remove("hidden"); sb.classList.add("hidden"); const ws = $("#tr-workspace"); if (ws) ws.scrollIntoView({ behavior: "smooth", block: "start" }); });
           const sub = $("#tr-submit"); if (!sub) return;
           sub.addEventListener("click", async () => {
             const price = Number(($("#tr-price") || {}).value || 0);
@@ -7414,6 +7429,7 @@ async function renderTraining() {
   if (isTrainer) {
     const trainees = (staff || []).filter(e => (e.permissions || {}).training_trainee);
     const others = (staff || []).filter(e => e.id !== me.id && !(e.permissions || {}).training_trainee);
+    html += `<div class="card" style="text-align:center"><strong>📥 تحميل قائمة التمارين للمكتب:</strong> <a class="btn" href="https://nrvdivbzpfnvdvjpwode.supabase.co/storage/v1/object/public/company-docs/training/Liste_Exercices_Formation.pdf" target="_blank" rel="noopener" style="text-decoration:none">📄 PDF</a> <a class="btn" href="https://nrvdivbzpfnvdvjpwode.supabase.co/storage/v1/object/public/company-docs/training/Liste_Exercices_Formation.xlsx" target="_blank" rel="noopener" style="text-decoration:none">📊 Excel</a><div class="muted" style="margin-top:4px">القائمة الكاملة (300 تمرين) مع طريقة العمل — للطباعة والتعليق في المكتب.</div></div>`;
     html += `<div class='card'><h3>🧑‍🏫 حساب التكوين — إدارة المتربصين</h3>
       <div class="rowline"><span class="grow"><strong>➕ فتح حساب متربص جديد</strong><br><span class="muted">يتفتح حساب منصة للمتربص (الرمز الأولي 1234) ويرتبط آلياً بمسارات التكوين.</span></span></div>
       <label>اسم المتربص</label><input class="finput" id="tr-new-name" type="text" placeholder="الاسم الكامل">
