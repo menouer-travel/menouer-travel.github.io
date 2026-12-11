@@ -2236,7 +2236,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261210-2210";
+const BUILD_ID = "20261211-2220";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2479,8 +2479,12 @@ const apiPost = (p, body) => api(p, { method: "POST", body, headers: { "Prefer":
 const apiPatch = (p, body) => api(p, { method: "PATCH", body, headers: { "Prefer": "return=representation" } });
 const apiDelete = p => api(p, { method: "DELETE" });
 
+/*2220-SALARY-KEEP*/ let closedSalaried = []; // حسابات مغلقة وراتبها قائم — للرواتب برك، ماشي للدخول ولا الإسناد
+function salaryKeep2220(e) { return !!e && ((e.monthly_salary != null && Number(e.monthly_salary) > 0) || (e.permissions && e.permissions.salary_keep === true)); }
+function closedSalaryBadge2220(e) { return e && e.active === false ? ` <span class="badge" style="background:#475569;color:#fff">🔒 الحساب مغلق — الراتب قائم</span>` : ""; }
 async function loadStaff() {
   staff = await apiGet("employees?active=eq.true&select=id,name,role,job_title,can_sell,active,permissions&order=id.asc");
+  try { closedSalaried = (await apiGet("employees?active=eq.false&select=id,name,role,job_title,can_sell,active,permissions,monthly_salary&order=id.asc") || []).filter(salaryKeep2220); } catch (e) { closedSalaried = []; }
 }
 async function loadSettings() {
   const rows = await apiGet("settings?select=*&id=eq.1");
@@ -4300,11 +4304,12 @@ function empForSalaryName(name) {
   const raw = String(name || "").trim();
   const ALIAS = { "MAROUA": 4, "MARWA": 4, "INSAF": 2, "NOUR EL HOUDA": 3, "NOUR": 3, "ADEL": 5, "SABER": 1, "SIDALI": 11, "SID ALI": 11, "سيد علي": 11 };
   const up = raw.toUpperCase().replace(/\s+/g, " ");
-  if (ALIAS[up]) { const e = staff.find(x => x.id === ALIAS[up]); if (e) return e; }
-  for (const k of Object.keys(ALIAS)) { if (up.includes(k)) { const e = staff.find(x => x.id === ALIAS[k]); if (e) return e; } }
+  const pool2220 = staff.concat(closedSalaried || []); /* 2220: الراتب يقعد ولو الحساب مغلق */
+  if (ALIAS[up]) { const e = pool2220.find(x => x.id === ALIAS[up]); if (e) return e; }
+  for (const k of Object.keys(ALIAS)) { if (up.includes(k)) { const e = pool2220.find(x => x.id === ALIAS[k]); if (e) return e; } }
   const norm = s => String(s || "").toLowerCase().replace(/[^a-zà-ÿ\u0600-\u06FF0-9 ]/g, " ").split(/\s+/).filter(Boolean);
   const nt = norm(raw);
-  return staff.find(e => norm(e.name).some(t => t.length > 2 && nt.includes(t))) || null;
+  return pool2220.find(e => norm(e.name).some(t => t.length > 2 && nt.includes(t))) || null;
 }
 function loadBulletin(r) {
   bulletinRow = r;
@@ -4706,9 +4711,12 @@ function evalFigures(emp, ctx) {
     scores: { sales: Math.round(salesScore), disc: Math.round(discScore), client: Math.round(clientScore), qual: Math.round(qualScore) } };
 }
 function gradeOf(t) { return t >= 85 ? "ممتاز" : t >= 70 ? "جيد جدا" : t >= 55 ? "جيد" : t >= 40 ? "مقبول" : "يحتاج متابعة"; }
-async function collectMonthCtx(ym) {
+async function collectMonthCtx(ym, opts2220) {
   const b = monthBounds(ym);
-  const emps = (await apiGet("employees?select=*&active=eq.true&order=id.asc") || []).filter(e => e.role !== "manager");
+  /* 2220: opts.salary = شاشات الرواتب برك — المغلق اللي راتبو قائم يقعد يبان؛ التقييم وKPI يبقاو للنشطين */
+  const emps = (opts2220 && opts2220.salary
+    ? (await apiGet("employees?select=*&order=id.asc") || []).filter(e => e.active !== false || salaryKeep2220(e))
+    : (await apiGet("employees?select=*&active=eq.true&order=id.asc") || [])).filter(e => e.role !== "manager");
   const pays = (await apiGet("payments?select=amount,cost,created_at,booking_id,bookings(created_by_id,stage)&order=created_at.desc&limit=1000") || [])
     .filter(p => { const d = String(p.created_at).slice(0, 10); return realPay2200(p) && d >= b.first && d < b.next && !isCancelled(p); }); /* 2200 */
   const bookings = (await apiGet("bookings?select=created_by_id,created_at&limit=1000") || [])
@@ -4723,7 +4731,7 @@ async function collectMonthCtx(ym) {
   for (const e of emps) {
     const myPays = pays.filter(p => p.bookings && p.bookings.created_by_id === e.id);
     const salesAmount = myPays.reduce((s, p) => s + Number(p.amount), 0);
-    if (salesAmount > maxSalesAmount) maxSalesAmount = salesAmount;
+    if (e.active !== false && salesAmount > maxSalesAmount) maxSalesAmount = salesAmount; /* 2220 */
     const myAtt = atts.filter(a => a.employee_id === e.id);
     const myInc = incs.filter(i => i.employee_id === e.id);
     ctxBy[e.id] = {
@@ -5518,7 +5526,7 @@ async function renderPayroll() {
   if (inp && !inp.value) inp.value = finDateStr(new Date()).slice(0, 7);
   const ym = (inp && inp.value) || finDateStr(new Date()).slice(0, 7);
   try {
-    const { emps, ctxBy, bounds } = await collectMonthCtx(ym);
+    const { emps, ctxBy, bounds } = await collectMonthCtx(ym, { salary: true }); /* 2220 */
     const commBy = {};
     try { const dash = await collectStaffDash(ym); Object.entries(dash.per).forEach(([id, g]) => { commBy[id] = g.dueComm || 0; }); } catch (e) {}
     let paidEmps = emps.filter(e => e.monthly_salary != null);
@@ -5536,8 +5544,8 @@ async function renderPayroll() {
         const c = ctxBy[e.id], comm = commBy[e.id] || 0, f = payrollFigures(e, c, comm), hc = hoursCompare(c);
         const net = f.salary == null ? null : f.net;
         const diffTxt = hc.diffH < -0.01 ? "ناقصة " + fmtH(-hc.diffH) : hc.diffH > 0.01 ? "زايدة " + fmtH(hc.diffH) : "كاملة";
-        return `<tr><td>${esc(e.name)}</td><td class="money">${f.salary == null ? "غير مضبوط" : fmt(f.salary)}</td><td>${fmtH(hc.reqH)}</td><td>${fmtH(hc.actH)}</td><td>${diffTxt}</td><td class="money">${f.deduction == null ? "—" : fmt(f.deduction)}</td><td class="money">${f.bonus == null ? "—" : fmt(f.bonus)}</td><td class="money">${fmt(comm)}</td><td class="money">${fmt(f.extraPay || 0)}</td><td class="money"><strong>${net == null ? "—" : fmt(net)}</strong></td><td>${net == null ? "" : `<button class="btn small secondary" type="button" data-payslip="${e.id}">وصل الراتب</button>`}</td></tr>`;
-      }).join("") + "</table><p class='muted'>يظهر هنا غير الموظفين اللي عندهم راتب مسجل في بوابة الرواتب — المالك والحسابات التقنية (الروبوتات) والمتعاونون بالاتفاق ما يدخلوش في حساب الرواتب الشهري. الساعات اللازمة = أيام العمل في بطاقة الوظيفة × 7 ساعات. الفعلية = اللازمة − (التأخر + الخروج المبكر + الغياب) + الساعات الإضافية. الناقص يتخصم والزايد يخرج كساعات إضافية. الصافي (تقريبي) يتحسب بنفس محرك البيلتان الرسمي (التركيبة أساسي/بريم + خصم البوانتاج + أجر الساعات الإضافية) — صافي تقريبي، البيلتان الرسمي هو المرجع، لأن نسبة بريم المردودية الآلية (نقاط الجودة/السيارات) تتحسب في شاشة البيلتان وحدها.</p>" : "<p class='muted'>لا توجد موظفات.</p>";
+        return `<tr><td>${esc(e.name)}${closedSalaryBadge2220(e)}</td><td class="money">${f.salary == null ? "غير مضبوط" : fmt(f.salary)}</td><td>${fmtH(hc.reqH)}</td><td>${fmtH(hc.actH)}</td><td>${diffTxt}</td><td class="money">${f.deduction == null ? "—" : fmt(f.deduction)}</td><td class="money">${f.bonus == null ? "—" : fmt(f.bonus)}</td><td class="money">${fmt(comm)}</td><td class="money">${fmt(f.extraPay || 0)}</td><td class="money"><strong>${net == null ? "—" : fmt(net)}</strong></td><td>${net == null ? "" : `<button class="btn small secondary" type="button" data-payslip="${e.id}">وصل الراتب</button>`}</td></tr>`;
+      }).join("") + "</table><p class='muted'>يظهر هنا غير الموظفين اللي عندهم راتب مسجل في بوابة الرواتب، وحتى اللي حسابو مغلق وراتبو قائم يبقى يبان هنا بشارتو (غلق الحساب ما يوقفش الراتب) — المالك والحسابات التقنية (الروبوتات) والمتعاونون بالاتفاق ما يدخلوش في حساب الرواتب الشهري. الساعات اللازمة = أيام العمل في بطاقة الوظيفة × 7 ساعات. الفعلية = اللازمة − (التأخر + الخروج المبكر + الغياب) + الساعات الإضافية. الناقص يتخصم والزايد يخرج كساعات إضافية. الصافي (تقريبي) يتحسب بنفس محرك البيلتان الرسمي (التركيبة أساسي/بريم + خصم البوانتاج + أجر الساعات الإضافية) — صافي تقريبي، البيلتان الرسمي هو المرجع، لأن نسبة بريم المردودية الآلية (نقاط الجودة/السيارات) تتحسب في شاشة البيلتان وحدها.</p>" : "<p class='muted'>لا توجد موظفات.</p>";
     $$("#payroll-body [data-payslip]").forEach(btn => btn.addEventListener("click", () => {
       const e = payrollCache.emps.find(x => x.id === Number(btn.dataset.payslip));
       if (!e) return;
@@ -9349,7 +9357,7 @@ async function renderDashboard() {
    ============================================================ */
 const RECRUIT_SEEDS = [
   { kind: "recruit_opening", id: "seed-md", title: "مدير التسويق", dept: "التسويق — منور ترافل", opened_on: "2026-12-08", status: "open", closed_on: null, notes: "منصب قيادي لبناء مديرية التسويق — التوظيف مفتوح حتى يتعيّن المرشح المناسب." },
-  { kind: "recruit_opening", id: "seed-reception", title: "موظفة استقبال ومتابعة زبائن", dept: "الاستقبال — منور ترافل", opened_on: "2026-12-08", status: "open", closed_on: null, notes: "حملة الاستخلاف الجارية (بديلة نور الهدى) — إعلان فيسبوك منشور 2026-12-08، والطلبات على menouertravel+recrutement@gmail.com." }
+  { kind: "recruit_opening", id: "seed-reception", title: "موظفة استقبال ومتابعة زبائن", dept: "الاستقبال — منور ترافل", opened_on: "2026-12-08", status: "open", closed_on: null, notes: "حملة الاستخلاف الجارية (بديلة نور الهدى) — إعلان فيسبوك منشور 2026-12-08، والطلبات على mtravel.recrutement@gmail.com." }
 ];
 let recruitSeedBusy = false;
 async function recruitFetch() {
@@ -9477,13 +9485,13 @@ async function renderHRReview() {
   if (inp && !inp.value) inp.value = finDateStr(new Date()).slice(0, 7);
   const ym = (inp && inp.value) || finDateStr(new Date()).slice(0, 7);
   try {
-    const { emps, ctxBy, bounds } = await collectMonthCtx(ym);
+    const { emps, ctxBy, bounds } = await collectMonthCtx(ym, { salary: true }); /* 2220 */
     const commBy = await commEarnedBy2200(bounds.first, bounds.next); /* 2200: من الدفعات، ماشي سجل الإغلاق الناقص */
     bodyEl.innerHTML = emps.length ? `<table class="btable"><tr><th>الموظفة</th><th>الأساسي</th><th>تأخر (د)</th><th>غياب مبرر</th><th>غياب بلا عذر</th><th>حوادث</th><th>الخصم</th><th>البريما</th><th>العمولات</th><th>الصافي</th></tr>` +
       emps.map(e => {
         const c = ctxBy[e.id], f = evalFigures(e, c), comm = commBy[e.id] || 0;
         const net = f.salary == null ? null : (f.salary || 0) + (f.bonus || 0) + comm - (f.deduction || 0);
-        return `<tr><td>${esc(e.name)}</td><td class="money">${f.salary == null ? "غير مضبوط" : fmt(f.salary)}</td><td>${c.lateMin}</td><td>${c.justAbs}</td><td>${c.unjustAbs}</td><td>${c.light + c.medium + c.serious}</td><td class="money">${f.deduction == null ? "—" : fmt(f.deduction)}</td><td class="money">${f.bonus == null ? "—" : fmt(f.bonus)}</td><td class="money">${fmt(comm)}</td><td class="money"><strong>${net == null ? "—" : fmt(net)}</strong></td></tr>`;
+        return `<tr><td>${esc(e.name)}${closedSalaryBadge2220(e)}</td><td class="money">${f.salary == null ? "غير مضبوط" : fmt(f.salary)}</td><td>${c.lateMin}</td><td>${c.justAbs}</td><td>${c.unjustAbs}</td><td>${c.light + c.medium + c.serious}</td><td class="money">${f.deduction == null ? "—" : fmt(f.deduction)}</td><td class="money">${f.bonus == null ? "—" : fmt(f.bonus)}</td><td class="money">${fmt(comm)}</td><td class="money"><strong>${net == null ? "—" : fmt(net)}</strong></td></tr>`;
       }).join("") + "</table>" : "<p class='muted'>لا توجد موظفات.</p>";
     const atts = (await apiGet("attendance?select=*&work_date=gte." + bounds.first + "&work_date=lt." + bounds.next + "&order=work_date.desc&limit=300") || [])
       .filter(a => a.status !== "present");
@@ -9504,12 +9512,12 @@ $("#btn-pay-send-hr") && $("#btn-pay-send-hr").addEventListener("click", async (
     const ym = (inp && inp.value) || finDateStr(new Date()).slice(0, 7);
     const existing = await apiGet("hr_approvals?select=id&month=eq." + ym + "&status=eq.pending&limit=1") || [];
     if (existing.length) { toast("كاين طلب مصادقة معلق لشهر " + ym + " — يستنى قرار عادل"); return; }
-    const { emps, ctxBy, bounds } = await collectMonthCtx(ym);
+    const { emps, ctxBy, bounds } = await collectMonthCtx(ym, { salary: true }); /* 2220 */
     const commBy = await commEarnedBy2200(bounds.first, bounds.next); /* 2200: من الدفعات، ماشي سجل الإغلاق الناقص */
     const lines = emps.map(e => {
       const c = ctxBy[e.id], f = evalFigures(e, c), comm = commBy[e.id] || 0;
       const net = f.salary == null ? null : (f.salary || 0) + (f.bonus || 0) + comm - (f.deduction || 0);
-      return e.name + ": أساسي " + (f.salary == null ? "غير مضبوط" : fmt(f.salary)) +
+      return e.name + (e.active === false ? " (الحساب مغلق — الراتب قائم)" : "") + ": أساسي " + (f.salary == null ? "غير مضبوط" : fmt(f.salary)) +
         " — تأخر " + c.lateMin + "د، غياب مبرر " + c.justAbs + "، بلا عذر " + c.unjustAbs +
         " — خصم " + (f.deduction == null ? "—" : fmt(f.deduction)) +
         " — بريما " + (f.bonus == null ? "—" : fmt(f.bonus)) +
