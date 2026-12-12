@@ -613,6 +613,15 @@ nav.tabs button.active{
       <p class="muted">وثائق عمل مسؤول السوشيال ميديا (نموذج 4 ديسمبر 2026): خوارزمية كل منصة، مخطط العمل الأسبوعي وخط الإنتاج. المصدر الوحيد للمحتوى هو لوحة العروض النشطة في المنصة، ولا نشر قبل موافقة المدير («وافق»).</p>
       <div id="social-body"><p class="muted">جارٍ التحميل…</p></div>
     </section>
+    <section id="tab-channels" class="tabview hidden">
+      <h2 class="viewtitle">📱 قنوات التواصل الاجتماعي</h2>
+      <p class="muted">كل القنوات مربوطة بالمنصة كيما واتساب (قرار المدير 2026-12-12): زبون واحد في سجل واحد، المسؤول واحد (إنصاف للجدد)، إشعار مع كل زبون اجتماعي جديد، وصندوق وارد اجتماعي واحد هنا. العدّادات حية من سجل الزبائن نفسه — ما كاش سجل موازٍ.</p>
+      <div id="channels-cards"><p class="muted">جارٍ التحميل…</p></div>
+      <h3 style="margin:16px 0 8px">🆕 آخر التسجيلات من القنوات الاجتماعية</h3>
+      <div id="channels-latest"><p class="muted">جارٍ التحميل…</p></div>
+      <h3 style="margin:16px 0 8px">📥 صندوق الوارد الاجتماعي — آخر التعليقات والمحادثات المسجلة</h3>
+      <div id="channels-inbox"><p class="muted">جارٍ التحميل…</p></div>
+    </section>
     <section id="tab-director" class="tabview hidden">
       <h2 class="viewtitle">📋 نشاط المدير</h2>
       <p class="muted">تقييم نشاط المدير العام بنفس قواعد الإيزو اللي تطبق على الفريق: أرقام حية من المنصة (واش خلق، واش عندو، واش جاوب)، سجل الإبداعات والأنظمة اللي بناها، وشبكة التقييم /100 — تتحدث وحدها مع كل فتح. (قسم خاص بالمدير فقط)</p>
@@ -1659,7 +1668,7 @@ nav.tabs button.active{
       <label class="flabel">قناة الاتصال</label>
       <select id="cl-channel" class="finput">
         <option value="whatsapp">واتساب</option><option value="phone">هاتف</option>
-        <option value="facebook">فيسبوك</option><option value="instagram">إنستغرام</option>
+        <option value="facebook">فيسبوك</option><option value="messenger">ماسنجر</option><option value="instagram">إنستغرام</option>
         <option value="tiktok">تيك توك</option><option value="website">الموقع</option>
         <option value="visit">زيارة للوكالة</option><option value="other">أخرى</option>
       </select>
@@ -2224,7 +2233,9 @@ const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
 const PRIORITY_LABEL = { interested: "مهتم", very_interested: "مهتم جدا", top: "الأكثر أهمية", booked: "تم تأكيد الحجز" };
 const PRIORITY_CLASS = { interested: "b-int", very_interested: "b-very", top: "b-top", booked: "b-booked" };
-const CHANNEL_LABEL = { whatsapp: "واتساب", phone: "هاتف", facebook: "فيسبوك", instagram: "إنستغرام", tiktok: "تيك توك", website: "الموقع", visit: "زيارة للوكالة", other: "أخرى" };
+const CHANNEL_LABEL = { whatsapp: "واتساب", phone: "هاتف", facebook: "فيسبوك", messenger: "ماسنجر", instagram: "إنستغرام", tiktok: "تيك توك", threads: "ثريدز", website: "الموقع", visit: "زيارة للوكالة", other: "أخرى" };
+/*2260-SOCIAL-LINK*/ const CHANNEL_ICON = { whatsapp: "💬", phone: "📞", facebook: "📘", messenger: "📨", instagram: "📸", tiktok: "🎵", threads: "🧵", website: "🌐", visit: "🏢", other: "•" };
+function channelLabel2260(ch) { return ((CHANNEL_ICON[ch] || "•") + " " + (CHANNEL_LABEL[ch] || "")).trim(); }
 const CLIENT_TYPE_LABEL = { individual: "فردي", group: "مجموعة", org: "منظمة / شركة" };
 const STAGE_LABEL = { preliminary: "حجز أولي — بانتظار المحاسبة", paid: "محجوز عند المورد — بانتظار تأكيد المحاسبة", confirmed: "محجوز عند المورد — بانتظار تأكيد المحاسبة", cancelled: "ملغى" }; /* 2190: stage الخام ما يعطي نهائي — النهائي غير bookingState2190 بالاستمارة */
 const STAGE_CLASS = { preliminary: "b-pre", paid: "b-paid", confirmed: "b-conf", cancelled: "b-canc" };
@@ -2236,7 +2247,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261212-2250";
+const BUILD_ID = "20261212-2260";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2504,6 +2515,52 @@ function managersAndAccountants() {
 function managers() { return staff.filter(e => e.role === "manager").map(e => e.id); }
 
 /* ============================================================
+   2260-SOCIAL-LINK — قنوات التواصل الاجتماعي (قرار صابر 2026-12-12 13:43):
+   كل القنوات مربوطة بالمنصة كيما واتساب: زبون واحد في سجل واحد
+   (clients.channel)، إشعارات في المنصة، وصندوق وارد اجتماعي واحد.
+   الصندوق يُقرأ من activity_log بقناة "social" ومحور
+   SOCIAL-INBOX-<channel>-<external_id> (أحدث سطر لكل محور = الحالة
+   الأخيرة) — جدول social_inbox ما كاش في القاعدة (PGRST205)، والسجل
+   هو البديل الموثق بنفس نمط WASTATS/FORMUNLOCK.
+   الحالات المعروضة = الحقيقة الميدانية 2026-12-12: واتساب LIVE
+   (Kapso) · تعليقات فيسبوك LIVE (الموصّل + روبوت التعليقات +
+   المزامنة الاجتماعية social_clients_sync) · ماسنجر في انتظار
+   الربط (صندوق الصفحة بلا موصّل — ManyChat ما تكملش التسجيل
+   2026-12-03) · إنستغرام في انتظار ربط مركز حسابات Meta ·
+   ثريدز غير مربوط · تيك توك بلا موصّل (تسجيل يدوي).
+   العدّادات من clients.channel مباشرة — خط واحد، بلا سجل موازٍ.
+   ============================================================ */
+const SOCIAL_CHANNELS_2260 = [
+  { key: "whatsapp",  icon: "💬", name: "واتساب",                 vals: ["whatsapp"],  st: "live", stLabel: "🟢 مربوط — مزامنة Kapso آلية والروبوت يرد" },
+  { key: "facebook",  icon: "📘", name: "فيسبوك — تعليقات الصفحة", vals: ["facebook"],  st: "live", stLabel: "🟢 مربوط — روبوت التعليقات يرد والمزامنة الاجتماعية تسجل الزبائن" },
+  { key: "messenger", icon: "📨", name: "ماسنجر",                  vals: ["messenger"], st: "wait", stLabel: "🟡 في انتظار الربط — صندوق الصفحة ما عندوش موصّل بعد (ManyChat)" },
+  { key: "instagram", icon: "📸", name: "إنستغرام",                vals: ["instagram"], st: "wait", stLabel: "🟡 في انتظار الربط من مركز حسابات Meta" },
+  { key: "tiktok",    icon: "🎵", name: "تيك توك",                 vals: ["tiktok"],    st: "wait", stLabel: "🟡 ما كاش موصّل — التسجيل يدوي في المنصة بقناة «تيك توك»" },
+  { key: "threads",   icon: "🧵", name: "ثريدز",                   vals: ["threads"],   st: "wait", stLabel: "🟡 غير مربوط — الحساب ما تسجلش في الأدوات بعد" }
+];
+async function renderChannels2260() {
+  const cards = $("#channels-cards"), latest = $("#channels-latest"), inbox = $("#channels-inbox");
+  if (!cards) return;
+  let clients = [];
+  try { clients = await apiGet("clients?select=id,first_name,last_name,phone,channel,created_at,assigned_employee_id&order=created_at.desc&limit=2000") || []; } catch (e) { clients = []; }
+  const counts = {}; clients.forEach(c => { counts[c.channel] = (counts[c.channel] || 0) + 1; });
+  cards.innerHTML = "<div style=\"display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px\">" + SOCIAL_CHANNELS_2260.map(ch => {
+    const n = ch.vals.reduce((sum, v) => sum + (counts[v] || 0), 0);
+    return `<div class="card" style="margin:0"><div class="rowline"><span style="font-size:22px">${ch.icon}</span><strong class="grow">${ch.name}</strong><span class="badge ${ch.st === "live" ? "b-ok" : "b-warn"}">${ch.st === "live" ? "مربوط" : "في الانتظار"}</span></div><p style="font-size:26px;font-weight:bold;margin:8px 0 2px">${n} <span class="muted" style="font-size:13px">زبون مسجل</span></p><p class="muted" style="margin:0">${ch.stLabel}</p></div>`;
+  }).join("") + "</div>";
+  const socialVals = ["facebook", "messenger", "instagram", "tiktok", "threads"];
+  const lat = clients.filter(c => socialVals.includes(c.channel)).slice(0, 15);
+  latest.innerHTML = lat.length ? lat.map(c => `<div class="rowline"><span class="grow"><strong>${esc(fullName(c))}</strong> <span class="muted">${channelLabel2260(c.channel)}</span></span><span class="muted">${c.created_at ? fmtDate(c.created_at) : ""}</span><span class="muted">عند: ${esc(staffName(c.assigned_employee_id))}</span></div>`).join("") : "<p class='muted'>ما كاش تسجيلات اجتماعية بعد — أول زبون من قناة اجتماعية يظهر هنا.</p>";
+  let rows = [];
+  try { rows = await apiGet("activity_log?select=id,created_at,axis,activity&channel=eq.social&order=created_at.desc&limit=200") || []; } catch (e) { rows = []; }
+  const byAxis = {};
+  rows.forEach(r => { if (r.axis && !(r.axis in byAxis)) byAxis[r.axis] = r; });
+  const items = Object.values(byAxis).slice(0, 30).map(r => { try { return Object.assign({}, JSON.parse(r.activity || "{}"), { _at: r.created_at }); } catch (e) { return null; } }).filter(Boolean);
+  const ST2260 = { new: "جديد", registered: "تسجل كزبون ✔", replied_by_fb_bot: "رد روبوت التعليقات ✔", awaiting_fb_bot: "في انتظار روبوت التعليقات", draft_ready: "مسودة رد جاهزة عند إنصاف", flagged: "يحتاج عين المدير ⚠️" };
+  inbox.innerHTML = items.length ? items.map(it => `<div class="rowline"><span style="font-size:18px">${CHANNEL_ICON[it.channel] || "📱"}</span><span class="grow"><strong>${esc(it.person_name || "معلّق فيسبوك")}</strong> <span class="muted">${esc(CHANNEL_LABEL[it.channel] || it.channel || "")}</span><br><span class="muted">${esc(String(it.text || "").slice(0, 140))}</span></span><span class="badge">${ST2260[it.status] || it.status || "جديد"}</span><span class="muted">${it.at ? fmtDate(it.at) : (it._at ? fmtDate(it._at) : "")}</span></div>`).join("") : "<p class='muted'>الصندوق فارغ — روبوت المزامنة الاجتماعية (social_clients_sync) يسجل هنا كل تعليق/محادثة جديدة من القنوات المربوطة.</p>";
+}
+
+/* ============================================================
    الدخول والجلسة
    ============================================================ */
 function showView(id) {
@@ -2618,6 +2675,7 @@ function permTab(emp, id) {
     case "quality": return true;
     case "procedures": return true;
     case "social": return !!(emp.permissions && emp.permissions.system_account === "media_content_robot");
+    case "channels": return emp.id === 1 || emp.id === 2 || emp.id === 13 || emp.role === "reception" || emp.role === "sales" || !!(emp.permissions && emp.permissions.system_account === "media_content_robot");
     case "evalquality": return true;
     case "marketing": return emp.role === "reception" || emp.role === "sales";
     case "director": return false;
@@ -2651,6 +2709,7 @@ const TABS = [
   { id: "evalquality",   label: "تقييم نظام الجودة", show: () => canTab("evalquality") },
   { id: "marketing",     label: "مديرية التسويق", show: () => canTab("marketing") },
   { id: "social",        label: "السوشيال ميديا", show: () => canTab("social") },
+  { id: "channels",      label: "📱 قنوات التواصل", show: () => canTab("channels") },
   { id: "director",      label: "نشاط المدير", show: () => canTab("director") },
   { id: "owner",         label: "حساب المالك", show: () => canTab("owner") },
   { id: "blueprint",     label: "مخطط الوكالة", show: () => canTab("blueprint") },
@@ -2689,7 +2748,7 @@ function switchTab(id) {
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
   ({ home: () => { renderHome(); try { renderNotifications(); } catch (e) {} }, quality: renderQuality, procedures: renderProcedures, evalquality: renderEvalQuality, marketing: renderMarketing, social: renderSocial, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: () => { renderOffers(); try { renderTendersFeed(); } catch (e) {} },
      payments: () => { renderPayments(); try { renderCashbox(); } catch (e) {} try { renderSupplierPayments(); } catch (e) {} }, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
-     notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, training: renderTraining, admin: renderAdmin }[id] || (() => {}))()
+     channels: renderChannels2260, notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, training: renderTraining, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
   refreshNotifBadge();
 }
@@ -2836,7 +2895,7 @@ function renderClientsCards(list) {
       </div>
       <div class="rowline muted" style="margin-top:5px">
         <span class="ltr">📞 ${esc(c.phone)}</span>
-        <span>${CHANNEL_LABEL[c.channel] || ""}</span>
+        <span>${channelLabel2260(c.channel)}</span>
         <span>الاهتمام: <strong style="color:var(--text)">${esc(c.interest)}</strong></span>
       </div>
       ${c.trip_from ? `<div class="rowline muted" style="margin-top:3px"><span>تاريخ الطلب: من <span class="ltr">${esc(c.trip_from)}</span>${c.trip_to ? ` إلى <span class="ltr">${esc(c.trip_to)}</span>` : ""}</span></div>` : ""}
@@ -3007,7 +3066,7 @@ function renderClientsTable(list) {
       ${list.slice(0, clientsShownCount).map(c => `<tr data-crow="${c.id}" style="cursor:pointer">
         <td><strong>${esc(fullName(c))}</strong>${waReplyBadge(c)}</td>
         <td class="ltr">${esc(c.phone || "")}</td>
-        <td>${CHANNEL_LABEL[c.channel] || ""}</td>
+        <td>${channelLabel2260(c.channel)}</td>
         <td>${esc(c.interest || "")}</td>
         <td>${c.trip_from ? `<span class="ltr">${esc(c.trip_from)}${c.trip_to ? " / " + esc(c.trip_to) : ""}</span>` : "—"}</td>
         <td>${c.deal_buy != null ? fmt(c.deal_buy) : "—"}</td>
@@ -3053,7 +3112,7 @@ async function openClientDetail(c) {
     ${c.passport_id ? `<div class="rowline muted"><span>رقم الجواز / بطاقة التعريف: <span class="ltr">${esc(c.passport_id)}</span></span></div>` : ""}
     <div class="rowline muted"><span>الهاتف: <span class="ltr">${esc(c.phone || "")}</span></span>
       ${c.phone ? `<span><a class="btn small green" target="_blank" rel="noopener" href="${waClientLink(c)}">واتساب</a> <a class="btn small secondary" href="tel:${esc((c.phone || "").replace(/\s/g, ""))}">اتصال</a></span>` : ""}</div>
-    <div class="rowline muted"><span>القناة: ${CHANNEL_LABEL[c.channel] || ""}</span><span>النوع: ${CLIENT_TYPE_LABEL[c.client_type] || "فردي"}</span><span>التصنيف: ${PRIORITY_LABEL[c.priority] || ""}</span></div>
+    <div class="rowline muted"><span>القناة: ${channelLabel2260(c.channel)}</span><span>النوع: ${CLIENT_TYPE_LABEL[c.client_type] || "فردي"}</span><span>التصنيف: ${PRIORITY_LABEL[c.priority] || ""}</span></div>
     <div class="rowline muted"><span>الاهتمام: <strong style="color:var(--text)">${esc(c.interest || "")}</strong></span><span>المتابعة: ${FOLLOW_LABEL[c.follow_status] || ""}</span></div>
     ${c.trip_from ? `<div class="rowline muted"><span>تاريخ الطلب: من <span class="ltr">${esc(c.trip_from)}</span>${c.trip_to ? ` إلى <span class="ltr">${esc(c.trip_to)}</span>` : ""}</span></div>` : ""}
     ${c.deal_buy != null || c.deal_sell != null ? `<div class="rowline muted"><span>مبلغ الشراء: ${c.deal_buy != null ? fmt(c.deal_buy) : "—"}</span><span>مبلغ البيع: ${c.deal_sell != null ? fmt(c.deal_sell) : "—"}</span><span>الربح: ${c.deal_buy != null && c.deal_sell != null ? fmt(Number(c.deal_sell) - Number(c.deal_buy)) : "—"}</span></div>` : ""}
