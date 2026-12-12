@@ -622,6 +622,11 @@ nav.tabs button.active{
       <h3 style="margin:16px 0 8px">📥 صندوق الوارد الاجتماعي — آخر التعليقات والمحادثات المسجلة</h3>
       <div id="channels-inbox"><p class="muted">جارٍ التحميل…</p></div>
     </section>
+    <section id="tab-robots" class="tabview hidden">
+      <h2 class="viewtitle">🤖 مدير الروبوتات</h2>
+      <p class="muted">حارس آلي يفحص كل روبوتات الوكالة كل 15 دقيقة (أمر المدير 2026-12-12): حتى روبوت ما يبقى متوقف بصمت — التوقف الجديد يوصل المدير بإشعار فوري في المنصة مع السبب والإصلاح السريع، والإصلاحات الآمنة الموجودة تتنفذ وحدها. الحالة هنا هي آخر فحص سجّلو الحارس (robots_manager).</p>
+      <div id="robots-body"><p class="muted">جارٍ التحميل…</p></div>
+    </section>
     <section id="tab-director" class="tabview hidden">
       <h2 class="viewtitle">📋 نشاط المدير</h2>
       <p class="muted">تقييم نشاط المدير العام بنفس قواعد الإيزو اللي تطبق على الفريق: أرقام حية من المنصة (واش خلق، واش عندو، واش جاوب)، سجل الإبداعات والأنظمة اللي بناها، وشبكة التقييم /100 — تتحدث وحدها مع كل فتح. (قسم خاص بالمدير فقط)</p>
@@ -2247,7 +2252,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261212-2260";
+const BUILD_ID = "20261212-2270";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2561,6 +2566,33 @@ async function renderChannels2260() {
 }
 
 /* ============================================================
+   2270-ROBOT-MANAGER — مدير الروبوتات (أمر صابر 2026-12-12):
+   الحارس الخارجي robots_manager.py يصنّف كل الروبوتات كل 15د
+   (يعمل/متدهور/متوقف + آخر نجاح + السبب والإصلاح) ويكتب آخر
+   تصنيف في activity_log بقناة "robots" ومحور
+   ROBOT-MANAGER-STATE — ما كاش جدول جديد (نفس نمط 2260).
+   هذا القسم يعرض آخر سطر: المتوقفة أولاً ثم المتدهورة.
+   ============================================================ */
+async function renderRobots2270() {
+  const body = $("#robots-body");
+  if (!body) return;
+  let rows = [];
+  try { rows = await apiGet("activity_log?select=id,created_at,activity&axis=eq.ROBOT-MANAGER-STATE&order=created_at.desc&limit=1") || []; } catch (e) { rows = []; }
+  if (!rows.length) { body.innerHTML = "<p class='muted'>ما كاش تقرير بعد — الحارس يخدم كل 15 دقيقة وأول تصنيف يظهر هنا.</p>"; return; }
+  let st = {};
+  try { st = JSON.parse(rows[0].activity || "{}"); } catch (e) { st = {}; }
+  const robots = (st.robots || []).slice();
+  const PILL2270 = { OK: '<span class="badge b-ok">يعمل</span>', DEGRADED: '<span class="badge b-warn">متدهور</span>', STOPPED: '<span class="badge b-canc">متوقف</span>' };
+  const ORD2270 = { STOPPED: 0, DEGRADED: 1, OK: 2 };
+  robots.sort((a, b) => (ORD2270[a.status] ?? 3) - (ORD2270[b.status] ?? 3));
+  const c = st.counts || {};
+  let h = `<p class="muted">آخر فحص: ${esc(st.generated_at || (rows[0].created_at ? fmtDate(rows[0].created_at) : ""))} — ✅ يعمل: ${c.OK ?? 0} · 🟡 متدهور: ${c.DEGRADED ?? 0} · 🔴 متوقف: ${c.STOPPED ?? 0} · المجموع: ${robots.length}</p>`;
+  h += robots.map(r => `<div class="rowline"><span>${PILL2270[r.status] || esc(r.status || "")}</span><span class="grow"><strong>${esc(r.name || r.id || "")}</strong>${r.status !== "OK" && r.cause ? `<br><span class="muted">السبب: ${esc(r.cause)}</span>` : ""}${r.status !== "OK" && r.fix ? `<br><span class="muted">الإصلاح السريع: ${esc(r.fix)}</span>` : ""}${r.note ? `<br><span class="muted">${esc(r.note)}</span>` : ""}</span><span class="muted">آخر نجاح: ${esc(r.last_success || "—")}</span></div>`).join("");
+  if ((st.repaired || []).length) h += `<p class="muted">🔧 إصلاحات تلقائية في آخر فحص: ${st.repaired.map(x => esc(x.action || "")).join(" · ")}</p>`;
+  body.innerHTML = h;
+}
+
+/* ============================================================
    الدخول والجلسة
    ============================================================ */
 function showView(id) {
@@ -2676,6 +2708,7 @@ function permTab(emp, id) {
     case "procedures": return true;
     case "social": return !!(emp.permissions && emp.permissions.system_account === "media_content_robot");
     case "channels": return emp.id === 1 || emp.id === 2 || emp.id === 13 || emp.role === "reception" || emp.role === "sales" || !!(emp.permissions && emp.permissions.system_account === "media_content_robot");
+    case "robots": return emp.id === 1; /* 2270-ROBOT-MANAGER: المدير برك (والـ manager من القاعدة العامة) */
     case "evalquality": return true;
     case "marketing": return emp.role === "reception" || emp.role === "sales";
     case "director": return false;
@@ -2710,6 +2743,7 @@ const TABS = [
   { id: "marketing",     label: "مديرية التسويق", show: () => canTab("marketing") },
   { id: "social",        label: "السوشيال ميديا", show: () => canTab("social") },
   { id: "channels",      label: "📱 قنوات التواصل", show: () => canTab("channels") },
+  { id: "robots",        label: "🤖 مدير الروبوتات", show: () => canTab("robots") },
   { id: "director",      label: "نشاط المدير", show: () => canTab("director") },
   { id: "owner",         label: "حساب المالك", show: () => canTab("owner") },
   { id: "blueprint",     label: "مخطط الوكالة", show: () => canTab("blueprint") },
@@ -2748,7 +2782,7 @@ function switchTab(id) {
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
   ({ home: () => { renderHome(); try { renderNotifications(); } catch (e) {} }, quality: renderQuality, procedures: renderProcedures, evalquality: renderEvalQuality, marketing: renderMarketing, social: renderSocial, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: () => { renderOffers(); try { renderTendersFeed(); } catch (e) {} },
      payments: () => { renderPayments(); try { renderCashbox(); } catch (e) {} try { renderSupplierPayments(); } catch (e) {} }, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
-     channels: renderChannels2260, notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, training: renderTraining, admin: renderAdmin }[id] || (() => {}))()
+     channels: renderChannels2260, robots: renderRobots2270, notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, training: renderTraining, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
   refreshNotifBadge();
 }
