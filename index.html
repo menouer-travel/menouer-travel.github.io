@@ -2236,7 +2236,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261212-2240";
+const BUILD_ID = "20261212-2250";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -8200,6 +8200,127 @@ function trUnifiedList(results, title, withBtn, corr) {
     + ((corr && corr.length) ? `<details style="margin-top:10px;border:1px solid var(--border);border-radius:10px;padding:8px 10px"><summary style="cursor:pointer;font-weight:800">🔧 التصحيحات — الخطأ والبديل الأحسن منه (${corr.length})</summary><div style="margin-top:8px">` + corr.map(c => `<div class="rowline"><span class="grow"><strong>${esc(c.t || "")}</strong><br><span style="color:var(--canc,#c0392b)">❌ الخطأ: ${esc(c.err || "")}</span><br><span style="color:var(--ok,#1d9e75)">✅ البديل الأحسن: ${esc(c.alt || "")}</span></span></div>`).join("") + "</div></details>" : "")
     + "</div>";
 }
+/* ============================================================
+   2250-REAL-PATH — مسار التكوين الحقيقي (قرار صابر 2026-12-12 13:24):
+   بعد مسار التعلّم الموجَّه (تمارين المحاكاة)، المتربصة تبدأ مساراً
+   حقيقياً مع زبائن حقيقيين بأربع مراحل متسلسلة. كل عدّاد يتحسب من
+   بيانات المنصة نفسها (نفس الجداول اللي يخدم بيها الفريق كامل) —
+   ما كاش سجل موازٍ وما كاش أرقام تنكتب باليد:
+   1) الاستقبال (30): clients.created_by_id = المتربصة، أي قناة.
+      استمارة الزبون هي طريق الإنشاء الوحيد في الواجهة وهي تحط
+      created_by_id = me.id آلياً عند الإنشاء ⇒ التسجيل من حسابها
+      يتحسب لها مباشرة. (ما كاش سطور تسجيل زبون في activity_log
+      أصلاً — الإنشاء ما يكتبش في سجل النشاط.)
+   2) الردود (50): زبائن متميزون (بلا تكرار) من:
+      أ) contact_log تاعها بـ kind في (msg_replied, msg_sent) —
+         أزرار «تسجيل التواصل» في صفحة الزبون؛
+      ب) followup_questions المرتبطة بزبون (client_id موجود) وهي
+         جاوبت عليهم (employee_id = هي، answer موجودة) — باستثناء
+         التسكير الآلي «[آلي] » تاع 2170 (تسجل بتواصل آخر، وتتحسب
+         من contact_log إذا كانت هي صاحبتو).
+      kind = call_in ما يتحسبش (مكالمة واردة = الزبون اتصل، ماشي ردها).
+   3) التواصل الاجتماعي (100): clients تاوعها (created_by_id) بقناة
+      facebook/instagram/tiktok (قيم قنوات استمارة الزبون). ما كاش
+      سجل رسائل اجتماعية لكل رسالة في المنصة ⇒ تسجيل صاحب الرسالة
+      كزبون هو الجزء القابل للتحقق، وهو العدّاد.
+   4) الإشهارات (5): offers.created_by_id = المتربصة و active = true
+      (العرض النشط يدخل خط نشر روبوت التواصل اليومي من العروض
+      النشطة). قياسات الوصول/التفاعل/المحادثات ما تتسجلش في قاعدة
+      المنصة حالياً (ما كاش جدول منشورات ولا حقول نشر في offers)
+      ⇒ النتيجة تتعرض «النتيجة تُسجل عند توفرها من روبوت النشر»
+      وما يتخترع حتى رقم.
+   الفتح متسلسل: مرحلة N+1 تبان مقفلة حتى تكمل N. عند إكمال مرحلة:
+   علامة مرة وحدة في activity_log (axis = 'FORMREAL-<empId>'، نفس
+   نمط FORMUNLOCK) + إشعار للمدرب (13) والمدير (1) وللمتربصة؛
+   وإكمال المسار كامل يبعث إشعار 🏁. العدّادات تتحسب عند فتح
+   الصفحة من Supabase مباشرة — بلا جداول جديدة وبلا cron.
+   ============================================================ */
+const TR_REAL_STAGES_2250 = [
+  { key: "reception", icon: "🤝", label: "استقبال الزبائن وتسجيلهم في المنصة", short: "استقبال الزبائن", target: 30,
+    rule: "العدّاد: كل زبون تسجلو بنفسك في المنصة من استمارة الزبون — يتحسب آلياً من سجل الزبائن (المنشئ = حسابك، أي قناة)." },
+  { key: "replies", icon: "💬", label: "الرد على الزبائن وتسجيل الردود في المنصة", short: "الرد على الزبائن", target: 50,
+    rule: "العدّاد: زبائن متميزون رديتي عليهم وتسجل الرد في المنصة — من أزرار «تسجيل التواصل» في صفحة الزبون (رسالة مرسلة / رد على رسالة) ولا من جوابك على سؤال متابعة خاص بالزبون. كل زبون يتحسب مرة وحدة." },
+  { key: "social", icon: "📱", label: "الرد على رسائل التواصل الاجتماعي وتسجيل أصحابها زبائن في المنصة", short: "رسائل التواصل الاجتماعي", target: 100,
+    rule: "العدّاد: كل صاحب رسالة في فيسبوك / إنستغرام / تيك توك تردي عليه وتسجليه زبوناً في المنصة بقناتو الحقيقية — التسجيل في المنصة هو الدليل القابل للتحقق." },
+  { key: "ads", icon: "📣", label: "إنشاء إشهارات مباشرة لمنتوجات على التواصل الاجتماعي", short: "الإشهارات المباشرة", target: 5,
+    rule: "العدّاد: عروض تنشئيها بنفسك في «عروض الوكالة» وتبقى نشطة — العرض النشط يدخل خط النشر اليومي على التواصل الاجتماعي. نتيجة كل إشهار تتعرض كي تتسجل من روبوت النشر." }
+];
+async function trRealLoad2250(empId) {
+  const out = { stages: {}, ads: [] };
+  const mine = await apiGet("clients?select=id,channel&created_by_id=eq." + empId + "&limit=1000").catch(() => []) || [];
+  out.stages.reception = mine.length;
+  out.stages.social = mine.filter(c => ["facebook", "instagram", "tiktok"].includes(c.channel)).length;
+  const cset = new Set();
+  const logs = await apiGet("contact_log?select=client_id&employee_id=eq." + empId + "&kind=in.(msg_replied,msg_sent)&limit=1000").catch(() => []) || [];
+  logs.forEach(r => { if (r.client_id) cset.add(r.client_id); });
+  const qs = await apiGet("followup_questions?select=client_id,answer&employee_id=eq." + empId + "&client_id=not.is.null&answer=not.is.null&limit=1000").catch(() => []) || [];
+  qs.forEach(q => { if (q.client_id && q.answer && !String(q.answer).startsWith(MT2170_AUTO_PREFIX)) cset.add(q.client_id); });
+  out.stages.replies = cset.size;
+  const ads = await apiGet("offers?select=id,title,category,created_at,active,sell_price,dates_text&created_by_id=eq." + empId + "&order=created_at.desc&limit=100").catch(() => []) || [];
+  out.ads = ads;
+  out.stages.ads = ads.filter(o => o.active).length;
+  return out;
+}
+function trRealDone2250(data) { return TR_REAL_STAGES_2250.map(s => (data.stages[s.key] || 0) >= s.target); }
+async function trRealNotify2250(empId, empName, data) {
+  try {
+    const dones = trRealDone2250(data);
+    const rows = await apiGet("activity_log?select=id,activity&axis=eq." + encodeURIComponent("FORMREAL-" + empId) + "&order=id.asc&limit=50").catch(() => []) || [];
+    const seen = new Set(rows.map(r => { try { return JSON.parse(r.activity).stage || ""; } catch (e) { return ""; } }));
+    const mark = async stageKey => {
+      await apiPost("activity_log", { log_date: new Date().toISOString().slice(0, 10), axis: "FORMREAL-" + empId, activity: JSON.stringify({ type: "real-stage-done", stage: stageKey, at: new Date().toISOString() }), party: null, channel: "training", result: "real-stage-done", next_step: null, created_by: me ? me.id : null });
+      seen.add(stageKey);
+    };
+    for (let i = 0; i < TR_REAL_STAGES_2250.length; i++) {
+      if (!dones[i]) break;
+      const st = TR_REAL_STAGES_2250[i];
+      if (seen.has(st.key)) continue;
+      await mark(st.key);
+      const done = data.stages[st.key] || 0;
+      if (i < TR_REAL_STAGES_2250.length - 1) {
+        try { await notify([13, 1], "training", "🌍 " + (empName || "المتربصة") + " كمّلت مرحلة " + st.short + " من مسار التكوين الحقيقي (" + done + "/" + st.target + ") — تفتحت لها المرحلة الموالية: " + TR_REAL_STAGES_2250[i + 1].short + ".", null, null); } catch (e) {}
+        try { await notify([empId], "training", "🎉 مبروك! كمّلتي مرحلة " + st.short + " من مسار التكوين الحقيقي (" + done + "/" + st.target + ") — تفتحت لك المرحلة الموالية: " + TR_REAL_STAGES_2250[i + 1].label + ".", null, null); } catch (e) {}
+      }
+    }
+    if (dones.every(Boolean) && !seen.has("ALL")) {
+      await mark("ALL");
+      try { await notify([13, 1], "training", "🏁 " + (empName || "المتربصة") + " كمّلت مسار التكوين الحقيقي كاملاً (استقبال 30 + ردود 50 + تواصل اجتماعي 100 + إشهارات 5).", null, null); } catch (e) {}
+      try { await notify([empId], "training", "🏁 مبروك! كمّلتي مسار التكوين الحقيقي كاملاً — الأربع مراحل كاملة. راكي جاهزة للعمل الحقيقي مع الزبائن.", null, null); } catch (e) {}
+    }
+  } catch (e) { /* إشعارات المسار الحقيقي ما توقفش عرض الصفحة */ }
+}
+function trRealPathHtml2250(data, empName, isSelf) {
+  const dones = trRealDone2250(data);
+  const allDone = dones.every(Boolean);
+  let h = `<div class="card" style="border:2px solid var(--accent,#2563eb)"><h3>🌍 مسار التكوين الحقيقي — مع زبائن حقيقيين${allDone ? " 🏁" : ""}</h3>
+  <p class="muted">بعد مسار التعلّم الموجَّه (تمارين المحاكاة) يبدأ العمل الحقيقي مع زبائن حقيقيين: أربع مراحل متسلسلة، وكل عدّاد يتحسب آلياً من بيانات المنصة نفسها — ما كاش أرقام تنكتب باليد.</p>`;
+  TR_REAL_STAGES_2250.forEach((s, i) => {
+    const done = data.stages[s.key] || 0;
+    const locked = i > 0 && !dones[i - 1];
+    const pct = Math.min(100, Math.round(done / s.target * 100));
+    h += `<div style="border:1px solid var(--border,#e5e5e5);border-radius:10px;padding:10px 12px;margin:8px 0;${locked ? "opacity:.55" : ""}">
+      <div class="rowline"><span class="grow"><strong>${s.icon} المرحلة ${i + 1} — ${s.label}</strong></span>${dones[i] ? '<span class="badge b-ok">كمّلت ✔</span>' : locked ? '<span class="badge">مقفلة 🔒</span>' : '<span class="badge b-warn">جارية الآن</span>'}</div>
+      <div style="font-size:24px;font-weight:800;margin:4px 0">${done} <span class="muted" style="font-size:14px;font-weight:400">/ ${s.target}</span></div>
+      <div style="background:var(--border,#e5e5e5);border-radius:99px;height:12px;overflow:hidden"><div style="height:100%;width:${pct}%;background:var(--ok,#1d9e75)"></div></div>
+      <p class="muted" style="margin:6px 0 0">${locked ? "🔒 هذي المرحلة تتفتح كي تكمل المرحلة اللي قبلها. " : ""}${s.rule}</p>
+    </div>`;
+  });
+  if (data.ads && data.ads.length) {
+    h += `<h3 style="margin-top:12px">📣 إشهاراتي — التفاصيل والنتائج المسجلة</h3>
+    <table class="btable"><tr><th>الإشهار (العرض)</th><th>تاريخ الإنشاء</th><th>الحالة</th><th>النتائج المسجلة</th><th>تقييم النجاح</th></tr>${data.ads.map(o => `<tr>
+      <td><strong>${esc(o.title || "")}</strong>${o.category ? `<br><span class="muted">${esc(o.category)}</span>` : ""}${o.sell_price != null ? `<br><span class="muted">سعر البيع: ${fmt(o.sell_price)}</span>` : ""}</td>
+      <td>${esc(fmtDate(o.created_at))}</td>
+      <td>${o.active ? '<span class="badge b-conf">نشط — منشور</span>' : '<span class="badge b-warn">غير نشط — مسودة</span>'}</td>
+      <td><span class="muted">النتيجة تُسجل عند توفرها من روبوت النشر</span></td>
+      <td>${o.active ? '<span class="badge b-int">منشور — بانتظار النتائج</span>' : '<span class="badge">ما يتحسبش — فعّليه أولاً</span>'}</td>
+    </tr>`).join("")}</table>`;
+  } else {
+    h += `<p class="muted" style="margin-top:10px">📣 ما زال ما كاين حتى إشهار مسجل — المرحلة الرابعة تبدأ بإنشاء عروضك في «عروض الوكالة» وتفعيلها.</p>`;
+  }
+  h += `<p class="muted" style="margin-top:8px">📏 تقييم نجاح الإشهارات: الإشهار النشط يُعد منشوراً (يدخل النشر اليومي على التواصل الاجتماعي من العروض النشطة). قياسات الوصول والتفاعل والمحادثات ما تتسجلش حالياً في قاعدة المنصة — لذا التقييم الكمي للنجاح يبقى «بانتظار النتائج» وما يتخترع حتى رقم.</p>`;
+  h += "</div>";
+  return h;
+}
 async function renderHomeTraineeCard() {
   /* بناء 2120 — طلب صابر 2026-12-10: بطاقة المتربصة ما تكونش في رئيسية
      المدير؛ بلاصتها عند مدير التكوين (13) + تبويب التكوين. */
@@ -8222,6 +8343,8 @@ async function renderTraineeHome() {
   let total = 0, doneAll = 0;
   for (const k of Object.keys(TR_TRACKS)) { const exs = trExercises(k); total += exs.length; const ds = new Set(results.filter(r => r.track === k && r.status !== "ko").map(r => r.ex)); doneAll += exs.filter(e => ds.has(e.n)).length; }
   const pts = results.filter(r => r.status === "ok").reduce((s, r) => s + (r.final || 0), 0);
+  /*2250-REAL-PATH*/ const real2250 = await trRealLoad2250(me.id);
+  await trRealNotify2250(me.id, me.name, real2250);
   box.innerHTML = `<div class="card" style="text-align:center">
     <div style="font-size:34px">🎓</div>
     <h3 style="margin:4px 0">مرحباً ${esc(me.name)} — هذا حساب التربص تاعك</h3>
@@ -8231,7 +8354,7 @@ async function renderTraineeHome() {
     <button class="btn green" type="button" onclick="switchTab('training')">▶️ ابدأ / كمل التكوين</button>
     ${myUnread ? `<div style="margin-top:10px"><button class="btn" type="button" style="background:var(--red);color:#fff;font-size:15px" onclick="switchTab('notifications')">🔔 عندك ${myUnread} إشعارات جديدة — اضغطي باش تشوفيهم</button></div>` : ""}
     ${perms.clients_stage ? "<p style='margin-top:8px'>🤝 مرحلة استقبال الزبائن مفعلة لك — تلقاها في تبويب «الزبائن».</p>" : ""}
-  </div>` + trStageMap(results, perms) + trAdvanceCard(results, !trTrackDone(results, "vol") ? "vol" : !trTrackDone(results, "hotel") ? "hotel" : "prog") + trUnifiedList(results, "📋 قائمتي الموحدة — وين وصلت ووين غلطت", true, corr);
+  </div>` + trStageMap(results, perms) + trAdvanceCard(results, !trTrackDone(results, "vol") ? "vol" : !trTrackDone(results, "hotel") ? "hotel" : "prog") + trUnifiedList(results, "📋 قائمتي الموحدة — وين وصلت ووين غلطت", true, corr) + trRealPathHtml2250(real2250, me.name, true);
 }
 async function renderTraining() {
   const box = $("#training-body"); if (!box) return;
@@ -8255,6 +8378,7 @@ async function renderTraining() {
       } catch (e) {}
     }
     html += trStageMap(results, myPerms) + trAdvanceCard(results, track);
+    if (isTrainee) { const real2250 = await trRealLoad2250(me.id); await trRealNotify2250(me.id, me.name, real2250); html += trRealPathHtml2250(real2250, me.name, true); }
     // عداد حي: المنجز والباقي في هذا المسار + سجل تماريني
     {
       const all = trExercises(track);
@@ -8486,6 +8610,7 @@ async function renderTraining() {
           else if (allDone) h += `<div class="note">🎓 كمل مسار التذاكر كاملاً — يقدر يبدأ مرحلة استقبال الزبائن الحقيقيين. <button class="btn small green" type="button" id="tr-clients-btn">🤝 تفعيل مرحلة الزبائن</button></div>`;
           else h += "<p class='muted'>🤝 مرحلة استقبال الزبائن تتفتح بعد إكمال مسار التذاكر كاملاً.</p>";
         }
+        if (emp && (emp.permissions || {}).training_trainee) { /*2250-REAL-PATH*/ const real2250 = await trRealLoad2250(eid); await trRealNotify2250(eid, emp.name, real2250); h += trRealPathHtml2250(real2250, emp.name, false); }
         h += trPaperCard(paper, "📁 الأعمال الورقية الموثقة — " + (emp ? esc(emp.name) : ""));
         h += trUnifiedList(res, "📋 تمارين المتربصة وتعليقات التصحيح — " + (emp ? esc(emp.name) : ""), false, []);
         h += pend.length ? pend.map(r => `<div class="rowline"><span class="grow"><strong>${TR_TRACKS[r.track].label} — تمرين ${r.ex}</strong> (مستوى ${r.lvl}) — سعر: ${fmt(r.price || 0)} دج · ${esc(r.dur || "")} · ${r.stops} · ${esc(r.bag || "")} · الوقت: ${r.mins} د<br><span class="muted">${esc(r.note || "")}</span>${r.fileUrl ? `<br><a href="${r.fileUrl}" target="_blank" rel="noopener">📎 مطبوعة الحجز المرفقة — قيّم عليها</a>` : ""}<br><span class="muted">آلي: ${r.auto}/10 (خطوات ${r.stepsScore} + سرعة ${r.speedScore})${(r.problems || []).length ? " · ⚠️ " + r.problems.join(" · ") : ""}</span>${trCommentHtml(r)}</span><span><button class="btn small green" type="button" data-tr-ok="${r.rowId}">✅ صحيح (10)</button> <button class="btn small" type="button" data-tr-mid="${r.rowId}">🟡 متوسط (5)</button> <button class="btn small red" type="button" data-tr-ko="${r.rowId}">🔴 خطأ جسيم</button></span></div>`).join("") : "<p class='muted'>لا توجد تمارين معلقة لهذا المتدرب.</p>";
