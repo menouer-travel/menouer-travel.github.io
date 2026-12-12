@@ -2236,7 +2236,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261212-2230";
+const BUILD_ID = "20261212-2240";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -8012,20 +8012,17 @@ function trExercises(track) {
   window._trEx[track] = ex; return ex;
 }
 /* بناء 2150 — طلب صابر 2026-12-10 13:26: الانتقال بين مستويات/مراحل التربص
-   داخل المنصة نفسها. سجلات الفتح في activity_log بسطور axis = 'FORMUNLOCK-<empId>'.
-   2230-TRAINER-UNLOCK — قاعدة صابر 2026-12-12 (تلغي الفتح الآلي تاع 2150):
-   فتح المستوى الموالي ولّى فعل يدوي تاع مدير التكوين (13) من أزرار الفتح في
-   صفحة متابعة التكوين (source = "trainer")؛ تحقق بوابة الجودة وحدو ما يقدّمش
-   المتربصة — يبعث غير إشعار مرة وحدة لمدير التكوين والمدير والمتربصة (علامة
-   axis = 'FORMNOTE-<empId>') ويبقى المستوى «بانتظار فتح مدير التكوين» حتى
-   يتسجل الفتح. سجلات director/auto التاريخية تبقى صالحة كيما راهي. */
+   يمشي أوتوماتيك داخل المنصة نفسها. سجلات الفتح في activity_log بسطور
+   axis = 'FORMUNLOCK-<empId>' (auto عند تحقق بوابة الجودة، ولا director
+   بمصادقة مدير صريحة مسجلة). تصحيح المدرب وredo ما يتلغاوش: المدرب يقيّم
+   التمارين، والمنصة وحدها تفتح اللي بعدها وتشعر المتربص والمدرب والمدير مرة وحدة.
+   2240-AUTO-UNLOCK-BACK — قرار صابر 2026-12-12 13:19 (يلغي قاعدة 2230):
+   رجوع الفتح الأوتوماتيكي كيما كان في 2220؛ أزرار فتح مدير التكوين تاع 2230
+   (trOpenButtons2230, source = "trainer") تبقى كتجاوز يدوي برك — إذا سبق الفتح
+   الآلي يبان الزر ✔ معطّل، والضغط اليدوي يبقى يسجل فتح trainer ويشعر المتربصة. */
 async function trLoadUnlocks(empId) {
   const rows = await apiGet("activity_log?select=id,activity,created_at&axis=eq." + encodeURIComponent("FORMUNLOCK-" + empId) + "&order=id.asc&limit=200").catch(() => []) || [];
   return rows.map(r => { let j = {}; try { j = JSON.parse(r.activity); } catch (e) {} return { rowId: r.id, created_at: r.created_at, ...j }; }).filter(u => u.track && u.lvl);
-}
-/*2230-TRAINER-UNLOCK*/ async function trLoadGateNotes(empId) {
-  const rows = await apiGet("activity_log?select=id,activity,created_at&axis=eq." + encodeURIComponent("FORMNOTE-" + empId) + "&order=id.asc&limit=200").catch(() => []) || [];
-  return rows.map(r => { let j = {}; try { j = JSON.parse(r.activity); } catch (e) {} return { rowId: r.id, created_at: r.created_at, ...j }; }).filter(u => u.type === "level-gate-notice" && u.track && u.lvl);
 }
 /*2230-TRAINER-UNLOCK*/ function trUnlockBadge(st) {
   if (st.unlock) {
@@ -8033,7 +8030,7 @@ async function trLoadUnlocks(empId) {
     if (st.unlock.source === "director" && !st.gatePassed) return { cls: "b-ok", txt: "مصادقة المدير ✔" };
     return { cls: "b-ok", txt: "ناجح ✔" };
   }
-  if (st.gatePassed) return { cls: "b-warn", txt: "البوابة متحققة ✔ — بانتظار فتح مدير التكوين" };
+  if (st.gatePassed) return { cls: "b-ok", txt: "ناجح ✔" }; // 2240-AUTO-UNLOCK-BACK: البوابة المتحققة = ناجح، والفتح الآلي يكتب سجل auto وحدو
   return null;
 }
 /*2230-TRAINER-UNLOCK*/ function trOpenButtons2230(results, track) {
@@ -8072,37 +8069,37 @@ function trLevelState(results, track, lvl) {
   return { done: val.length, total, need, gate: T.gate[lvl], avg, submitted: rows.length,
     pending: rows.filter(r => r.status === "pending").length,
     ko: rows.filter(r => r.status === "ko").length,
-    gatePassed, unlock, passed: !!unlock }; // 2230-TRAINER-UNLOCK: التقديم بالفتح المسجل برك — البوابة وحدها ما تقدّمش
+    gatePassed, unlock, passed: gatePassed || !!unlock };
 }
-/*2230-TRAINER-UNLOCK*/ async function trAutoAdvance(emp, results) {
-  // 2230: ما عادش فتح آلي. عند تحقق بوابة مستوى بلا فتح مسجل: إشعار مرة وحدة
-  // (علامة FORMNOTE تمنع التكرار) لمدير التكوين والمدير والمتربصة، والفتح يدوي.
+/*2240-AUTO-UNLOCK-BACK*/ async function trAutoAdvance(emp, results) {
   if (!emp || !emp.id) return results;
   try {
     results.unlocks = await trLoadUnlocks(emp.id);
-    const notes = await trLoadGateNotes(emp.id);
     for (const track of Object.keys(TR_TRACKS)) {
       const T = TR_TRACKS[track];
       for (let lvl = 1; lvl <= T.levels; lvl++) {
         const st = trLevelState(results, track, lvl);
+        if (!st.passed) break;
         if (!st.gatePassed || st.unlock) continue;
-        if (notes.some(n => n.track === track && Number(n.lvl) === lvl)) continue;
-        const rec = { type: "level-gate-notice", track, lvl, at: new Date().toISOString() };
-        await apiPost("activity_log", { log_date: new Date().toISOString().slice(0, 10), axis: "FORMNOTE-" + emp.id, activity: JSON.stringify(rec), party: null, channel: "training", result: "gate-notice", next_step: "فتح مدير التكوين للمستوى الموالي في " + T.label, created_by: emp.id });
-        notes.push(rec);
-        const msgM = "🎓 " + (emp.name || "المتربصة") + " كمّلت بوابة المستوى " + lvl + " في " + T.label + " (" + st.done + "/" + st.total + " مؤكد، المعدل " + st.avg.toFixed(1) + "/20) — افتح لها المستوى الموالي من أزرار الفتح في صفحة متابعة التكوين.";
-        try { await apiPost("notifications", [13, 1].map(id => ({ employee_id: id, type: "training", message: msgM, booking_id: null, client_id: null }))); } catch (e) {}
-        const msgT = "🎓 كمّلتي بوابة المستوى " + lvl + " في " + T.label + " — المستوى الموالي يفتحو لك مدير التكوين بعد التصحيح.";
-        try { await apiPost("notifications", [{ employee_id: emp.id, type: "training", message: msgT, booking_id: null, client_id: null }]); } catch (e) {}
+        const opens = lvl < T.levels ? ("المستوى " + (lvl + 1) + " في " + T.label)
+          : track === "vol" ? "مرحلة الفنادق" : track === "hotel" ? "مرحلة البرامج والرحلات" : "مرحلة استقبال الزبائن";
+        const rec = { type: "level-unlock", track, lvl, opens, source: "auto", at: new Date().toISOString(),
+          evidence: { ok: st.done, total: st.total, need: st.need, avg: Math.round(st.avg * 10) / 10, gate: st.gate, pending: st.pending, ko: st.ko },
+          note: "فتح أوتوماتيكي من المنصة عند تحقق بوابة الجودة المسجلة — بلا تدخل في الفتح." };
+        await apiPost("activity_log", { log_date: new Date().toISOString().slice(0, 10), axis: "FORMUNLOCK-" + emp.id, activity: JSON.stringify(rec), party: null, channel: "training", result: "auto-unlock", next_step: opens, created_by: emp.id });
+        results.unlocks.push(rec);
+        const msg = "🎓 انتقال أوتوماتيكي في التربص: " + (emp.name || "") + " كملت المستوى " + lvl + " في " + T.label + " (" + st.done + "/" + st.total + " مؤكد، المعدل " + st.avg.toFixed(1) + "/20) — تفتحت لها " + opens + " وحدها من المنصة.";
+        const ids = [...new Set([emp.id, 13, 1])];
+        try { await apiPost("notifications", ids.map(id => ({ employee_id: id, type: "training", message: msg, booking_id: null, client_id: null }))); } catch (e) {}
       }
     }
-  } catch (e) { /* إشعار البوابة ما يوقفش عرض التكوين */ }
+  } catch (e) { /* الفتح الأوتوماتيكي ما يوقفش عرض التكوين */ }
   return results;
 }
 function trAdvanceCard(results, track) {
   const T = TR_TRACKS[track]; const cur = trCurrentLevel(results, track);
   if (trTrackLocked(results, track)) return "";
-  if (cur > T.levels) return `<div class="card" style="border:2px solid var(--ok,#1d9e75)"><h3>✅ ${T.label} — كملتي المسار كامل</h3><p class="muted">المرحلة اللي بعدها يفتحها لك مدير التكوين بعد التصحيح.</p></div>`;
+  if (cur > T.levels) return `<div class="card" style="border:2px solid var(--ok,#1d9e75)"><h3>✅ ${T.label} — كملتي المسار كامل</h3><p class="muted">المرحلة اللي بعدها تتفتح أوتوماتيكياً من المنصة.</p></div>`;
   const st = trLevelState(results, track, cur);
   const prev = cur > 1 ? trLevelState(results, track, cur - 1) : null;
   const prevNote = prev && prev.unlock ? `<p class="muted">🔓 المستوى ${cur - 1} تجاوزتيه ${prev.unlock.source === "director" ? "بمصادقة المدير المسجلة" : prev.unlock.source === "auto" ? "بالفتح الأوتوماتيكي" : "بفتح مدير التكوين المسجل"} (${esc(String(prev.unlock.at || prev.unlock.created_at || "").slice(0, 10))})${prev.pending ? " — و" + prev.pending + " تمرين منو مازالو عند المدرب للتصحيح، والخطأ الجسيم يعاد" : ""}.</p>` : "";
@@ -8113,7 +8110,7 @@ function trAdvanceCard(results, track) {
   return `<div class="card" style="border:2px solid var(--accent,#2563eb)"><h3>🧭 راكي في: ${T.label} — المستوى ${cur} من ${T.levels}</h3>
     <div style="font-size:15px">📨 سلّمتي <strong>${st.submitted}/${st.total}</strong> · ✅ مؤكد <strong>${st.done}</strong> · 🟡 عند المدرب <strong>${st.pending}</strong> · 🔴 يعاد <strong>${st.ko}</strong> · ⭐ المعدل المؤكد <strong>${st.done ? st.avg.toFixed(1) : "—"}/20</strong></div>
     <div style="background:var(--border,#e5e5e5);border-radius:99px;height:14px;margin:8px 0;overflow:hidden"><div style="height:100%;width:${st.total ? Math.round(st.submitted / st.total * 100) : 0}%;background:var(--accent,#2563eb)"></div></div>
-    <p class="muted">🚀 الانتقال: كي يتأكد <strong>${st.need}/${st.total}</strong> على الأقل بمعدل <strong>${st.gate}/20</strong>، تتحقق بوابة العبور — ومدير التكوين يصحح ويفتح لك المستوى الموالي، وتوصلك إشعار كي يتفتح. ${left.length ? "اللي بقى للبوابة: " + left.join(" · ") + "." : ""}</p>${st.gatePassed && !st.unlock ? `<p class="muted">🎓 بوابة هذا المستوى تحققت ✔ — المستوى الموالي بانتظار فتح مدير التكوين بعد التصحيح.</p>` : ""}${prevNote}</div>`;
+    <p class="muted">🚀 الانتقال أوتوماتيكي: كي يتأكد <strong>${st.need}/${st.total}</strong> على الأقل بمعدل <strong>${st.gate}/20</strong>، المنصة تفتح اللي بعدو وحدها وتشعرك انت والمدرب والمدير — ما تستناي حتى واحد يفتحلك. ${left.length ? "اللي بقى للانتقال: " + left.join(" · ") + "." : ""}</p>${prevNote}</div>`;
 }
 function trCurrentLevel(results, track) { const T = TR_TRACKS[track]; for (let l = 1; l <= T.levels; l++) { if (!trLevelState(results, track, l).passed) return l; } return T.levels + 1; }
 function trTrackDone(results, track) { return trCurrentLevel(results, track) > TR_TRACKS[track].levels; }
@@ -8138,7 +8135,7 @@ function trStageMap(results, perms) {
       <div style="font-weight:700;font-size:13px">${s.label}</div>
       <div style="font-size:11px;opacity:.85">${s.sub}${s.done ? " — تمت ✔" : ""}</div></div>`;
   }).join('<div style="align-self:center;font-size:18px;opacity:.5">⬅</div>');
-  return `<div class="card"><h3>🗺️ مراحل التربص — مسار موجه</h3><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:stretch">${chips}</div><p class="muted">كل مرحلة يفتحها لك مدير التكوين كي تكمل اللي قبلها وتحقق بوابة العبور (التمارين + المعدل المطلوب).</p></div>`;
+  return `<div class="card"><h3>🗺️ مراحل التربص — مسار موجه</h3><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:stretch">${chips}</div><p class="muted">كل مرحلة تتفتح أوتوماتيكياً كي تكمل اللي قبلها وتحقق بوابة العبور (التمارين + المعدل المطلوب).</p></div>`;
 }
 function trTrackLocked(results, track) {
   if (track === "hotel") return !trTrackDone(results, "vol");
@@ -8228,7 +8225,7 @@ async function renderTraineeHome() {
   box.innerHTML = `<div class="card" style="text-align:center">
     <div style="font-size:34px">🎓</div>
     <h3 style="margin:4px 0">مرحباً ${esc(me.name)} — هذا حساب التربص تاعك</h3>
-    <p class="muted">🧭 هذا هو <strong>مسار التعلّم الموجَّه</strong> تاعك (Guided Learning Path): التذاكر ثم الفنادق ثم البرامج والرحلات ثم استقبال الزبائن — خطوة بخطوة، وكل مرحلة يفتحها لك مدير التكوين كي تكمل اللي قبلها وتجتاز بوابة العبور.</p>
+    <p class="muted">🧭 هذا هو <strong>مسار التعلّم الموجَّه</strong> تاعك (Guided Learning Path): التذاكر ثم الفنادق ثم البرامج والرحلات ثم استقبال الزبائن — خطوة بخطوة، وكل مرحلة تتفتح آلياً كي تكمل اللي قبلها وتجتاز بوابة العبور.</p>
     <div style="font-size:15px;margin:8px 0">🎯 أنجزت <strong>${doneAll}</strong> من <strong>${total}</strong> تمرين · ⭐ نقاطي المؤكدة: <strong>${pts}</strong></div>
     <div class="muted">⏳ بالإيقاع المطلوب (10 تمارين في اليوم): باقي لك حوالي <strong>${Math.ceil((total - doneAll) / 10)}</strong> يوم من التمارين باش تكملي المسارات الثلاثة وتوصلي لمرحلة استقبال الزبائن.</div>
     <button class="btn green" type="button" onclick="switchTab('training')">▶️ ابدأ / كمل التكوين</button>
@@ -8248,13 +8245,13 @@ async function renderTraining() {
   if (isTrainee || !isTrainer) {
     const results = await trAutoAdvance(me, await trLoadResults(me.id));
     const paper = await trLoadPaper(me.id);
-    // تفعيل مرحلة الزبائن عند إكمال كل المسارات (الإكمال ولّى مشروطاً بفتح مدير التكوين — 2230)
+    // فتح آلي لمرحلة الزبائن عند إكمال كل المسارات
     if (isTrainee && trTrackDone(results, "vol") && trTrackDone(results, "hotel") && trTrackDone(results, "prog") && !myPerms.clients_stage) {
       try {
         const np = { ...myPerms, clients_stage: true, tabs: { ...(myPerms.tabs || {}), clients: true }, clients_scope: "own" };
         await apiPatch("employees?id=eq." + me.id, { permissions: np });
         me.permissions = np; myPerms = np;
-        try { await notify([1, 13, 5], "training", "🏆 " + me.name + " أكمل كل مسارات التكوين بعد فتح مدير التكوين — تفعلت له مرحلة استقبال الزبائن.", null, null); } catch (e) {}
+        try { await notify([1, 13, 5], "training", "🏆 " + me.name + " أكمل كل مسارات التكوين — تفتحت له مرحلة استقبال الزبائن أوتوماتيكياً.", null, null); } catch (e) {}
       } catch (e) {}
     }
     html += trStageMap(results, myPerms) + trAdvanceCard(results, track);
@@ -8297,7 +8294,7 @@ async function renderTraining() {
     }
     html += "</div>";
     if (trTrackLocked(results, track)) {
-      html += "<div class='card'><p>🔒 هذا المسار مقفل — كمل المسار اللي قبلو في خريطة المراحل ويفتحو لك مدير التكوين بعد التصحيح.</p></div>";
+      html += "<div class='card'><p>🔒 هذا المسار مقفل — كمل المسار اللي قبلو في خريطة المراحل وهو يتفتح لك أوتوماتيكياً.</p></div>";
     } else if (cur <= T.levels) {
       const exs = trExercises(track).filter(e => e.lvl === cur);
       const doneNums = new Set(results.filter(r => r.track === track && r.lvl === cur && r.status !== "ko").map(r => r.ex));
@@ -8432,7 +8429,7 @@ async function renderTraining() {
           });
         }, 0);
       } else {
-        html += "<div class='card'><p>🎉 سلّمتي كل تمارين هذا المستوى — كي تتحقق بوابة الجودة يفتح لك مدير التكوين المستوى الموالي بعد التصحيح وتوصلك إشعار.</p></div>";
+        html += "<div class='card'><p>🎉 سلّمتي كل تمارين هذا المستوى — المدرب يصحح، وكي تتحقق بوابة الجودة المنصة تفتح المستوى الموالي وحدها أوتوماتيكياً وتشعرك.</p></div>";
       }
     } else {
       html += "<div class='card'><p>🏆 كملت هذا المسار كاملاً — مبروك!</p></div>";
