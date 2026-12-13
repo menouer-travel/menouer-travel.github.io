@@ -2252,7 +2252,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261213-2280";
+const BUILD_ID = "20261213-2290";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -5807,7 +5807,7 @@ async function renderMissionsAccounting(body) {
     try {
       const rows = await apiGet("bookings?select=*,clients(first_name,last_name,phone,interest,client_type,deal_sell,assigned_employee_id),payments(amount,cost,receipt_number,recorded_by_id,created_at,method)&client_id=eq." + cid + "&order=created_at.desc&limit=20") || [];
       const act = rows.filter(x => x.stage !== "cancelled");
-      const b = act.find(x => bookingState2190(x).code === "waiting_accounting") || act.find(x => !isFinal2190(x)) || act[0];
+      const b = act.find(x => bookingState2190(x).code === "waiting_accounting" && x.trip_date) || act.find(x => bookingState2190(x).code === "waiting_accounting") || act.find(x => !isFinal2190(x)) || act[0]; /* 2290: نفضلو الحجز اللي عندو تاريخ سفر (الحقيقي) على قشرة مكررة بلا تاريخ — درس LAKHDAR */
       if (!b) { toast("هاد الزبون ما عندوش حجز — لازم حجز أولا"); return; }
       if (!(cacheBookings || []).find(x => x.id === b.id)) cacheBookings.push(b);
       if (!(cacheClients || []).find(x => x.id === cid)) { const cr = await apiGet("clients?select=*&id=eq." + cid) || []; if (cr.length) { cacheClients = cacheClients || []; cacheClients.push(cr[0]); } }
