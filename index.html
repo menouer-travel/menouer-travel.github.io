@@ -2252,7 +2252,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261213-2320";
+const BUILD_ID = "20261213-2330";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3031,8 +3031,10 @@ async function renderSellerIcons() {
   const month = finDateStr(new Date()).slice(0, 7);
   const stats = {};
   sellers.forEach(s => { stats[s.id] = { all: { t: 0, p: 0, n: 0, c: 0 }, mon: { t: 0, p: 0, n: 0, c: 0 } }; });
+  const tot2330 = { all: { t: 0, p: 0, c: 0 }, mon: { t: 0, p: 0, c: 0 } }; /* 2330 — مجموع الوكالة */
   pays.forEach(p => {
     if (!realPay2200(p) || !p.bookings || p.bookings.stage === "cancelled") return; /* 2200 */
+    { const _tt = Number(p.amount) || 0, _tp = _tt - (Number(p.cost) || 0), _tc = Number(p.cost) || 0; tot2330.all.t += _tt; tot2330.all.p += _tp; tot2330.all.c += _tc; if (String(p.created_at).slice(0, 7) === month) { tot2330.mon.t += _tt; tot2330.mon.p += _tp; tot2330.mon.c += _tc; } } /* 2330 */
     const crS = p.bookings.created_by_id; const st = stats[crS] ? stats[crS] : stats[asgByClient[p.bookings.client_id]];
     if (!st) return;
     const t = Number(p.amount) || 0, pr = t - (Number(p.cost) || 0);
@@ -3050,6 +3052,7 @@ async function renderSellerIcons() {
     </button>`;
   };
   let h = `<div style="display:flex;flex-wrap:wrap;gap:8px">${sellers.map(chip).join("")}</div>`;
+  h += `<div style="margin-top:8px;border:2px solid var(--violet);background:rgba(91,33,182,.06);border-radius:12px;padding:10px"><div style="font-weight:800;font-size:15px">🏛 مجموع الوكالة — كل الزبائن</div><div class="muted" style="margin-top:4px">رقم أعمال الزبائن هاد الشهر: <strong style="color:var(--text)">${fmt(tot2330.mon.t)}</strong> — ربح الوكالة هاد الشهر: <strong style="color:var(--text)">${fmt(tot2330.mon.p)}</strong></div><div class="muted">مجموع رقم أعمال الزبائن (كل الوقت): <strong style="color:var(--text)">${fmt(tot2330.all.t)}</strong> — مجموع الربح (كل الوقت): <strong style="color:#16a34a">${fmt(tot2330.all.p)}</strong></div></div>`; /* 2330 */
   h += `<div style="margin-top:8px"><button type="button" class="btn small ${sellerFilter == null ? "" : "secondary"}" data-seller="0">كل البائعات — عرض كامل الزبائن</button></div>`;
   if (sellerFilter != null) {
     const s = sellers.find(x => x.id === sellerFilter), st = s && stats[s.id];
