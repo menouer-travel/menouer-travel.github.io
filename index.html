@@ -431,7 +431,7 @@ nav.tabs button.active{
   <div id="emp-grid" class="emp-grid"></div>
   <form id="form-pin">
     <input id="pin-input" class="pin-input" type="password" inputmode="numeric" autocomplete="off"
-           placeholder="••••" maxlength="12" aria-label="الرقم السري">
+           placeholder="••••" maxlength="4" aria-label="الرقم السري">
     <button class="btn block" type="submit">دخول</button>
   </form>
   <p class="muted" style="text-align:center;margin-top:14px">الرقم السري الأولي 1234 — يتبدل إجباريا في أول دخول.</p>
@@ -446,8 +446,8 @@ nav.tabs button.active{
   </div>
   <div id="changepin-error" class="error hidden"></div>
   <form id="form-changepin">
-    <input id="newpin1" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" placeholder="الجديد" maxlength="12" aria-label="الرقم السري الجديد">
-    <input id="newpin2" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" placeholder="تأكيد" maxlength="12" aria-label="تأكيد الرقم السري">
+    <input id="newpin1" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" placeholder="الجديد" maxlength="4" aria-label="الرقم السري الجديد">
+    <input id="newpin2" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" placeholder="تأكيد" maxlength="4" aria-label="تأكيد الرقم السري">
     <button class="btn block" type="submit">حفظ والدخول</button>
   </form>
 </div>
@@ -1589,7 +1589,7 @@ nav.tabs button.active{
       <input id="ne-profitshare" class="finput" type="number" min="0" max="100" step="any" value="0">
       <label class="flabel" style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="ne-cansell"> يبيع للزبائن (can_sell)</label>
       <label class="flabel">الرقم السري المؤقت (PIN)</label>
-      <input id="ne-pin" class="finput" type="text" inputmode="numeric" maxlength="12" value="1234">
+      <input id="ne-pin" class="finput" type="text" inputmode="numeric" maxlength="4" value="1234">
       <p class="muted">حالة الحساب عند الإنشاء: <strong style="color:#c0392b">غير مفعّل</strong> — يتفعّل آلياً بأول بصمة على الجهاز، ويظهر نفس النهار في التكوين/التأهيل والمتابعة والرواتب. إذا بقى بلا بصمة حتى الغد: تنبيه أحمر مستعجل للمدير.</p>
       <div id="ne-fp-panel"></div>
       <label class="flabel">يوم استحقاق الراتب</label>
@@ -2252,7 +2252,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261213-2310";
+const BUILD_ID = "20261213-2320";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2646,7 +2646,7 @@ $("#form-changepin").addEventListener("submit", async ev => {
   ev.preventDefault();
   const errBox = $("#changepin-error"); errBox.classList.add("hidden");
   const p1 = $("#newpin1").value.trim(), p2 = $("#newpin2").value.trim();
-  if (p1.length < 4) { errBox.textContent = "الرقم السري لازم يكون 4 أرقام على الأقل."; errBox.classList.remove("hidden"); return; }
+  if (p1.length !== 4) { errBox.textContent = "الرقم السري لازم يكون 4 أرقام بالضبط."; errBox.classList.remove("hidden"); return; }
   if (p1 !== p2) { errBox.textContent = "التأكيد ما يطابقش الرقم الجديد."; errBox.classList.remove("hidden"); return; }
   if (p1 === "1234") { errBox.textContent = "ما تستعملش 1234 — اختر رقم آخر."; errBox.classList.remove("hidden"); return; }
   try {
