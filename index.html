@@ -2252,7 +2252,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261213-2350";
+const BUILD_ID = "20261213-2360";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4560,7 +4560,19 @@ async function fillBulletinCommissions() {
   if (!emp) return;
   if (empPerms(emp).has_commission === false) { commEl.value = 0; bulletinRefresh(); return; }
   try {
-    const b = monthBounds(perEl.value);
+    let b = monthBounds(perEl.value);
+    /* 2360: العمولات تتحسب على دورة الراتب تاع الموظفة (pay_day) ماشي الشهر المدني:
+       فترة «2026-12» و pay_day=13 ← من 13/11 إلى 12/12. كل وحدة وتاريخها. */
+    try {
+      const pd = bulletinRow && Number(bulletinRow.pay_day);
+      if (pd && pd > 1) {
+        const dim = (yy, mm) => new Date(yy, mm + 1, 0).getDate();
+        const fD = new Date(b.y, b.m0 - 1, Math.min(pd, dim(b.y, b.m0 - 1)));
+        const nD = new Date(b.y, b.m0, Math.min(pd, dim(b.y, b.m0)));
+        const fS = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+        b = Object.assign({}, b, { first: fS(fD), next: fS(nD) });
+      }
+    } catch (e) {}
     /* 2200: مصدر واحد — الدفعات. قبل: سطور commissions إذا وجدت (ناقصة:
        غير الحجوزات المغلقة، وبعضها بصفر قديم) وإلا الدفعات. */
     let sum = 0;
