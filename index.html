@@ -431,7 +431,7 @@ nav.tabs button.active{
   <div id="emp-grid" class="emp-grid"></div>
   <form id="form-pin">
     <input id="pin-input" class="pin-input" type="password" inputmode="numeric" autocomplete="off"
-           placeholder="••••" maxlength="5" aria-label="الرقم السري">
+           placeholder="••••" maxlength="4" aria-label="الرقم السري">
     <button class="btn block" type="submit">دخول</button>
   </form>
   <p class="muted" style="text-align:center;margin-top:14px">الرقم السري الأولي 1234 — يتبدل إجباريا في أول دخول.</p>
@@ -446,8 +446,8 @@ nav.tabs button.active{
   </div>
   <div id="changepin-error" class="error hidden"></div>
   <form id="form-changepin">
-    <input id="newpin1" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" placeholder="الجديد" maxlength="5" aria-label="الرقم السري الجديد">
-    <input id="newpin2" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" placeholder="تأكيد" maxlength="5" aria-label="تأكيد الرقم السري">
+    <input id="newpin1" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" placeholder="الجديد" maxlength="4" aria-label="الرقم السري الجديد">
+    <input id="newpin2" class="pin-input" type="password" inputmode="numeric" autocomplete="new-password" placeholder="تأكيد" maxlength="4" aria-label="تأكيد الرقم السري">
     <button class="btn block" type="submit">حفظ والدخول</button>
   </form>
 </div>
@@ -1647,10 +1647,10 @@ nav.tabs button.active{
     <form id="form-changepin-modal">
       <label class="flabel">الرقم السري الحالي</label>
       <input id="cp-current" class="finput" type="password" inputmode="numeric" maxlength="12" required>
-      <label class="flabel">الرقم السري الجديد (5 أرقام بالضبط)</label>
-      <input id="cp-new1" class="finput" type="password" inputmode="numeric" maxlength="5" required>
+      <label class="flabel">الرقم السري الجديد (4 أرقام على الأقل)</label>
+      <input id="cp-new1" class="finput" type="password" inputmode="numeric" maxlength="12" required>
       <label class="flabel">تأكيد الرقم الجديد</label>
-      <input id="cp-new2" class="finput" type="password" inputmode="numeric" maxlength="5" required>
+      <input id="cp-new2" class="finput" type="password" inputmode="numeric" maxlength="12" required>
       <div class="form-btns">
         <button class="btn" type="submit">حفظ الرقم الجديد</button>
         <button class="btn gray" type="button" data-close>إلغاء</button>
@@ -2252,7 +2252,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261213-2330";
+const BUILD_ID = "20261213-2340";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2646,11 +2646,11 @@ $("#form-changepin").addEventListener("submit", async ev => {
   ev.preventDefault();
   const errBox = $("#changepin-error"); errBox.classList.add("hidden");
   const p1 = $("#newpin1").value.trim(), p2 = $("#newpin2").value.trim();
-  if (p1.length !== 5) { errBox.textContent = "الرقم السري لازم يكون 5 أرقام بالضبط."; errBox.classList.remove("hidden"); return; }
+  if (p1.length !== 4) { errBox.textContent = "الرقم السري لازم يكون 4 أرقام بالضبط."; errBox.classList.remove("hidden"); return; }
   if (p1 !== p2) { errBox.textContent = "التأكيد ما يطابقش الرقم الجديد."; errBox.classList.remove("hidden"); return; }
   if (p1 === "1234") { errBox.textContent = "ما تستعملش 1234 — اختر رقم آخر."; errBox.classList.remove("hidden"); return; }
   try {
-    if (!/^\d{5}$/.test(p1)) { errBox.textContent = "الرقم السري لازم يكون أرقام برك — 5 أرقام بالضبط — الحروف ممنوعة باش ما يتعاودش مشكل لوحة المفاتيح."; errBox.classList.remove("hidden"); return; }
+    if (!/^\d{4,12}$/.test(p1)) { errBox.textContent = "الرقم السري لازم يكون أرقام برك (4 إلى 12 رقم) — الحروف ممنوعة باش ما يتعاودش مشكل لوحة المفاتيح."; errBox.classList.remove("hidden"); return; }
     await apiPatch("employees?id=eq." + me.id, { pin_hash: await sha256(p1), must_change_pin: false });
     saveSession(); toast("تبدل الرقم السري. مرحبا بيك " + me.name);
     await enterApp();
@@ -3031,8 +3031,11 @@ async function renderSellerIcons() {
   const month = finDateStr(new Date()).slice(0, 7);
   const stats = {};
   sellers.forEach(s => { stats[s.id] = { all: { t: 0, p: 0, n: 0, c: 0 }, mon: { t: 0, p: 0, n: 0, c: 0 } }; });
+  const tot2330 = { all: { t: 0, p: 0, c: 0 }, mon: { t: 0, p: 0, c: 0 } }; /* 2330 — مجموع الوكالة */
   pays.forEach(p => {
     if (!realPay2200(p) || !p.bookings || p.bookings.stage === "cancelled") return; /* 2200 */
+    if (String(p.created_at).slice(0, 10) < "2026-11-22") return; /* 2340 — العدّ يبدأ من 22/11/2026 */
+    { const _tt = Number(p.amount) || 0, _tp = _tt - (Number(p.cost) || 0), _tc = Number(p.cost) || 0; tot2330.all.t += _tt; tot2330.all.p += _tp; tot2330.all.c += _tc; if (String(p.created_at).slice(0, 7) === month) { tot2330.mon.t += _tt; tot2330.mon.p += _tp; tot2330.mon.c += _tc; } } /* 2330 */
     const crS = p.bookings.created_by_id; const st = stats[crS] ? stats[crS] : stats[asgByClient[p.bookings.client_id]];
     if (!st) return;
     const t = Number(p.amount) || 0, pr = t - (Number(p.cost) || 0);
@@ -3050,6 +3053,7 @@ async function renderSellerIcons() {
     </button>`;
   };
   let h = `<div style="display:flex;flex-wrap:wrap;gap:8px">${sellers.map(chip).join("")}</div>`;
+  h += `<div style="margin-top:8px;border:2px solid var(--violet);background:rgba(91,33,182,.06);border-radius:12px;padding:10px"><div style="font-weight:800;font-size:15px">🏛 مجموع الوكالة — كل الزبائن</div><div class="muted" style="margin-top:4px">رقم أعمال الزبائن هاد الشهر: <strong style="color:var(--text)">${fmt(tot2330.mon.t)}</strong> — ربح الوكالة هاد الشهر: <strong style="color:var(--text)">${fmt(tot2330.mon.p)}</strong></div><div class="muted">مجموع رقم أعمال الزبائن (من 22/11/2026): <strong style="color:var(--text)">${fmt(tot2330.all.t)}</strong> — مجموع الربح (من 22/11/2026): <strong style="color:#16a34a">${fmt(tot2330.all.p)}</strong></div></div>`; /* 2330 */
   h += `<div style="margin-top:8px"><button type="button" class="btn small ${sellerFilter == null ? "" : "secondary"}" data-seller="0">كل البائعات — عرض كامل الزبائن</button></div>`;
   if (sellerFilter != null) {
     const s = sellers.find(x => x.id === sellerFilter), st = s && stats[s.id];
@@ -11112,7 +11116,7 @@ $("#form-changepin-modal") && $("#form-changepin-modal").addEventListener("submi
   ev.preventDefault();
   try {
     const cur = $("#cp-current").value.trim(), n1 = $("#cp-new1").value.trim(), n2 = $("#cp-new2").value.trim();
-    if (!/^\d{5}$/.test(n1)) { toast("الرقم الجديد لازم يكون 5 أرقام بالضبط"); return; }
+    if (!/^\d{4,12}$/.test(n1)) { toast("الرقم الجديد لازم يكون أرقام فقط، 4 على الأقل"); return; }
     if (n1 !== n2) { toast("تأكيد الرقم الجديد ما يطابقش"); return; }
     const rows = await apiGet("employees?select=pin_hash&id=eq." + me.id);
     if (!rows || !rows[0] || (await sha256(cur)) !== rows[0].pin_hash) { toast("الرقم السري الحالي غالط"); return; }
