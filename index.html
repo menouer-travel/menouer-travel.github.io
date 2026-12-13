@@ -2252,7 +2252,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261213-2370";
+const BUILD_ID = "20261213-2380";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -8618,7 +8618,7 @@ async function renderTraining() {
       }
       if (next) {
         const F = T.fields;
-        html += `<div class='card' id='tr-workspace'><h3>📝 التمرين ${next.n} — ${T.label} · المستوى ${next.lvl}${next.lvl < cur ? " — 🔴 إعادة خطأ جسيم قبل الجديد" : ""}</h3><p><strong>${trTaskHtml(next.task)}</strong></p><p class='muted'>${esc(next.detail)}</p>${trCommentHtml(_latestTr.get(next.n), true)}
+        html += `<div class='card' id='tr-workspace'><h3>📝 التمرين ${next.n} — ${T.label} · المستوى ${next.lvl}${(next.lvl < cur || ((_latestTr.get(next.n) || {}).status === "ko")) ? " — 🔴 إعادة خطأ جسيم قبل الجديد" : ""}</h3><p><strong>${trTaskHtml(next.task)}</strong></p><p class='muted'>${esc(next.detail)}</p>${trCommentHtml(_latestTr.get(next.n), true)}
         ${pend ? "<p class='muted'>⏳ عندك " + pend + " تمرين في انتظار تأكيد المدرب (الدقة من 10).</p>" : ""}
         <div id="tr-run">
           <p style="margin:6px 0"><span class="muted">👤 حسابك في Flyntrips: <strong>HOUA OULD YOUCEF</strong> (اسم الدخول: menouerstage) — توقف دائماً قبل الدفع.</span></p>
