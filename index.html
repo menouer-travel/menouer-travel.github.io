@@ -1670,6 +1670,7 @@ nav.tabs button.active{
       <input id="cl-last" class="finput" type="text" maxlength="60">
       <label class="flabel">رقم الهاتف / واتساب</label>
       <input id="cl-phone" class="finput" type="tel" required>
+      <div id="cl-dupwarn" class="hidden" style="margin:8px 0;padding:10px 12px;border:2px solid #dc2626;border-radius:10px;background:rgba(220,38,38,.06)"></div>
       <label class="flabel">قناة الاتصال</label>
       <select id="cl-channel" class="finput">
         <option value="whatsapp">واتساب</option><option value="phone">هاتف</option>
@@ -2252,7 +2253,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261213-2290";
+const BUILD_ID = "20261213-2300";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3334,6 +3335,11 @@ $("#btn-clients-pdf") && $("#btn-clients-pdf").addEventListener("click", () => {
 function openClientModal(c) {
   $("#client-modal-title").textContent = c ? "تعديل زبون" : "زبون جديد";
   $("#cl-id").value = c ? c.id : "";
+  /* 2300: كشف تكرار رقم الواتساب — إعادة الضبط + تحديث دليل الزبائن */
+  const _dw2300 = document.getElementById("cl-dupwarn"); if (_dw2300) _dw2300.classList.add("hidden");
+  window._dupOverride2300 = "";
+  if (!c) { apiGet("clients?select=id,first_name,last_name,phone,assigned_employee_id&limit=2000").then(r => { if (r && r.length) window._dupClients2300 = r; }).catch(() => {}); }
+  else setTimeout(() => { if (typeof checkDupPhone2300 === "function") checkDupPhone2300(); }, 80);
   $("#cl-first").value = c && c.first_name !== "يُسأل في الاتصال" ? c.first_name : "";
   const _an = document.getElementById("cl-ask-name"); if (_an) _an.checked = !!(c && c.first_name === "يُسأل في الاتصال");
   $("#cl-last").value = c ? c.last_name : "";
@@ -3365,6 +3371,53 @@ function updClientTypeLabel() {
   if (lbl) lbl.textContent = t === "org" ? "اسم المؤسسة / المنظمة" : (t === "group" ? "اسم المجموعة" : "الاسم");
 }
 $("#cl-type") && $("#cl-type").addEventListener("change", updClientTypeLabel);
+/* ===== 2300 — طلب مروة 2026-12-13: منع زبون مكرر بنفس رقم الواتساب =====
+   كي بائعة تدخل رقم واتساب مسجل من قبل: ملاحظة حمراء + زر انتقال لملف
+   الزبون الموجود، والحفظ يتحبس (إلا تجاوز صريح لرقم عائلي مشترك). */
+function normPhone2300(p) {
+  let d = String(p || "").replace(/\D/g, "");
+  if (d.startsWith("00213")) d = "0" + d.slice(5);
+  else if (d.startsWith("213") && d.length >= 12) d = "0" + d.slice(3);
+  return d.length > 9 ? d.slice(-9) : d;
+}
+function findDupClient2300(phone, excludeId) {
+  const t = normPhone2300(phone);
+  if (!t || t.length !== 9) return null;
+  const dir = (window._dupClients2300 && window._dupClients2300.length) ? window._dupClients2300 : (typeof cacheClients !== "undefined" ? cacheClients : []);
+  return (dir || []).find(c => String(c.id) !== String(excludeId || "") && normPhone2300(c.phone) === t) || null;
+}
+function checkDupPhone2300() {
+  const box = document.getElementById("cl-dupwarn");
+  const ph = document.getElementById("cl-phone");
+  if (!box || !ph) return null;
+  const dup = findDupClient2300(ph.value, document.getElementById("cl-id") ? document.getElementById("cl-id").value : "");
+  if (!dup) { box.classList.add("hidden"); box.innerHTML = ""; return null; }
+  box.innerHTML = `<div style="font-weight:900;color:#dc2626">⚠️ هذا الرقم مسجل من قبل — الزبون موجود في المنصة</div>
+    <div style="margin-top:4px">الزبون: <strong>${esc(fullName(dup))}</strong> · المسؤول عليه: <strong>${esc(staffName(dup.assigned_employee_id) || "—")}</strong> · الرقم: <span class="ltr">${esc(dup.phone || "")}</span></div>
+    <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn green" type="button" data-dup-goto="${dup.id}">🔗 الانتقال إلى ملف الزبون</button>
+    <button class="btn small secondary" type="button" data-dup-override="1">إضافة رغم التكرار (رقم مشترك)</button></div>`;
+  box.classList.remove("hidden");
+  const g = box.querySelector("[data-dup-goto]");
+  if (g) g.addEventListener("click", async () => {
+    const cid = Number(g.dataset.dupGoto);
+    let full = (typeof cacheClients !== "undefined" ? cacheClients : []).find(x => x.id === cid) || dup;
+    try { const r = await apiGet("clients?select=*&id=eq." + cid); if (r && r[0]) full = r[0]; } catch (e) {}
+    const fm = document.getElementById("form-client");
+    if (fm) closeModal(fm);
+    if (typeof switchTab === "function") switchTab("clients");
+    openClientDetail(full);
+  });
+  const o = box.querySelector("[data-dup-override]");
+  if (o) o.addEventListener("click", () => {
+    window._dupOverride2300 = String(ph.value || "").replace(/\D/g, "");
+    box.classList.add("hidden");
+    toast("تمام — تقدري تكملي الإضافة بنفس الرقم (تجاوز بإذنك).");
+  });
+  return dup;
+}
+{ const _phEl = document.getElementById("cl-phone");
+  if (_phEl) { let _dt; _phEl.addEventListener("input", () => { window._dupOverride2300 = ""; clearTimeout(_dt); _dt = setTimeout(checkDupPhone2300, 350); }); _phEl.addEventListener("blur", checkDupPhone2300); } }
+
 $("#form-client").addEventListener("submit", async ev => {
   ev.preventDefault();
   const id = $("#cl-id").value;
@@ -3392,6 +3445,8 @@ $("#form-client").addEventListener("submit", async ev => {
   };
   { const _wantsFinal = (body.priority === "booked" && !(_oldClient2170 && _oldClient2170.priority === "booked")) || (body.follow_status === "converted" && !(_oldClient2170 && _oldClient2170.follow_status === "converted"));
     if (_wantsFinal && !(id && clientHasFinal2190(Number(id)))) { toast("«تم تأكيد الحجز / تحوّل لمشتري» غير باستمارة المحاسبة — ما كاش استمارة دفع/دين على هاد الزبون. خليه أولي/قيد المتابعة واطلبي التأكيد من المحاسبة."); return; } }
+  { const _dup2300 = findDupClient2300(body.phone, id);
+    if (_dup2300 && window._dupOverride2300 !== String(body.phone || "").replace(/\D/g, "")) { checkDupPhone2300(); toast("⚠️ رقم الواتساب هذا مسجل من قبل عند «" + fullName(_dup2300) + "» — استعملي زر «الانتقال إلى ملف الزبون»، ولا «إضافة رغم التكرار» إذا كان شخص آخر بنفس الرقم."); return; } }
   if (fakePhone2180(body.phone)) { toast("رقم الهاتف وهمي ولا ناقص — دخلي الرقم الحقيقي تاع الزبون. الأرقام المكررة كيف 0555555555 مرفوضة."); return; }
   if (!id && !(await parallelBookingGuard2180(body))) return;
   let savedOk = false;
