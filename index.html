@@ -1889,12 +1889,11 @@ nav.tabs button.active{
       <p class="muted" id="pay-info"></p>
       <label class="flabel">سعر البيع الكلي للزبون (دج) — منو يتحسب الباقي</label>
       <input id="pay-sell" class="finput" type="number" min="1" step="1" required>
-      <label class="flabel">سعر الشراء الكلي من المورد (دج)</label>
-      <input id="pay-buy" class="finput" type="number" min="1" step="1" required>
       <label class="flabel">المبلغ المدفوع (دج)</label>
       <input id="pay-amount" class="finput" type="number" min="1" step="1" required>
-      <label class="flabel">التكلفة (دج) — باش يتحسب الربح والعمولة</label>
+      <label class="flabel">التكلفة — سعر الشراء الكلي من المورد (دج)</label>
       <input id="pay-cost" class="finput" type="number" min="0" step="1" value="0" required>
+      <div id="pay-profit" style="margin:6px 0;padding:9px 12px;border:1.5px solid var(--border);border-radius:10px;background:var(--accent-soft,#e0f2f1);font-size:14px"></div>
       <label class="flabel">طريقة الدفع</label>
       <select id="pay-method" class="finput">
         <option value="cash">نقدا — الصندوق</option>
@@ -2253,7 +2252,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261213-2300";
+const BUILD_ID = "20261213-2310";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -6720,10 +6719,10 @@ async function openPaymentModal(b) {
     const cl = (cacheClients || []).find(x => x.id === b.client_id) || b.clients || null;
     const act = (cacheBookings || []).filter(x => x.client_id === b.client_id && x.stage !== "cancelled");
     if (cl && cl.deal_sell != null && act.length === 1) { const pd = (b.payments || []).reduce((s, p) => s + Number(p.amount), 0); const rest = Number(cl.deal_sell) - pd; if (rest > 0) $("#pay-amount").value = rest; }
-    if (cl) { $("#pay-sell").value = cl.deal_sell != null ? Number(cl.deal_sell) : ""; $("#pay-buy").value = cl.deal_buy != null ? Number(cl.deal_buy) : ""; }
+    if (cl) { $("#pay-sell").value = cl.deal_sell != null ? Number(cl.deal_sell) : ""; if (!(b.payments || []).length && cl.deal_buy != null) $("#pay-cost").value = Number(cl.deal_buy); }
   } catch (e) {}
   if ($("#pay-due")) $("#pay-due").value = "";
-  if (!(b.payments || []).length && Number($("#pay-buy").value || 0) > 0) $("#pay-cost").value = Number($("#pay-buy").value);
+  updPayProfit2310();
   openModal("#modal-payment");
   try {
     const all = await apiGet("payments?select=receipt_number&limit=5000") || [];
@@ -6732,13 +6731,25 @@ async function openPaymentModal(b) {
     $("#pay-receipt").value = String(Math.max(all.length, maxNum) + 1);
   } catch (e) { $("#pay-receipt").value = ""; }
 }
+/* 2310 — طلب مروة 2026-12-13: حقل شراء واحد (التكلفة) + العمولة/الربح يخرجو تلقائيا */
+function updPayProfit2310() {
+  const el = document.getElementById("pay-profit"); if (!el) return;
+  const sell = Number((document.getElementById("pay-sell") || {}).value || 0);
+  const cost = Number((document.getElementById("pay-cost") || {}).value || 0);
+  if (!sell && !cost) { el.innerHTML = "<span class='muted'>الربح والعمولة يخرجو هنا تلقائيا كي تدخلي سعر البيع والتكلفة.</span>"; return; }
+  const profit = sell - cost;
+  const comm = profit > 0 ? Math.round(profit * 0.10) : 0;
+  el.innerHTML = `💰 <strong>الربح = البيع − التكلفة: <span style="color:${profit < 0 ? "#dc2626" : "#16a34a"}">${fmt(profit)} دج</span></strong> · عمولة البائعة (10% من الربح): <strong>${fmt(comm)} دج</strong>`;
+}
+["pay-sell", "pay-cost"].forEach(id => { const e = document.getElementById(id); if (e) e.addEventListener("input", updPayProfit2310); });
+
 $("#form-payment").addEventListener("submit", async ev => {
   ev.preventDefault();
   const bookingId = Number($("#pay-booking").value);
   const b = cacheBookings.find(x => x.id === bookingId);
   const payMethod = $("#pay-method").value;
   const isDebt = payMethod === "debt";
-  const sell = Number($("#pay-sell").value || 0), buy = Number($("#pay-buy").value || 0);
+  const sell = Number($("#pay-sell").value || 0), buy = Number($("#pay-cost").value || 0); /* 2310: التكلفة هي سعر الشراء — حقل واحد */
   const amount = Number($("#pay-amount").value || 0), receipt = $("#pay-receipt").value.trim();
   const due = $("#pay-due") ? $("#pay-due").value : "";
   const priorPaid = b ? bookingPaid2180(b) : 0;
