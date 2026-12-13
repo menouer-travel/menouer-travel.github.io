@@ -2252,7 +2252,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261212-2270";
+const BUILD_ID = "20261213-2280";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -8888,7 +8888,7 @@ async function renderNotifications() {
           return { sender: staffName(n.employee_id) || me.name, recipient: m ? m[1].trim() : "", body: m ? m[2] : full, at: n.created_at, read: true };
         }
         const m = full.match(/رسالة من\s+([^:]+):\s*([\s\S]*)$/);
-        return { sender: m ? m[1].trim() : "", recipient: staffName(n.employee_id), body: m ? m[2] : full, at: n.created_at, read: String(n.employee_id) === String(me.id) ? !!n.is_read : true };
+        return { sender: m ? m[1].trim() : "", recipient: staffName(n.employee_id), body: m ? m[2] : full, at: n.created_at, read: String(n.employee_id) === String(me.id) ? !!n.is_read : true, id: n.id };
       };
       const seen = new Set(); const mine = [];
       allrows.map(parseMsg).forEach(p => {
@@ -8896,7 +8896,7 @@ async function renderNotifications() {
         const key = p.sender + "|" + p.recipient + "|" + p.body + "|" + String(p.at || "").slice(0, 16);
         if (seen.has(key)) return; seen.add(key);
         const out = p.sender === me.name;
-        mine.push({ dir: out ? "out" : "in", who: out ? p.recipient : p.sender, body: p.body, at: p.at, read: p.read });
+        mine.push({ dir: out ? "out" : "in", who: out ? p.recipient : p.sender, body: p.body, at: p.at, read: p.read, id: p.id });
       });
       const threads = {};
       mine.forEach(p => { (threads[p.who || "—"] = threads[p.who || "—"] || []).push(p); });
@@ -8904,12 +8904,14 @@ async function renderNotifications() {
       ml.innerHTML = order.length ? order.map((who, ti) => {
         const msgs = threads[who].slice().sort((a, b) => String(a.at) < String(b.at) ? -1 : 1);
         const emp = (typeof staff !== "undefined" ? staff : []).find(e => e.name === who);
-        return `<div class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" data-thrtoggle="${ti}"><h4 style="margin:2px 0">💬 محادثة مع ${esc(who)} <span class="muted">(${msgs.length} رسالة)</span></h4><button class="btn small" type="button">فتح ▼</button></div><div class="hidden" id="thrbody-${ti}">` +
+        const _unIds = msgs.filter(p => p.dir === "in" && !p.read && p.id).map(p => p.id).join(",");
+        const _isOpen = !!window._openThreadWho && window._openThreadWho === who;
+        return `<div class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" data-thrtoggle="${ti}" data-thrwho="${esc(who)}" data-thrunread="${_unIds}"><h4 style="margin:2px 0">💬 محادثة مع ${esc(who)} <span class="muted">(${msgs.length} رسالة)</span></h4><button class="btn small" type="button">${_isOpen ? "إغلاق ▲" : "فتح ▼"}</button></div><div class="${_isOpen ? "" : "hidden"}" id="thrbody-${ti}">` +
           msgs.map(p => `<div style="display:flex;${p.dir === "out" ? "justify-content:flex-start" : "justify-content:flex-end"};margin:6px 0"><div style="max-width:85%;padding:9px 12px;border-radius:12px;white-space:pre-wrap;${p.dir === "out" ? "background:var(--accent-soft,#e0f2f1);border:1px solid var(--border)" : "background:var(--surface,#fff);border:2px solid var(--border)"}"><div class="muted" style="font-size:11px;margin-bottom:3px">${p.dir === "out" ? "📤 مرسلة مني" : "📥 واردة" + (p.read ? "" : " — جديدة")} · ${esc(String(p.at || "").slice(0, 16).replace("T", " "))}</div>${esc(p.body)}</div></div>`).join("") +
           (emp ? `<div style="margin-top:10px"><textarea class="finput" id="thr-reply-${emp.id}" rows="2" placeholder="اكتب ردك لـ${esc(who)} هنا..."></textarea><button class="btn small green" type="button" data-thrsend="${emp.id}" data-thrname="${esc(who)}" style="margin-top:6px">إرسال الرد</button></div>` : `<p class="muted" style="margin-top:8px">الرد على هذي المحادثة يكون من بطاقة «إرسال رسالة» في الرئيسية.</p>`) +
           `</div></div>`;
       }).join("") : "<p class='muted'>لا توجد رسائل بعد — الرسائل اللي تبعثها وتوصلك تتحفظ هنا.</p>";
-      ml.querySelectorAll("[data-thrtoggle]").forEach(h => h.addEventListener("click", () => { const b = document.getElementById("thrbody-" + h.dataset.thrtoggle); if (!b) return; const hid = b.classList.toggle("hidden"); const btn = h.querySelector("button"); if (btn) btn.textContent = hid ? "فتح ▼" : "إغلاق ▲"; }));
+      ml.querySelectorAll("[data-thrtoggle]").forEach(h => h.addEventListener("click", async () => { const b = document.getElementById("thrbody-" + h.dataset.thrtoggle); if (!b) return; const hid = b.classList.toggle("hidden"); const btn = h.querySelector("button"); if (btn) btn.textContent = hid ? "فتح ▼" : "إغلاق ▲"; if (hid) { if (window._openThreadWho === h.dataset.thrwho) window._openThreadWho = ""; return; } window._openThreadWho = h.dataset.thrwho || ""; const _ids = String(h.dataset.thrunread || "").split(",").map(x => x.trim()).filter(Boolean); if (_ids.length) { try { for (let i = 0; i < _ids.length; i += 100) await apiPatch("notifications?id=in.(" + _ids.slice(i, i + 100).join(",") + ")", { is_read: true }); if (typeof refreshNotifBadge === "function") refreshNotifBadge(); renderNotifications(); } catch (e) {} } }));
       ml.querySelectorAll("[data-thrsend]").forEach(b => b.addEventListener("click", async () => {
         const ta = document.getElementById("thr-reply-" + b.dataset.thrsend);
         const txt = ta ? ta.value.trim() : "";
@@ -8943,6 +8945,28 @@ async function renderNotifications() {
     _doors.querySelectorAll("[data-notif-cat]").forEach(b => b.addEventListener("click", () => goNotifCat2170b(b.dataset.notifCat)));
   }
   renderNotifNav2170b(_cat, _counts);   /* 2170b: رجوع + تبويبات، بنفس عدّادات الأبواب */
+  /* 2280 — طلب مروة 2026-12-13: زر «تعليم الكل كمقروء» لباب الموظفين، الفوق قدام المحادثات */
+  if (_cat === "employees") {
+    const _mcB = document.getElementById("msgs-card");
+    if (_mcB) {
+      let _bar = document.getElementById("msgs-readall-bar");
+      if (!_bar) { _bar = document.createElement("div"); _bar.id = "msgs-readall-bar"; const _mlEl = document.getElementById("msgs-list"); if (_mlEl) _mcB.insertBefore(_bar, _mlEl); }
+      _bar.innerHTML = _counts.employees ? `<button class="btn green" type="button" id="btn-read-emp-all" style="width:100%;margin:4px 0 12px;font-size:15px;padding:10px">✔️ تعليم الكل كمقروء — إشعارات الموظفين (${_counts.employees})</button>` : `<p class="muted" style="margin:4px 0 10px">✔️ كل إشعارات الموظفين مقروءة</p>`;
+      const _bb = document.getElementById("btn-read-emp-all");
+      if (_bb) _bb.addEventListener("click", async () => {
+        const ids = unreadN.filter(n => notifCategory(n) === "employees").map(n => n.id);
+        if (!ids.length) return;
+        if (!confirm("نعلم " + ids.length + " إشعار في باب «إشعارات الموظفين» كمقروء؟")) return;
+        _bb.disabled = true;
+        try {
+          for (let i = 0; i < ids.length; i += 100) await apiPatch("notifications?id=in.(" + ids.slice(i, i + 100).join(",") + ")", { is_read: true });
+          toast("تم ✔ تعليم كل إشعارات الموظفين كمقروءة");
+          if (typeof refreshNotifBadge === "function") refreshNotifBadge();
+          renderNotifications();
+        } catch (e) { _bb.disabled = false; toast(e.message); }
+      });
+    }
+  }
   const rows = _cat ? unreadN.concat(readN).filter(n => notifCategory(n) === _cat && n.type !== "message" && n.type !== "message_sent") : [];
   const readCount = rows.filter(n => n.is_read).length;
   const _cPhones = await notifClientPhones(rows);
