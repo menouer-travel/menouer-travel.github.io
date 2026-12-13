@@ -2252,7 +2252,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261213-2360";
+const BUILD_ID = "20261213-2370";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -8655,6 +8655,7 @@ async function renderTraining() {
           const fi = $("#tr-file");
           if (fi) fi.addEventListener("change", async () => {
             const f = fi.files && fi.files[0]; if (!f) return;
+            window._trOcrBusy2370 = true; const _sb = $("#tr-submit"); if (_sb) _sb.disabled = true;
             const st = $("#tr-ocr"); const set = (id, v) => { const el = $(id); if (el && v !== null && v !== undefined && v !== "") { el.value = v; el.style.background = "#e8f7ee"; } };
             const load = (src) => new Promise((res, rej) => { const sc = document.createElement("script"); sc.src = src; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
             try {
@@ -8675,23 +8676,32 @@ async function renderTraining() {
               if (tmP) price = cleanNum(tmP[1]);
               if (!price) { const nums = [...tx.matchAll(/(\d[\d\s.,]*)\s*(?:DA|DZD|دج)/gi)].map(m => cleanNum(m[1])).filter(n => n > 500 && n < 2000000); if (nums.length) price = Math.max(...nums); }
               if (price) set("#tr-price", price);
-              const dts = [...tx.matchAll(/(20\d{2})\s*-\s*(\d{2})\s*-\s*(\d{2})\s*(?:à|a)?\s*(\d{1,2}):(\d{2})/g)].map(m => new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime()).filter(t => !isNaN(t));
-              if (dts.length >= 2) { const mins = Math.round((Math.max(...dts) - Math.min(...dts)) / 60000); if (mins > 0 && mins < 60 * 24 * 7) set("#tr-dur", Math.floor(mins / 60) + "h" + String(mins % 60).padStart(2, "0")); }
+              const dts = [...tx.matchAll(/(20\d{2})\s*-\s*(\d{2})\s*-\s*(\d{2})\s*(?:à|a)?\s*(\d{1,2}):(\d{2})/g)].map(m => new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime()).filter(t => !isNaN(t)).sort((a, b) => a - b);
+              /* 2370: تجميع الذهاب — فجوة أقل من 24h بين وقتين = نفس الرحلة؛ المدة والتوقفات من مجموعة الذهاب برك،
+                 باش الألي-روتور ما يحسبش أيام الرجوع في المدة (التمرين 97: كانت تخرج 132h35). */
+              let stops = null;
+              if (dts.length >= 2) {
+                const cl = [dts[0]];
+                for (let k = 1; k < dts.length; k++) { if (dts[k] - cl[cl.length - 1] <= 24 * 3600 * 1000) cl.push(dts[k]); else break; }
+                const mins = Math.round((cl[cl.length - 1] - cl[0]) / 60000);
+                if (mins > 0 && mins < 60 * 36) set("#tr-dur", Math.floor(mins / 60) + "h" + String(mins % 60).padStart(2, "0"));
+                stops = Math.max(0, Math.round(cl.length / 2) - 1);
+              }
               if (!($("#tr-dur") || {}).value) { const dm = tx.match(/(\d{1,2})\s*h\s*([0-5]\d)?/i); if (dm) set("#tr-dur", dm[1] + "h" + (dm[2] ? dm[2] : "00")); }
               const waits = (tx.match(/temps d'attente/gi) || []).length;
-              let stops = null;
               if (waits > 0) stops = waits;
-              else if (dts.length === 2) stops = 0;
-              else if (/direct|non[ -]?stop|sans escale/i.test(tx)) stops = 0;
-              else { const sm = tx.match(/(\d)\s*(?:escale|stop)/i); if (sm) stops = Number(sm[1]); }
+              else if (stops === null && /direct|non[ -]?stop|sans escale/i.test(tx)) stops = 0;
+              else if (stops === null) { const sm = tx.match(/(\d)\s*(?:escale|stop)/i); if (sm) stops = Number(sm[1]); }
               if (stops !== null) set("#tr-stops", stops);
-              const bm = tx.match(/(\d{1,2})\s*(?:kg|kgs|kilo)/i) || tx.match(/(\d)\s*PC/i) || tx.match(/(\d{1,2})K\b/);
+              const bm = tx.match(/(\d{1,2})\s*(?:kg|kgs|kilo)/i) || tx.match(/(\d)\s*PC/i) || tx.match(/(\d{1,2})K\b/) || (/\bPC\b/i.test(tx) ? ["1PC"] : null) || (/APC\b/.test(tx) ? ["1PC"] : null);
               if (bm) set("#tr-bag", bm[0].toUpperCase().replace(/\s+/g, ""));
-              if (st) st.textContent = "🤖 تعبّأت الخانات آلياً من المطبوعة — راجعي الأرقام وصححي إذا لزم، وجاوبي بنفسك على «لماذا اخترت هذا الخيار؟».";
-            } catch (e) { if (st) st.textContent = "⚠️ ما قدرتش نقرا المطبوعة آلياً — عمّري الخانات يدوياً كيف العادة."; }
+              if (st) st.textContent = "🤖 تعبّأت الخانات آلياً من المطبوعة — راجعي الأرقام وصححي إذا لزم، وجاوبي بنفسك على «لماذا اخترت هذا الخيار؟»."; window._trOcrBusy2370 = false; if (_sb) _sb.disabled = false;
+            } catch (e) { if (st) st.textContent = "⚠️ ما قدرتش نقرا المطبوعة آلياً — عمّري الخانات يدوياً كيف العادة."; window._trOcrBusy2370 = false; if (_sb) _sb.disabled = false; }
           });
           const sub = $("#tr-submit"); if (!sub) return;
           sub.addEventListener("click", async () => {
+            if (window._trOcrBusy2370) { toast("🤖 القراءة الآلية راهي خدامة — استنى حتى تكمل وتتعبأ الخانات"); return; }
+            if (!Number(($("#tr-price") || {}).value || 0)) { toast("⚠️ السعر فارغ — استنى القراءة الآلية ولا عمّرو يدوياً من المطبوعة (Total)"); const pe = $("#tr-price"); if (pe) { pe.focus(); pe.style.background = "#fde8e8"; } return; }
             const price = Number(($("#tr-price") || {}).value || 0);
             const dur = (($("#tr-dur") || {}).value || "").trim();
             const stops = Number(($("#tr-stops") || {}).value || 0);
