@@ -2252,7 +2252,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261214-2390";
+const BUILD_ID = "20261214-2400";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -9015,7 +9015,10 @@ async function renderNotifications() {
         const emp = (typeof staff !== "undefined" ? staff : []).find(e => e.name === who);
         const _unIds = msgs.filter(p => p.dir === "in" && !p.read && p.id).map(p => p.id).join(",");
         const _isOpen = !!window._openThreadWho && window._openThreadWho === who;
-        return `<div class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;cursor:pointer" data-thrtoggle="${ti}" data-thrwho="${esc(who)}" data-thrunread="${_unIds}"><h4 style="margin:2px 0">💬 محادثة مع ${esc(who)} <span class="muted">(${msgs.length} رسالة)</span></h4><button class="btn small" type="button">${_isOpen ? "إغلاق ▲" : "فتح ▼"}</button></div><div class="${_isOpen ? "" : "hidden"}" id="thrbody-${ti}">` +
+        const _last = msgs[msgs.length - 1];
+        const _prev = _last ? ((_last.dir === "out" ? "📤 " : "📥 ") + String(_last.body || "").replace(/\s+/g, " ").slice(0, 90)) : "";
+        const _un = msgs.filter(p => p.dir === "in" && !p.read).length;
+        return `<div class="card" style="margin-bottom:14px"><div style="cursor:pointer" data-thrtoggle="${ti}" data-thrwho="${esc(who)}" data-thrunread="${_unIds}"><div style="display:flex;justify-content:space-between;align-items:center"><h4 style="margin:2px 0">💬 محادثة مع ${esc(who)} <span class="muted">(${msgs.length} رسالة)</span>${_un ? ` <span style="color:#c62828">🔴 ${_un} جديدة</span>` : ""}</h4><button class="btn small" type="button">${_isOpen ? "إغلاق ▲" : "فتح ▼"}</button></div><div class="muted" style="font-size:12.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(_prev)}${_last ? " · " + esc(String(_last.at || "").slice(0, 16).replace("T", " ")) : ""}</div></div><div class="${_isOpen ? "" : "hidden"}" id="thrbody-${ti}">` +
           msgs.map(p => `<div style="display:flex;${p.dir === "out" ? "justify-content:flex-start" : "justify-content:flex-end"};margin:6px 0"><div style="max-width:85%;padding:9px 12px;border-radius:12px;white-space:pre-wrap;${p.dir === "out" ? "background:var(--accent-soft,#e0f2f1);border:1px solid var(--border)" : "background:var(--surface,#fff);border:2px solid var(--border)"}"><div class="muted" style="font-size:11px;margin-bottom:3px">${p.dir === "out" ? "📤 مرسلة مني" : "📥 واردة" + (p.read ? "" : " — جديدة")} · ${esc(String(p.at || "").slice(0, 16).replace("T", " "))}</div>${esc(p.body)}</div></div>`).join("") +
           (emp ? `<div style="margin-top:10px"><textarea class="finput" id="thr-reply-${emp.id}" rows="2" placeholder="اكتب ردك لـ${esc(who)} هنا..."></textarea><button class="btn small green" type="button" data-thrsend="${emp.id}" data-thrname="${esc(who)}" style="margin-top:6px">إرسال الرد</button></div>` : `<p class="muted" style="margin-top:8px">الرد على هذي المحادثة يكون من بطاقة «إرسال رسالة» في الرئيسية.</p>`) +
           `</div></div>`;
