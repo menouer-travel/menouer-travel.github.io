@@ -2252,7 +2252,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261213-2380";
+const BUILD_ID = "20261214-2390";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4493,7 +4493,7 @@ async function fillBulletinAttendance() {
   if (isAgreementPaid(nameEl.value)) { if (ntEl0) ntEl0.textContent = "تتقاضى بمبلغ متفق مسبقا (اتفاقية) على الخدمة المنجزة — البوانتاج ما يخصمش منها، وإذا ما خدمتش ما تخلصش."; return; }
   if (!emp) { if (ntEl0) ntEl0.textContent = "هذا الاسم ما هوش مربوط بموظف في المنصة — التأخر والغياب ما يتحسبوش آليا ليه (يتدخلو يدويا)."; return; }
   try {
-    const b = monthBounds(perEl.value);
+    const b = bulBounds2390(perEl);
     let rows = null, fullCols = true;
     try { rows = await apiGet("attendance?select=late_minutes,early_minutes,extra_minutes,status,work_date,note&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500"); }
     catch (e) { fullCols = false; rows = await apiGet("attendance?select=late_minutes,status,work_date,note&employee_id=eq." + emp.id + "&work_date=gte." + b.first + "&work_date=lt." + b.next + "&limit=500"); }
@@ -4510,7 +4510,7 @@ async function fillBulletinAttendance() {
     const em = $("#bul-extra-min"); if (em) em.value = extraEff;
     if (absDays) $("#bul-abs").value = absDays;
     const ntEl = $("#bul-att-note");
-    if (ntEl) ntEl.textContent = rows.length ? ("أيام العمل في بطاقة الوظيفة: " + bulletinCtx.schedDays + " يوم — من البوانتاج تاع الشهر: " + present + " يوم حضور — التأخر " + late + " دقيقة، الخروج المبكر " + early + " دقيقة، الساعات الإضافية " + extraEff + " دقيقة (تتدفع في الصافي)، الغياب " + absDays + " يوم. الخصم يتحسب غير على الناقصين." + (fullCols ? "" : " تنبيه: الخروج المبكر ما يتحسبش حتى يتفعل تحديث قاعدة البيانات؛ الساعات الإضافية تتحسب من وسم ملف البصمة المستورد.")) : "ما كاش بيانات بوانتاج لهذا الموظف في هذا الشهر — تأكد من شهر الفترة، ولا حمّل ملف آلة البصمة في كارت الرواتب والبوانتاج الفوق أولا.";
+    if (ntEl) ntEl.textContent = rows.length ? ("أيام العمل في بطاقة الوظيفة: " + bulletinCtx.schedDays + " يوم — من البوانتاج تاع دورة الأجرة: " + present + " يوم حضور — التأخر " + late + " دقيقة، الخروج المبكر " + early + " دقيقة، الساعات الإضافية " + extraEff + " دقيقة (تتدفع في الصافي)، الغياب " + absDays + " يوم. الخصم يتحسب غير على الناقصين." + (fullCols ? "" : " تنبيه: الخروج المبكر ما يتحسبش حتى يتفعل تحديث قاعدة البيانات؛ الساعات الإضافية تتحسب من وسم ملف البصمة المستورد.")) : "ما كاش بيانات بوانتاج لهذا الموظف في هذا الشهر — تأكد من شهر الفترة، ولا حمّل ملف آلة البصمة في كارت الرواتب والبوانتاج الفوق أولا.";
     bulletinRefresh();
   } catch (e) {}
 }
@@ -4553,6 +4553,22 @@ async function dealProfitMap(first, next) {
   } catch (e) {}
   return out;
 }
+/* 2390: حدود فترة البيلتان = دورة أجرة الموظفة (pay_day) — البوانتاج والبريم والعمولات
+   كامل بنفس النافذة: فترة «2026-12» و pay_day=13 ← من 13/11 إلى 12/12. بلا pay_day ولا pay_day=1 ← الشهر المدني. */
+function bulBounds2390(perEl) {
+  let b = monthBounds(perEl.value);
+  try {
+    const pd = bulletinRow && Number(bulletinRow.pay_day);
+    if (pd && pd > 1) {
+      const dim = (yy, mm) => new Date(yy, mm + 1, 0).getDate();
+      const fD = new Date(b.y, b.m0 - 1, Math.min(pd, dim(b.y, b.m0 - 1)));
+      const nD = new Date(b.y, b.m0, Math.min(pd, dim(b.y, b.m0)));
+      const fS = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      b = Object.assign({}, b, { first: fS(fD), next: fS(nD), cycle: true });
+    }
+  } catch (e) {}
+  return b;
+}
 async function fillBulletinCommissions() {
   const nameEl = $("#bul-name"), perEl = $("#bul-period"), commEl = $("#bul-comm");
   if (!nameEl || !perEl || !commEl || !perEl.value) return;
@@ -4560,19 +4576,7 @@ async function fillBulletinCommissions() {
   if (!emp) return;
   if (empPerms(emp).has_commission === false) { commEl.value = 0; bulletinRefresh(); return; }
   try {
-    let b = monthBounds(perEl.value);
-    /* 2360: العمولات تتحسب على دورة الراتب تاع الموظفة (pay_day) ماشي الشهر المدني:
-       فترة «2026-12» و pay_day=13 ← من 13/11 إلى 12/12. كل وحدة وتاريخها. */
-    try {
-      const pd = bulletinRow && Number(bulletinRow.pay_day);
-      if (pd && pd > 1) {
-        const dim = (yy, mm) => new Date(yy, mm + 1, 0).getDate();
-        const fD = new Date(b.y, b.m0 - 1, Math.min(pd, dim(b.y, b.m0 - 1)));
-        const nD = new Date(b.y, b.m0, Math.min(pd, dim(b.y, b.m0)));
-        const fS = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
-        b = Object.assign({}, b, { first: fS(fD), next: fS(nD) });
-      }
-    } catch (e) {}
+    const b = bulBounds2390(perEl);
     /* 2200: مصدر واحد — الدفعات. قبل: سطور commissions إذا وجدت (ناقصة:
        غير الحجوزات المغلقة، وبعضها بصفر قديم) وإلا الدفعات. */
     let sum = 0;
@@ -4603,6 +4607,19 @@ function elapsedSchedDays(emp, b, sched) {
   const today = finDateStr(new Date());
   if (today < b.first) return 0;
   if (today >= b.next) return sched;
+  if (b.cycle) {
+    const acctC = emp.id === 4 || emp.role === "accounting";
+    const isWorkC = wd => !empRestDays(emp).includes(wd) && (!acctC || wd !== 6);
+    let fullC = 0, elapC = 0;
+    const dEnd = new Date(b.next + "T00:00:00"), dToday = new Date(today + "T00:00:00");
+    for (let d = new Date(b.first + "T00:00:00"); d < dEnd; d.setDate(d.getDate() + 1)) {
+      if (!isWorkC(d.getDay())) continue;
+      fullC++;
+      if (d <= dToday) elapC++;
+    }
+    if (!fullC) return sched;
+    return Math.round(sched * elapC / fullC * 100) / 100;
+  }
   const acct = emp.id === 4 || emp.role === "accounting";
   const isWork = wd => !empRestDays(emp).includes(wd) && (!acct || wd !== 6);
   const parts = b.first.split("-").map(Number);
@@ -4660,7 +4677,7 @@ async function fillBulletinPrime() {
   if (!emp || isAgreementPaid(nameEl.value)) { bulletinPrime = null; if (noteEl) noteEl.textContent = ""; return; }
   if (empPerms(emp).has_prime === false) { bulletinPrime = null; if (noteEl) noteEl.textContent = "هذا الموظف ما يستفادش من بريم المردودية (محدد في بطاقتو)."; bulletinRefresh(); return; }
   try {
-    const b = monthBounds(perEl.value);
+    const b = bulBounds2390(perEl);
     const totalAmt = bulletinRow ? Number(bulletinRow.amount || 0) : Number($("#bul-base").value || 0) + Number($("#bul-prime").value || 0);
     let envelope = salarySplitForName(nameEl.value, totalAmt).prime;
     if (!envelope) envelope = Number($("#bul-prime").value || 0);
