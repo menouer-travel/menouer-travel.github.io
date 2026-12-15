@@ -816,6 +816,7 @@ nav.tabs button.active{
 
     <section id="tab-clients" class="tabview hidden">
       <h2 class="viewtitle">سجل الزبائن</h2>
+      <div id="observer-badge-2420" class="hidden" style="background:#fef3c7;border:1.5px solid #f59e0b;border-radius:10px;padding:8px 12px;margin-bottom:10px;font-weight:800">🛡 وضع المراقبة — للاطّلاع فقط: قائمة الزبائن كاملة قدامك باش تتعلم منها، والإضافة والتعديل والحجز والتفويض من حسابات الفريق.</div>
       <div class="card hidden" id="sellers-card" style="border:1.5px solid var(--violet)">
         <h3 style="margin-top:0">البائعات — مبيعات وعمولات كل وحدة</h3>
         <div id="sellers-body"><p class="muted">جارٍ التحميل…</p></div>
@@ -2252,7 +2253,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261215-2420";
+const BUILD_ID = "20261215-2430";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2699,7 +2700,7 @@ function permTab(emp, id) {
   if (emp.role === "manager") return id !== "mydash";
   if (emp.role === "owner" || (emp.permissions && emp.permissions.owner_view)) return id === "home" || id === "notifications" || id === "owner" || id === "quality" || id === "social";
   const p = emp.permissions || {};
-  if (p.training_trainee) return id === "home" || id === "training" || id === "notifications" || (id === "clients" && !!p.clients_stage);
+  if (p.training_trainee) return id === "home" || id === "training" || id === "notifications" || (id === "clients" && (!!p.clients_stage || (p.observer === true && !!(p.tabs && p.tabs.clients)))); /* 2420: المراقب يفتح تبويب الزبائن للاطّلاع فقط */
   if (p.tabs && Object.prototype.hasOwnProperty.call(p.tabs, id)) return !!p.tabs[id];
   switch (id) {
     case "home": case "notifications": case "requests": return true;
@@ -2734,6 +2735,39 @@ function clientsScope() {
   if (!me || me.role === "manager" || me.role === "accounting") return "all";
   const p = me.permissions || {};
   return p.clients_scope === "all" ? "all" : "own";
+}
+/* ============================================================
+   بناء 2420 — 2026-12-15 (أوامر المدير):
+   1) وضع المراقبة (Observer): حساب عندو permissions.observer=true وtabs.clients=true
+      يشوف سجل الزبائن كامل (زبائن كل الموظفات، بالقناة: واتساب/فيسبوك/تيك توك/أخرى)
+      مرسوم رمادي وللاطّلاع فقط — بلا إضافة ولا تعديل ولا حذف ولا إسناد ولا حجز ولا دفع،
+      مع شارة «وضع المراقبة — للاطّلاع فقط». الحسابات العادية (بلا observer) ما يتبدل عندها والو.
+   2) «أشغالي اليومية» في تبويب التكوين للمتربص (training_trainee): نشاطو نهار بنهار
+      لآخر 14 يوم من activity_log (محور FORM-<id> وفتح المراحل FORMUNLOCK-<id>) — للاطّلاع فقط.
+   ============================================================ */
+function isObserver2420() { const p = (me && me.permissions) || {}; return p.observer === true; }
+function observerSetup2420() {
+  const obs = isObserver2420();
+  const badge = $("#observer-badge-2420"); if (badge) badge.classList.toggle("hidden", !obs);
+  ["#btn-add-client", "#btn-clients-xlsx", "#btn-clients-pdf"].forEach(s => { const b = $(s); if (b) b.classList.toggle("hidden", obs); });
+  if (obs) { const rc = $("#reactivation-card"); if (rc) rc.classList.add("hidden"); }
+  const list = $("#clients-list"); if (list) { list.style.opacity = obs ? "0.72" : ""; list.style.filter = obs ? "grayscale(0.45)" : ""; }
+}
+function observerScrub2420() {
+  if (!isObserver2420()) return;
+  const box = $("#clients-list"); if (!box) return;
+  box.querySelectorAll('[data-act="edit"], [data-act="book"], [data-pay], [data-rcpt]').forEach(b => b.remove());
+  box.querySelectorAll('a[href^="https://wa.me"]').forEach(a => { const s = document.createElement("span"); s.className = "muted"; s.textContent = "💬 واتساب"; a.replaceWith(s); });
+}
+function observerScrubDetail2420() {
+  if (!isObserver2420()) return;
+  const body = $("#cd-body");
+  if (body) {
+    body.querySelectorAll('#cd-pay-main, [data-clog], [data-cd-pay], [data-cd-edit], [data-cd-rcpt]').forEach(b => b.remove());
+    body.querySelectorAll('a[href^="https://wa.me"], a[href^="tel:"]').forEach(a => { const s = document.createElement("span"); s.className = "muted"; s.textContent = a.textContent; a.replaceWith(s); });
+    body.style.opacity = "0.8"; body.style.filter = "grayscale(0.4)";
+  }
+  ["#cd-book", "#cd-delegate", "#cd-edit"].forEach(s => { const b = $(s); if (b) b.classList.add("hidden"); });
 }
 const TABS = [
   { id: "home",          label: "الرئيسية",     show: () => canTab("home") },
@@ -2884,10 +2918,11 @@ let clientsPaintTimer = null;
 async function renderClients() {
   renderReactivation();
   renderSellerIcons().catch(() => {});
+  observerSetup2420(); /* 2420 */
   cacheClients = await apiGet("clients?select=*&order=created_at.desc&limit=500");
   try { const wcs = await apiGet("whatsapp_chats?select=client_id,history,last_in_at,last_out_at&client_id=not.is.null&order=updated_at.desc&limit=1000") || []; window._waChats = {}; wcs.forEach(ch => { if (ch.client_id && !window._waChats[ch.client_id]) window._waChats[ch.client_id] = ch; }); } catch (e) {}
   await loadShares();
-  if (clientsScope() === "own") cacheClients = (cacheClients || []).filter(c => c.assigned_employee_id === me.id || sharedWithMe(c.id));
+  if (clientsScope() === "own" && !isObserver2420()) cacheClients = (cacheClients || []).filter(c => c.assigned_employee_id === me.id || sharedWithMe(c.id)); /* 2420: المراقب يشوف القائمة كاملة */
   if (sellerFilter != null) cacheClients = (cacheClients || []).filter(c => c.assigned_employee_id === sellerFilter);
   if (canAccount()) renderAcctDash().catch(() => {});
   if (!(cacheBookings || []).length) { try { await loadBookingsJoined(); } catch (e) {} }
@@ -2915,8 +2950,9 @@ function paintClients() {
     list = list.filter(c => fullName(c).toLowerCase().includes(q) || (c.phone || "").includes(q) || (c.interest || "").toLowerCase().includes(q) || (c.notes || "").toLowerCase().includes(q) || (svcByClient[c.id] || "").includes(q));
   }
   window._clientsFiltered = list;
-  if (clientsViewMode === "table") { renderClientsTable(list); return; }
+  if (clientsViewMode === "table") { renderClientsTable(list); observerScrub2420(); return; } /* 2420 */
   renderClientsCards(list);
+  observerScrub2420(); /* 2420 */
 }
 function renderClientsCards(list) {
   const shownList = list.slice(0, clientsShownCount);
@@ -3221,6 +3257,7 @@ async function openClientDetail(c) {
       toast("تسجل التواصل" + (_cl.questions || _cl.notifs ? " — تسكّر " + _cl.questions + " سؤال جودة و" + _cl.notifs + " إشعار صدى" : "")); clogCounts(); }
     catch (e) { toast(e.message); }
   }));
+  observerScrubDetail2420(); /* 2420 */
   openModal("#modal-client-detail");
 }
 $("#cd-book") && $("#cd-book").addEventListener("click", () => { if (currentDetailClient) { $("#modal-client-detail").classList.add("hidden"); openBookingModal(currentDetailClient); } });
@@ -3245,6 +3282,7 @@ async function claimClient(c) {
 function sharedWithMe(clientId) { return (allShares || []).some(s => s.client_id === clientId && s.to_employee_id === (me && me.id)); }
 let dgClient = null;
 function openDelegateModal(c) {
+  if (isObserver2420()) { toast("🛡 وضع المراقبة — للاطّلاع فقط"); return; } /* 2420 */
   dgClient = c;
   $("#dg-client-name").textContent = fullName(c);
   const mine = sharesFor(c.id).filter(s => s.from_employee_id === me.id).map(s => s.to_employee_id);
@@ -3336,6 +3374,7 @@ $("#btn-clients-pdf") && $("#btn-clients-pdf").addEventListener("click", () => {
 });
 
 function openClientModal(c) {
+  if (isObserver2420()) { toast("🛡 وضع المراقبة — للاطّلاع فقط"); return; } /* 2420 */
   $("#client-modal-title").textContent = c ? "تعديل زبون" : "زبون جديد";
   $("#cl-id").value = c ? c.id : "";
   /* 2300: كشف تكرار رقم الواتساب — إعادة الضبط + تحديث دليل الزبائن */
@@ -3480,6 +3519,7 @@ $("#form-client").addEventListener("submit", async ev => {
    الحجوزات ومسار البيع
    ============================================================ */
 function openBookingModal(c) {
+  if (isObserver2420()) { toast("🛡 وضع المراقبة — للاطّلاع فقط"); return; } /* 2420 */
   $("#bk-client").value = c.id;
   $("#bk-client-name").textContent = fullName(c) + " — " + c.phone + " — الاهتمام: " + c.interest;
   $("#bk-service").value = c.interest || "";
@@ -6715,6 +6755,7 @@ $("#form-satisfaction").addEventListener("submit", async ev => {
    ============================================================ */
 let beClientId = null;
 function openBookingEdit(b) {
+  if (isObserver2420()) { toast("🛡 وضع المراقبة — للاطّلاع فقط"); return; } /* 2420 */
   beClientId = b.client_id;
   $("#be-id").value = b.id;
   $("#be-service").value = b.service || "";
@@ -6749,6 +6790,7 @@ $("#form-booking-edit").addEventListener("submit", async ev => {
   } catch (e) { const er = $("#be-err"); er.textContent = e.message; er.classList.remove("hidden"); }
 });
 async function openPaymentModal(b) {
+  if (isObserver2420()) { toast("🛡 وضع المراقبة — للاطّلاع فقط"); return; } /* 2420 */
   if (!canPayForm2190()) { toast("استمارة الدفع من حساب المحاسبة فقط — اطلبي التأكيد من المحاسبة"); return; }
   $("#pay-booking").value = b.id;
   $("#pay-info").textContent = fullName(b.clients || {}) + " — " + (b.service || "") + " — البائعة: " + staffName(b.created_by_id);
@@ -8252,6 +8294,29 @@ async function trLoadResults(empId) {
   res.unlocks = await trLoadUnlocks(empId);
   return res;
 }
+/* 2420 — أشغالي اليومية: نشاط المتربص نهار بنهار من سجل المنصة نفسه (FORM-<id> + FORMUNLOCK-<id>)، آخر 14 يوم، للاطّلاع فقط */
+async function trDaily2420(empId) {
+  try {
+    const rows = await apiGet("activity_log?select=id,activity,created_at&axis=eq." + encodeURIComponent("FORM-" + empId) + "&order=id.desc&limit=1000").catch(() => []) || [];
+    const unlocks = await trLoadUnlocks(empId).catch(() => []);
+    const days = [];
+    for (let i = 0; i < 14; i++) days.push(finDateStr(new Date(Date.now() - i * 864e5)));
+    const byDay = {}; days.forEach(d => { byDay[d] = { sub: 0, scored: 0, sum: 0, notes: [] }; });
+    rows.forEach(r => {
+      const d = finDateStr(new Date(r.created_at));
+      if (!byDay[d]) return;
+      let j = {}; try { j = JSON.parse(r.activity); } catch (e) {}
+      byDay[d].sub++;
+      if (j.final != null) { byDay[d].scored++; byDay[d].sum += Number(j.final) || 0; }
+    });
+    (unlocks || []).forEach(u => {
+      const d = finDateStr(new Date(u.created_at));
+      if (byDay[d] && u.opens) byDay[d].notes.push("🔓 " + u.opens);
+    });
+    const rowsHtml = days.map(d => { const x = byDay[d]; return `<tr><td>${d}</td><td>${x.sub || "—"}</td><td>${x.scored || "—"}</td><td>${x.scored ? (x.sum / x.scored).toFixed(1) + "/20" : "—"}</td><td>${esc(x.notes.join(" · "))}</td></tr>`; }).join("");
+    return `<div class="card"><h3>🗓 أشغالي اليومية — آخر 14 يوم</h3><div style="overflow-x:auto"><table class="btable"><tr><th>التاريخ</th><th>تمارين مرسلة</th><th>مصححة</th><th>المعدل</th><th>أحداث</th></tr>${rowsHtml}</table></div><p class="muted" style="margin:6px 0 0">هذا سجلك أنت برك — يتعمر أوتوماتيكياً من تمارينك المسجلة في المنصة وفتح المراحل.</p></div>`;
+  } catch (e) { return ""; }
+}
 function trLevelState(results, track, lvl) {
   const T = TR_TRACKS[track];
   const total = trExercises(track).filter(e => e.lvl === lvl).length || T.per;
@@ -8576,6 +8641,7 @@ async function renderTraining() {
     }
     html += trStageMap(results, myPerms) + trAdvanceCard(results, track);
     if (isTrainee) { const real2250 = await trRealLoad2250(me.id); await trRealNotify2250(me.id, me.name, real2250); html += trRealPathHtml2250(real2250, me.name, true); }
+    if (isTrainee) html += await trDaily2420(me.id); /* 2420 — أشغالي اليومية */
     // عداد حي: المنجز والباقي في هذا المسار + سجل تماريني
     {
       const all = trExercises(track);
