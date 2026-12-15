@@ -1060,7 +1060,9 @@ nav.tabs button.active{
         <div class="form-btns" style="margin-top:10px">
           <button class="btn" type="button" id="bul-btn-print">طباعة الوصل</button>
           <button class="btn green" type="button" id="bul-btn-payprint">تم التسليم + طباعة</button>
+          <button class="btn" type="button" id="bul-btn-appr" style="background:#7c3aed;color:#fff">📤 إرسال للمدير للمصادقة</button>
         </div>
+        <p id="bul-appr-status" style="margin:8px 0 0"></p>
         <div style="margin-top:14px;border-top:2px dashed var(--border);padding-top:10px">
           <div class="rowline"><h4 style="margin:0" class="grow">📁 الوصلات المحفوظة — للموظف المختار</h4><label class="flabel" style="margin:0">من</label><input type="date" id="bul-saved-from" class="finput" style="max-width:150px"><label class="flabel" style="margin:0">إلى</label><input type="date" id="bul-saved-to" class="finput" style="max-width:150px"><button class="btn small secondary" type="button" id="bul-saved-load">عرض</button></div>
           <div id="bul-saved-list" style="margin-top:8px"></div>
@@ -2253,7 +2255,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261215-2460";
+const BUILD_ID = "20261215-2470";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4790,15 +4792,74 @@ let savedBulletins = [];
 async function loadSavedBulletins() {
   const box = $("#bul-saved-list"); if (!box) return;
   if (!bulletinRow) { box.innerHTML = "<p class='muted'>اختر موظفا من القائمة باش تشوف وصلاتو المحفوظة.</p>"; return; }
+  loadBulApproval2470();
   try {
     const rows = await apiGet("activity_log?select=id,log_date,activity,created_at&axis=eq.BULLETIN-" + bulletinRow.id + "&order=created_at.desc&limit=100") || [];
+    let apprMap2470 = {};
+    try { const arows = await apiGet("activity_log?select=activity,created_at&axis=eq.BULAPP-" + bulletinRow.id + "&order=created_at.desc&limit=100") || []; for (const r of arows) { let p = null; try { p = JSON.parse(r.activity); } catch (e) {} if (p && p.period && !(p.period in apprMap2470)) apprMap2470[p.period] = p.state; } } catch (e) {}
     const fEl = $("#bul-saved-from"), tEl = $("#bul-saved-to");
     const from = fEl && fEl.value ? fEl.value : "", to = tEl && tEl.value ? tEl.value : "";
-    savedBulletins = rows.map(r => { let p = null; try { p = JSON.parse(r.activity); } catch (e) {} return p ? { id: r.id, date: r.log_date, period: p.period, net: p.net, html: p.html } : null; }).filter(x => x && (!from || x.date >= from) && (!to || x.date <= to));
-    box.innerHTML = savedBulletins.length ? savedBulletins.map(b => "<div class=\"rowline\" style=\"padding:8px 0;border-bottom:1px solid var(--border)\"><span class=\"grow\">وصل فترة <span class=\"ltr\">" + esc(b.period || "") + "</span> — الصافي <strong>" + fmt(Number(b.net || 0)) + "</strong> — تسجل <span class=\"ltr\">" + esc(b.date || "") + "</span></span><button class=\"btn small secondary\" type=\"button\" data-bulsaved=\"" + b.id + "\">📄 فتح PDF</button></div>").join("") : "<p class='muted'>ما كاش وصلات محفوظة لهذا الموظف في هذا التاريخ.</p>";
+    savedBulletins = rows.map(r => { let p = null; try { p = JSON.parse(r.activity); } catch (e) {} return p ? { id: r.id, date: r.log_date, period: p.period, net: p.net, html: p.html, appr: apprMap2470[p.period] || null } : null; }).filter(x => x && (!from || x.date >= from) && (!to || x.date <= to));
+    box.innerHTML = savedBulletins.length ? savedBulletins.map(b => "<div class=\"rowline\" style=\"padding:8px 0;border-bottom:1px solid var(--border)\"><span class=\"grow\">وصل فترة <span class=\"ltr\">" + esc(b.period || "") + "</span> — الصافي <strong>" + fmt(Number(b.net || 0)) + "</strong>" + (b.appr === "approved" ? " — <span style='color:#065f46;font-weight:700'>✅ مصادق</span>" : b.appr === "rejected" ? " — <span style='color:#991b1b;font-weight:700'>❌ مرفوض</span>" : b.appr === "requested" ? " — <span style='color:#92400e;font-weight:700'>⏳ يستنى المصادقة</span>" : "") + " — تسجل <span class=\"ltr\">" + esc(b.date || "") + "</span></span><button class=\"btn small secondary\" type=\"button\" data-bulsaved=\"" + b.id + "\">📄 فتح PDF</button></div>").join("") : "<p class='muted'>ما كاش وصلات محفوظة لهذا الموظف في هذا التاريخ.</p>";
     $$("#bul-saved-list [data-bulsaved]").forEach(btn => btn.addEventListener("click", () => { const b = savedBulletins.find(x => x.id === Number(btn.dataset.bulsaved)); if (b && b.html) openPrintDoc("Bulletin de paie", b.html); }));
   } catch (e) { box.innerHTML = "<p class='muted'>الوصلات المحفوظة ما تحملتش.</p>"; }
 }
+/* ---------- مصادقة المدير على كشف الراتب (build 2470 — طلب مروة 15/12/2026) ----------
+   الزر «إرسال للمدير للمصادقة» يبعث طلبا (activity_log axis BULAPP-<salaryId> + إشعار للمدير).
+   المدير يعتمد/يرفض من نفس شاشة الكشف. التسليم («تم التسليم + طباعة») محجوب حتى تتم المصادقة
+   (المدير نفسه يقدر يسلّم مباشرة). الكشوف المسلّمة تبقى في «الوصلات المحفوظة» مع شارة المصادقة. */
+let bulletinApproval = null;
+async function loadBulApproval2470() {
+  const st = $("#bul-appr-status"); if (!st) return;
+  bulletinApproval = null;
+  if (!bulletinRow) { st.innerHTML = ""; return; }
+  const period = ($("#bul-period") || {}).value || "";
+  let rows = [];
+  try { rows = await apiGet("activity_log?select=id,activity,created_at,created_by&axis=eq.BULAPP-" + bulletinRow.id + "&order=created_at.desc&limit=100") || []; } catch (e) {}
+  for (const r of rows) { let p = null; try { p = JSON.parse(r.activity); } catch (e) {} if (p && p.period === period) { bulletinApproval = { state: p.state, at: p.at || r.created_at, by: p.by, net: p.net, reqBy: r.created_by }; break; } }
+  renderBulApproval2470();
+}
+function renderBulApproval2470() {
+  const st = $("#bul-appr-status"); if (!st) return;
+  const a = bulletinApproval;
+  const isMgr = (typeof managers === "function") && me && managers().includes(me.id);
+  if (!a) { st.innerHTML = "<span class='badge b-pre'>المصادقة: ما تبعتش للمدير بعد</span>"; return; }
+  const when = a.at ? String(a.at).slice(0, 10) : "";
+  if (a.state === "approved") { st.innerHTML = "<span class='badge' style='background:#dcfce7;color:#065f46'>✅ صادق عليه المدير" + (when ? " — " + when : "") + "</span>"; return; }
+  if (a.state === "rejected") { st.innerHTML = "<span class='badge' style='background:#fee2e2;color:#991b1b'>❌ رفضه المدير" + (when ? " — " + when : "") + "</span> <span class='muted'>عدّل الكشف وابعثو من جديد.</span>"; return; }
+  let h = "<span class='badge b-pre'>⏳ في انتظار مصادقة المدير" + (when ? " — تبعت " + when : "") + "</span>";
+  if (isMgr) h += " <button class='btn small green' type='button' id='bul-appr-ok'>✅ اعتماد</button> <button class='btn small red' type='button' id='bul-appr-ko'>❌ رفض</button>";
+  st.innerHTML = h;
+  const ok = $("#bul-appr-ok"), ko = $("#bul-appr-ko");
+  if (ok) ok.addEventListener("click", () => decideBulApproval2470("approved"));
+  if (ko) ko.addEventListener("click", () => decideBulApproval2470("rejected"));
+}
+async function decideBulApproval2470(state) {
+  if (!bulletinRow || !bulletinApproval) return;
+  const period = ($("#bul-period") || {}).value || "";
+  try {
+    await apiPost("activity_log", { log_date: new Date().toISOString().slice(0, 10), axis: "BULAPP-" + bulletinRow.id, activity: JSON.stringify({ name: bulletinRow.full_name, period, net: bulletinApproval.net, state, by: me.id, at: new Date().toISOString() }), channel: "bulapp", result: state === "approved" ? "مصادقة المدير: معتمد" : "مصادقة المدير: مرفوض", created_by: me.id });
+    if (bulletinApproval.reqBy && bulletinApproval.reqBy !== me.id) { try { await notify([bulletinApproval.reqBy], "bulletin_approval", (state === "approved" ? "✅ صادق المدير على كشف راتب " : "❌ رفض المدير كشف راتب ") + bulletinRow.full_name + " — فترة " + period + ".", null, null); } catch (e) {} }
+    toast(state === "approved" ? "تمت المصادقة على الكشف ✅" : "ترفض الكشف — يرجع للمحاسبة للتعديل");
+    bulletinApproval = { state, at: new Date().toISOString(), by: me.id, net: bulletinApproval.net, reqBy: bulletinApproval.reqBy };
+    renderBulApproval2470();
+    if (typeof loadSavedBulletins === "function") loadSavedBulletins();
+  } catch (e) { toast(e.message); }
+}
+async function sendBulApproval2470() {
+  if (!bulletinRow) { toast("اختر موظفا أولا"); return; }
+  const period = ($("#bul-period") || {}).value || "";
+  const f = bulletinFigures();
+  try {
+    await apiPost("activity_log", { log_date: new Date().toISOString().slice(0, 10), axis: "BULAPP-" + bulletinRow.id, activity: JSON.stringify({ name: bulletinRow.full_name, period, net: Math.round(f.net), state: "requested", by: me.id, at: new Date().toISOString() }), channel: "bulapp", result: "طلب مصادقة على كشف راتب", created_by: me.id });
+    try { await notify(managers(), "bulletin_approval", "📋 كشف راتب يستنى مصادقتك: " + bulletinRow.full_name + " — فترة " + period + " — الصافي " + fmt(Math.round(f.net)) + " دج. افتح تبويب الرواتب → وصل الراتب → اعتماد/رفض.", null, null); } catch (e) {}
+    toast("تبعث الكشف للمدير للمصادقة 📤");
+    refreshNotifBadge();
+    loadBulApproval2470();
+  } catch (e) { toast(e.message); }
+}
+$("#bul-btn-appr") && $("#bul-btn-appr").addEventListener("click", sendBulApproval2470);
+
 function openBulletin(r) {
   loadBulletin(r);
   const card = $("#bulletin-card");
@@ -4853,7 +4914,7 @@ function bulletinHtml() {
     ${(bulletinPrime && bulletinPrime.quality && bulletinPrime.quality.grace) ? `<p style="color:#c00;font-weight:700;border:1.5px solid #c00;border-radius:8px;padding:8px 12px;margin-top:14px">ملاحظة — Note : علاوة الجودة مُنحت كاملة هذا الشهر لأن الموظف لم يكن على علم بالتقييم؛ ابتداءً من الشهر القادم تُحسب علاوة الجودة وفق القواعد (غيابان بلا عذر في الشهر = إلغاؤها، والتأخر الثقيل ينقصها).</p>` : ""}
     <div style="display:flex;justify-content:space-between;gap:30px;margin-top:36px">
       <div style="flex:1"><p style="font-weight:700;margin:0 0 26px">Préparé par — أُعدّ من طرف : ........................</p><p style="font-weight:700;margin:0">Signature — الإمضاء :</p></div>
-      <div style="flex:1;text-align:right"><p style="font-weight:700;margin:0 0 6px">Visa du Directeur — مصادقة المدير</p><p style="margin:0 0 26px">Nom — الاسم : صابر قندوزي — المدير &nbsp; Date — التاريخ : ${new Date().toLocaleDateString("fr-FR")}</p><p style="font-weight:700;margin:0">Signature — الإمضاء :</p></div>
+      <div style="flex:1;text-align:right"><p style="font-weight:700;margin:0 0 6px">Visa du Directeur — مصادقة المدير</p><p style="margin:0 0 26px">Nom — الاسم : صابر قندوزي — المدير &nbsp; Date — التاريخ : ${new Date().toLocaleDateString("fr-FR")}</p>${(typeof bulletinApproval !== "undefined" && bulletinApproval && bulletinApproval.state === "approved") ? "<p style='margin:0 0 6px;color:#065f46;font-weight:700'>✅ مصادقة إلكترونية — صادق عليه المدير في المنصة" + (bulletinApproval.at ? " بتاريخ " + String(bulletinApproval.at).slice(0, 10) : "") + "</p>" : ""}<p style="font-weight:700;margin:0">Signature — الإمضاء :</p></div>
     </div>
 
   </div>`;
@@ -4862,7 +4923,7 @@ function bulletinHtml() {
   const n = $("#" + id);
   if (n) { n.addEventListener("input", bulletinRefresh); n.addEventListener("change", bulletinRefresh); }
 });
-$("#bul-period") && $("#bul-period").addEventListener("change", () => { fillBulletinCommissions(); fillBulletinAttendance(); fillBulletinPrime(); });
+$("#bul-period") && $("#bul-period").addEventListener("change", () => { fillBulletinCommissions(); fillBulletinAttendance(); fillBulletinPrime(); loadBulApproval2470(); });
 $("#bul-emp") && $("#bul-emp").addEventListener("change", () => {
   const r = cacheSalary.find(x => String(x.id) === $("#bul-emp").value);
   if (r) loadBulletin(r);
@@ -4871,6 +4932,8 @@ $("#bul-btn-print") && $("#bul-btn-print").addEventListener("click", () => openP
 $("#bul-saved-load") && $("#bul-saved-load").addEventListener("click", loadSavedBulletins);
 $("#bul-btn-payprint") && $("#bul-btn-payprint").addEventListener("click", async () => {
   if (bulletinRow) {
+    /* بوابة المصادقة (build 2470): لا تسليم قبل مصادقة المدير — المدير نفسه مستثنى */
+    if (!((typeof managers === "function") && me && managers().includes(me.id)) && !(bulletinApproval && bulletinApproval.state === "approved")) { toast("⛔ الكشف ما تصادقش عليه من المدير بعد — ابعثو للمصادقة وانتظر الاعتماد قبل التسليم"); return; }
     try {
       const today = new Date(); today.setHours(0, 0, 0, 0);
       const ck = salaryCycle(bulletinRow, today).cycleKey;
