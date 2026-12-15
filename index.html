@@ -2253,7 +2253,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261215-2440";
+const BUILD_ID = "20261215-2450";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -5324,9 +5324,10 @@ async function fpImport() {
     const early = hasOut ? Math.max(0, wEnd - toMin(sp.last)) : 0;
     const extra = hasOut ? Math.max(0, wStart - toMin(sp.first)) + Math.max(0, toMin(sp.last) - wEnd) : 0;
     const full = { check_in: date + "T" + sp.first + ":00", check_out: hasOut ? date + "T" + sp.last + ":00" : null, late_minutes: late, early_minutes: early, extra_minutes: extra, status: late > 0 ? "late" : "present", note: "بصمة أونلاين — جهاز البصمة" + (extra > 0 ? " [extraMin:" + extra + "]" : "") };
-    const existing = await apiGet("attendance?select=id,status,late_minutes&employee_id=eq." + empId + "&work_date=eq." + date);
+    const existing = await apiGet("attendance?select=id,status,late_minutes,note&employee_id=eq." + empId + "&work_date=eq." + date);
     if (existing && existing.length) {
       if (["absent_justified", "absent_unjustified", "leave"].includes(existing[0].status)) { skipped++; continue; }
+      if (/يدوي|ذاتي|المدير/.test(String(existing[0].note || ""))) { skipped++; continue; } /* 2450: التسجيل اليدوي محمي */
       try { await apiPatch("attendance?id=eq." + existing[0].id, full); } catch (e) { const { check_out, early_minutes, extra_minutes, ...lite } = full; await apiPatch("attendance?id=eq." + existing[0].id, lite); }
       updated++;
     } else {
@@ -5403,6 +5404,7 @@ async function fpAutoSync(force) {
         const sp = spans[String(empPerms(emp).fp_user) + "|" + day.iso];
         if (sp) {
           if (ex && (ex.status === "absent_justified" || ex.status === "leave")) { skipped++; continue; }
+          if (ex && /يدوي|ذاتي|المدير/.test(String(ex.note || ""))) { skipped++; continue; } /* 2450: التسجيل اليدوي محمي من المزامنة */
           if (ex && ex.status === "absent_unjustified" && !String(ex.note || "").includes(FP_SYNC_MARK)) { skipped++; continue; }
           const res = await upsert(ex, emp.id, day.iso, punchPayload(emp, day.iso, sp.first, sp.last));
           if (res === "inserted") inserted++; else updated++;
