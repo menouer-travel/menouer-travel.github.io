@@ -2252,7 +2252,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261215-2410";
+const BUILD_ID = "20261215-2420";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4570,9 +4570,13 @@ function bulBounds2390(perEl) {
   } catch (e) {}
   return b;
 }
+function bulCommAllowed2420(name) { const u = String(name || "").toUpperCase(), a = String(name || ""); return /MAROUA|MARWA/.test(u) || a.indexOf("مروة") >= 0 || a.indexOf("مروه") >= 0 || /INSAF/.test(u) || a.indexOf("انصاف") >= 0 || a.indexOf("إنصاف") >= 0 || /HOUDA|NOUR/.test(u) || a.indexOf("هدى") >= 0; }
 async function fillBulletinCommissions() {
   const nameEl = $("#bul-name"), perEl = $("#bul-period"), commEl = $("#bul-comm");
   if (!nameEl || !perEl || !commEl || !perEl.value) return;
+  const _okC = bulCommAllowed2420(nameEl.value), _rowC = $("#bul-comm-row");
+  if (_rowC) _rowC.style.display = _okC ? "" : "none";
+  if (!_okC) { commEl.value = 0; bulletinRefresh(); return; }
   const emp = empForSalaryName(nameEl.value);
   if (!emp) return;
   if (empPerms(emp).has_commission === false) { commEl.value = 0; bulletinRefresh(); return; }
@@ -4796,7 +4800,7 @@ function bulletinHtml() {
       ${empPerms(empForSalaryName(($("#bul-name") || {}).value || "")).has_prime === false ? "" : row("Prime de rendement — علاوة المردودية", "", "", fmtFR(f.prime - ((bulletinPrime && bulletinPrime.quality) ? bulletinPrime.quality.earned : 0) - ((bulletinPrime && bulletinPrime.bonus) ? bulletinPrime.bonus.earned : 0)), "")}
       ${(bulletinPrime && bulletinPrime.vehicle && bulletinPrime.quality) ? row("Prime de qualité — علاوة الجودة", "1 000 DA", Math.round(bulletinPrime.quality.factor * 100) + " %", fmtFR(bulletinPrime.quality.earned), "") : ""}
       ${(bulletinPrime && !bulletinPrime.vehicle && bulletinPrime.bonus) ? (bulletinPrime.bonus.lost ? `<tr><td style="padding:6px 8px;border:1px solid #bbb;text-decoration:line-through">Prime de qualité — علاوة الجودة</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right;white-space:nowrap">${String(bulletinPrime.bonus.base).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} DA</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:center;white-space:nowrap"></td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right;white-space:nowrap;color:#b91c1c;font-weight:700">ضائعة — غياب غير مبرر/حادثة</td><td style="padding:6px 8px;border:1px solid #bbb;text-align:right;white-space:nowrap"></td></tr>` : row("Prime de qualité — علاوة الجودة", String(bulletinPrime.bonus.base).replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " DA", "", fmtFR(bulletinPrime.bonus.earned), "")) : ""}
-      ${empPerms(empForSalaryName(($("#bul-name") || {}).value || "")).has_commission === false ? "" : row("Commissions — العمولات", "", "", fmtFR(f.comm), "")}
+      ${bulCommAllowed2420(($("#bul-name") || {}).value || "") ? row("Commissions — العمولات", "", "", fmtFR(f.comm), "") : ""}
       ${row("Autre Prime / Indemnité — علاوة أخرى", "", "", fmtFR(f.autre), "")}
       <tr style="background:#dbeafe;font-weight:900"><td colspan="3" style="padding:8px;border:1px solid #999">NET À PAYER — الصافي للدفع</td><td colspan="2" style="padding:8px;border:1px solid #999;text-align:right">${fmtFR(f.net)}</td></tr>
     </table>
