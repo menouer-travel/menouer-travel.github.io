@@ -2255,7 +2255,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261215-2470";
+const BUILD_ID = "20261215-2480";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4800,7 +4800,7 @@ async function loadSavedBulletins() {
     const fEl = $("#bul-saved-from"), tEl = $("#bul-saved-to");
     const from = fEl && fEl.value ? fEl.value : "", to = tEl && tEl.value ? tEl.value : "";
     savedBulletins = rows.map(r => { let p = null; try { p = JSON.parse(r.activity); } catch (e) {} return p ? { id: r.id, date: r.log_date, period: p.period, net: p.net, html: p.html, appr: apprMap2470[p.period] || null } : null; }).filter(x => x && (!from || x.date >= from) && (!to || x.date <= to));
-    box.innerHTML = savedBulletins.length ? savedBulletins.map(b => "<div class=\"rowline\" style=\"padding:8px 0;border-bottom:1px solid var(--border)\"><span class=\"grow\">وصل فترة <span class=\"ltr\">" + esc(b.period || "") + "</span> — الصافي <strong>" + fmt(Number(b.net || 0)) + "</strong>" + (b.appr === "approved" ? " — <span style='color:#065f46;font-weight:700'>✅ مصادق</span>" : b.appr === "rejected" ? " — <span style='color:#991b1b;font-weight:700'>❌ مرفوض</span>" : b.appr === "requested" ? " — <span style='color:#92400e;font-weight:700'>⏳ يستنى المصادقة</span>" : "") + " — تسجل <span class=\"ltr\">" + esc(b.date || "") + "</span></span><button class=\"btn small secondary\" type=\"button\" data-bulsaved=\"" + b.id + "\">📄 فتح PDF</button></div>").join("") : "<p class='muted'>ما كاش وصلات محفوظة لهذا الموظف في هذا التاريخ.</p>";
+    box.innerHTML = savedBulletins.length ? savedBulletins.map(b => "<div class=\"rowline\" style=\"padding:8px 0;border-bottom:1px solid var(--border)\"><span class=\"grow\">وصل فترة <span class=\"ltr\">" + esc(b.period || "") + "</span> — الصافي <strong>" + fmt(Number(b.net || 0)) + "</strong>" + (b.appr === "approved" ? " — <span style='color:#065f46;font-weight:700'>✅ مصادق</span>" : b.appr === "rejected" ? " — <span style='color:#991b1b;font-weight:700'>❌ مرفوض</span>" : b.appr === "modified" ? " — <span style='color:#92400e;font-weight:700'>⚠️ عُدّل استثنائياً</span>" : b.appr === "requested" ? " — <span style='color:#92400e;font-weight:700'>⏳ يستنى المصادقة</span>" : "") + " — تسجل <span class=\"ltr\">" + esc(b.date || "") + "</span></span><button class=\"btn small secondary\" type=\"button\" data-bulsaved=\"" + b.id + "\">📄 فتح PDF</button></div>").join("") : "<p class='muted'>ما كاش وصلات محفوظة لهذا الموظف في هذا التاريخ.</p>";
     $$("#bul-saved-list [data-bulsaved]").forEach(btn => btn.addEventListener("click", () => { const b = savedBulletins.find(x => x.id === Number(btn.dataset.bulsaved)); if (b && b.html) openPrintDoc("Bulletin de paie", b.html); }));
   } catch (e) { box.innerHTML = "<p class='muted'>الوصلات المحفوظة ما تحملتش.</p>"; }
 }
@@ -4809,27 +4809,56 @@ async function loadSavedBulletins() {
    المدير يعتمد/يرفض من نفس شاشة الكشف. التسليم («تم التسليم + طباعة») محجوب حتى تتم المصادقة
    (المدير نفسه يقدر يسلّم مباشرة). الكشوف المسلّمة تبقى في «الوصلات المحفوظة» مع شارة المصادقة. */
 let bulletinApproval = null;
+let bulUnlocked2480 = false; /* تعديل استثنائي مفتوح في هذه الجلسة (build 2480) */
 async function loadBulApproval2470() {
   const st = $("#bul-appr-status"); if (!st) return;
   bulletinApproval = null;
+  bulUnlocked2480 = false;
   if (!bulletinRow) { st.innerHTML = ""; return; }
   const period = ($("#bul-period") || {}).value || "";
   let rows = [];
   try { rows = await apiGet("activity_log?select=id,activity,created_at,created_by&axis=eq.BULAPP-" + bulletinRow.id + "&order=created_at.desc&limit=100") || []; } catch (e) {}
-  for (const r of rows) { let p = null; try { p = JSON.parse(r.activity); } catch (e) {} if (p && p.period === period) { bulletinApproval = { state: p.state, at: p.at || r.created_at, by: p.by, net: p.net, reqBy: r.created_by }; break; } }
+  for (const r of rows) { let p = null; try { p = JSON.parse(r.activity); } catch (e) {} if (p && p.period === period) { bulletinApproval = { state: p.state, at: p.at || r.created_at, by: p.by, net: p.net, reqBy: r.created_by, reason: p.reason || null }; break; } }
   renderBulApproval2470();
+}
+function applyBulLock2480() {
+  const locked = !!(bulletinApproval && (bulletinApproval.state === "requested" || bulletinApproval.state === "approved") && !bulUnlocked2480);
+  ["bul-base", "bul-abs", "bul-late-min", "bul-extra-min", "bul-prime", "bul-autre", "bul-comm"].forEach(id => { const el = $("#" + id); if (el) { el.disabled = locked; el.style.opacity = locked ? "0.55" : ""; } });
+  const sb = $("#bul-btn-appr"); if (sb) sb.disabled = locked;
+  return locked;
+}
+function lockBtn2480() {
+  const locked = bulletinApproval && (bulletinApproval.state === "requested" || bulletinApproval.state === "approved") && !bulUnlocked2480;
+  return locked ? " <button class='btn small' type='button' id='bul-unlock' style='background:#f59e0b;color:#fff'>🔓 تعديل استثنائي</button> <span class='muted'>🔒 مقفل — التعديل ممنوع بعد الإرسال للمدير</span>" : "";
+}
+function bindUnlock2480() { const u = $("#bul-unlock"); if (u) u.addEventListener("click", unlockBul2480); }
+async function unlockBul2480() {
+  if (!bulletinRow || !bulletinApproval) return;
+  const reason = prompt("التعديل ممنوع بعد الإرسال للمدير.\nاكتب سبب التعديل الاستثنائي:");
+  if (!reason || !reason.trim()) { toast("لازم تكتب السبب باش يتفتح التعديل"); return; }
+  const period = ($("#bul-period") || {}).value || "";
+  try {
+    await apiPost("activity_log", { log_date: new Date().toISOString().slice(0, 10), axis: "BULAPP-" + bulletinRow.id, activity: JSON.stringify({ name: bulletinRow.full_name, period, net: bulletinApproval.net, state: "modified", reason: reason.trim(), prevState: bulletinApproval.state, by: me.id, at: new Date().toISOString() }), channel: "bulapp", result: "تعديل استثنائي على كشف راتب — السبب: " + reason.trim(), created_by: me.id });
+    try { await notify(managers(), "bulletin_approval", "⚠️ تعديل استثنائي على كشف راتب " + bulletinRow.full_name + " بعد الإرسال للمدير — السبب: " + reason.trim() + ". الكشف لازم يتعاود يتبعث للمصادقة.", null, null); } catch (e) {}
+    bulUnlocked2480 = true;
+    bulletinApproval = { state: "modified", reason: reason.trim(), at: new Date().toISOString(), by: me.id, net: bulletinApproval.net, reqBy: bulletinApproval.reqBy };
+    toast("تفتح التعديل الاستثنائي — من بعد ما تكمّل، عاود ابعث الكشف للمدير للمصادقة");
+    renderBulApproval2470();
+  } catch (e) { toast(e.message); }
 }
 function renderBulApproval2470() {
   const st = $("#bul-appr-status"); if (!st) return;
   const a = bulletinApproval;
   const isMgr = (typeof managers === "function") && me && managers().includes(me.id);
-  if (!a) { st.innerHTML = "<span class='badge b-pre'>المصادقة: ما تبعتش للمدير بعد</span>"; return; }
+  if (!a) { st.innerHTML = "<span class='badge b-pre'>المصادقة: ما تبعتش للمدير بعد</span>"; applyBulLock2480(); return; }
   const when = a.at ? String(a.at).slice(0, 10) : "";
-  if (a.state === "approved") { st.innerHTML = "<span class='badge' style='background:#dcfce7;color:#065f46'>✅ صادق عليه المدير" + (when ? " — " + when : "") + "</span>"; return; }
-  if (a.state === "rejected") { st.innerHTML = "<span class='badge' style='background:#fee2e2;color:#991b1b'>❌ رفضه المدير" + (when ? " — " + when : "") + "</span> <span class='muted'>عدّل الكشف وابعثو من جديد.</span>"; return; }
+  if (a.state === "approved") { st.innerHTML = "<span class='badge' style='background:#dcfce7;color:#065f46'>✅ صادق عليه المدير" + (when ? " — " + when : "") + "</span>" + lockBtn2480(); applyBulLock2480(); bindUnlock2480(); return; }
+  if (a.state === "rejected") { st.innerHTML = "<span class='badge' style='background:#fee2e2;color:#991b1b'>❌ رفضه المدير" + (when ? " — " + when : "") + "</span> <span class='muted'>عدّل الكشف وابعثو من جديد.</span>"; applyBulLock2480(); return; }
+  if (a.state === "modified") { st.innerHTML = "<span class='badge' style='background:#fef3c7;color:#92400e'>⚠️ عُدّل استثنائياً" + (a.reason ? " — السبب: " + esc(a.reason) : "") + "</span> <span class='muted'>لازم إعادة الإرسال للمدير للمصادقة قبل التسليم.</span>"; applyBulLock2480(); return; }
   let h = "<span class='badge b-pre'>⏳ في انتظار مصادقة المدير" + (when ? " — تبعت " + when : "") + "</span>";
   if (isMgr) h += " <button class='btn small green' type='button' id='bul-appr-ok'>✅ اعتماد</button> <button class='btn small red' type='button' id='bul-appr-ko'>❌ رفض</button>";
-  st.innerHTML = h;
+  st.innerHTML = h + lockBtn2480();
+  applyBulLock2480(); bindUnlock2480();
   const ok = $("#bul-appr-ok"), ko = $("#bul-appr-ko");
   if (ok) ok.addEventListener("click", () => decideBulApproval2470("approved"));
   if (ko) ko.addEventListener("click", () => decideBulApproval2470("rejected"));
