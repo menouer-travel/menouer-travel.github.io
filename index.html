@@ -1064,7 +1064,7 @@ nav.tabs button.active{
         </div>
         <p id="bul-appr-status" style="margin:8px 0 0"></p>
         <div style="margin-top:14px;border-top:2px dashed var(--border);padding-top:10px">
-          <div class="rowline"><h4 style="margin:0" class="grow">📁 الوصلات المحفوظة — للموظف المختار</h4><label class="flabel" style="margin:0">من</label><input type="date" id="bul-saved-from" class="finput" style="max-width:150px"><label class="flabel" style="margin:0">إلى</label><input type="date" id="bul-saved-to" class="finput" style="max-width:150px"><button class="btn small secondary" type="button" id="bul-saved-load">عرض</button></div>
+          <div class="rowline"><h4 style="margin:0" class="grow">📁 الوصلات المحفوظة — للموظف المختار</h4><label class="flabel" style="margin:0">من</label><input type="date" id="bul-saved-from" class="finput" style="max-width:150px"><label class="flabel" style="margin:0">إلى</label><input type="date" id="bul-saved-to" class="finput" style="max-width:150px"><button class="btn small secondary" type="button" id="bul-saved-load">عرض</button><button class="btn small" type="button" id="bul-archive-open" style="background:#065f46;color:#fff">📁 أرشيف كشوف الراتب — كل الموظفين</button></div>
           <div id="bul-saved-list" style="margin-top:8px"></div>
         </div>
       </div>
@@ -2178,6 +2178,18 @@ nav.tabs button.active{
   </div>
 </div>
 
+<div id="modal-bul-archive" class="modal hidden">
+  <div class="box" style="max-width:760px">
+    <h3>📁 أرشيف كشوف الراتب — كل الموظفين</h3>
+    <p class="muted">اكبس على اسم الموظف باش تشوف كشوفو المؤرشفة. الكشوف المسلّمة من دروك تتخزن كملف PDF حقيقي؛ الكشوف القديمة تتفتح من النسخة المحفوظة.</p>
+    <div id="bularch-names" style="display:flex;flex-wrap:wrap;gap:6px;margin:10px 0"></div>
+    <div id="bularch-list"><p class="muted">اختر موظفا.</p></div>
+    <div class="form-btns" style="margin-top:12px">
+      <button class="btn gray" type="button" data-close>إغلاق</button>
+    </div>
+  </div>
+</div>
+
 <div id="modal-funding" class="modal hidden">
   <div class="box">
     <h3>استمارة طلب تمويل الصندوق</h3>
@@ -2255,7 +2267,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261215-2480";
+const BUILD_ID = "20261215-2490";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4889,6 +4901,52 @@ async function sendBulApproval2470() {
 }
 $("#bul-btn-appr") && $("#bul-btn-appr").addEventListener("click", sendBulApproval2470);
 
+/* ---------- أرشيف كشوف الراتب — كل الموظفين (build 2490 — طلب مروة 15/12/2026) ----------
+   زر «أرشيف كشوف الراتب» يفتح نافذة فيها أسماء كل الموظفين وكشوفهم المسلّمة.
+   عند التسليم يُولّد ملف PDF حقيقي من الكشف ويُرفع للتخزين (company-docs/bulletins/<id>/)
+   ويتسجل رابطه في activity_log axis BULPDF-<salaryId>. الكشوف قبل 2490 تتعرض من لقطة HTML. */
+let bulArchSel2490 = null;
+function openBulArchive2490() {
+  const box = $("#bularch-names"); if (!box) return;
+  const rows = (typeof cacheSalary !== "undefined" && cacheSalary) ? cacheSalary : [];
+  box.innerHTML = rows.length ? rows.map(r => "<button class='btn small" + (bulArchSel2490 === r.id ? " green" : " secondary") + "' type='button' data-bularch='" + r.id + "'>" + esc(r.full_name) + "</button>").join("") : "<p class='muted'>ما كاش موظفين في جدول الرواتب.</p>";
+  $$("#bularch-names [data-bularch]").forEach(b => b.addEventListener("click", () => { bulArchSel2490 = Number(b.dataset.bularch); openBulArchive2490(); loadBulArchive2490(); }));
+  openModal("#modal-bul-archive");
+}
+async function loadBulArchive2490() {
+  const list = $("#bularch-list"); if (!list || !bulArchSel2490) return;
+  list.innerHTML = "<p class='muted'>جارٍ التحميل…</p>";
+  try {
+    const rows = await apiGet("activity_log?select=id,log_date,activity,created_at&axis=eq.BULLETIN-" + bulArchSel2490 + "&order=created_at.desc&limit=200") || [];
+    let pdfMap = {};
+    try { const prows = await apiGet("activity_log?select=activity,created_at&axis=eq.BULPDF-" + bulArchSel2490 + "&order=created_at.desc&limit=200") || []; for (const r of prows) { let p = null; try { p = JSON.parse(r.activity); } catch (e) {} if (p && p.period && p.url && !pdfMap[p.period]) pdfMap[p.period] = p.url; } } catch (e) {}
+    let apprMap = {};
+    try { const arows = await apiGet("activity_log?select=activity,created_at&axis=eq.BULAPP-" + bulArchSel2490 + "&order=created_at.desc&limit=100") || []; for (const r of arows) { let p = null; try { p = JSON.parse(r.activity); } catch (e) {} if (p && p.period && !(p.period in apprMap)) apprMap[p.period] = p.state; } } catch (e) {}
+    const items = rows.map(r => { let p = null; try { p = JSON.parse(r.activity); } catch (e) {} return p ? { id: r.id, date: r.log_date, period: p.period, net: p.net, html: p.html, pdf: pdfMap[p.period] || null, appr: apprMap[p.period] || null } : null; }).filter(x => x);
+    window._bulArchItems2490 = items;
+    list.innerHTML = items.length ? items.map((b, ix) => "<div class='rowline' style='padding:8px 0;border-bottom:1px solid var(--border)'><span class='grow'>وصل فترة <span class='ltr'>" + esc(b.period || "") + "</span> — الصافي <strong>" + fmt(Number(b.net || 0)) + "</strong>" + (b.appr === "approved" ? " — <span style='color:#065f46;font-weight:700'>✅ مصادق</span>" : "") + " — تسلّم <span class='ltr'>" + esc(b.date || "") + "</span></span>" + (b.pdf ? "<a class='btn small green' href='" + b.pdf + "' target='_blank' rel='noopener'>📄 ملف PDF</a>" : "<button class='btn small secondary' type='button' data-bularch-open='" + ix + "'>📄 فتح</button>") + "</div>").join("") : "<p class='muted'>ما كاش كشوف مؤرشفة لهذا الموظف حتى الآن.</p>";
+    $$("#bularch-list [data-bularch-open]").forEach(btn => btn.addEventListener("click", () => { const b = (window._bulArchItems2490 || [])[Number(btn.dataset.bularchOpen)]; if (b && b.html) openPrintDoc("Bulletin de paie", b.html); }));
+  } catch (e) { list.innerHTML = "<p class='muted'>الأرشيف ما تحملش.</p>"; }
+}
+async function archiveBulletinPdf2490() {
+  if (!bulletinRow) return;
+  const period = ($("#bul-period") || {}).value || "";
+  if (!window.html2pdf) {
+    await new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
+  }
+  const holder = document.createElement("div");
+  holder.style.cssText = "position:fixed;left:-10000px;top:0;width:820px;background:#fff;padding:16px";
+  holder.innerHTML = bulletinHtml();
+  document.body.appendChild(holder);
+  try {
+    const blob = await html2pdf().set({ margin: 8, filename: "bulletin.pdf", image: { type: "jpeg", quality: 0.96 }, html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from(holder).outputPdf("blob");
+    const file = new File([blob], "Bulletin_" + String(bulletinRow.full_name || "emp").replace(/[^A-Za-z0-9._-]+/g, "_") + "_" + period + ".pdf", { type: "application/pdf" });
+    const url = await supUploadFile(file, "bulletins/" + bulletinRow.id);
+    await apiPost("activity_log", { log_date: new Date().toISOString().slice(0, 10), axis: "BULPDF-" + bulletinRow.id, activity: JSON.stringify({ period, url }), channel: "bulpdf", result: "ملف PDF مؤرشف لكشف راتب", created_by: me.id });
+  } finally { holder.remove(); }
+}
+$("#bul-archive-open") && $("#bul-archive-open").addEventListener("click", openBulArchive2490);
+
 function openBulletin(r) {
   loadBulletin(r);
   const card = $("#bulletin-card");
@@ -4972,6 +5030,7 @@ $("#bul-btn-payprint") && $("#bul-btn-payprint").addEventListener("click", async
       renderSalaryRequests();
     } catch (e) { toast(e.message); return; }
   }
+  if (bulletinRow) archiveBulletinPdf2490().catch(() => {});
   openPrintDoc("Bulletin de paie", bulletinHtml());
 });
 
