@@ -2253,7 +2253,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261215-2430";
+const BUILD_ID = "20261215-2440";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4610,7 +4610,7 @@ function bulBounds2390(perEl) {
   } catch (e) {}
   return b;
 }
-function bulCommAllowed2420(name) { const u = String(name || "").toUpperCase(), a = String(name || ""); return /MAROUA|MARWA/.test(u) || a.indexOf("مروة") >= 0 || a.indexOf("مروه") >= 0 || /INSAF/.test(u) || a.indexOf("انصاف") >= 0 || a.indexOf("إنصاف") >= 0 || /HOUDA|NOUR/.test(u) || a.indexOf("هدى") >= 0; }
+function bulCommAllowed2420(name) { const u = String(name || "").toUpperCase(), a = String(name || ""); return /MAROUA|MARWA/.test(u) || a.indexOf("مروة") >= 0 || a.indexOf("مروه") >= 0 || /INSAF/.test(u) || a.indexOf("انصاف") >= 0 || a.indexOf("إنصاف") >= 0 || /HOUDA|NOUR|HOUA/.test(u) || a.indexOf("هدى") >= 0 || a.indexOf("حوى") >= 0 || a.indexOf("حواء") >= 0; }
 async function fillBulletinCommissions() {
   const nameEl = $("#bul-name"), perEl = $("#bul-period"), commEl = $("#bul-comm");
   if (!nameEl || !perEl || !commEl || !perEl.value) return;
