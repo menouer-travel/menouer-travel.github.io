@@ -2268,7 +2268,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261215-2500";
+const BUILD_ID = "20261215-2510";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4508,7 +4508,7 @@ function bulletinRefresh() {
 }
 function empForSalaryName(name) {
   const raw = String(name || "").trim();
-  const ALIAS = { "MAROUA": 4, "MARWA": 4, "INSAF": 2, "NOUR EL HOUDA": 3, "NOUR": 3, "ADEL": 5, "SABER": 1, "SIDALI": 11, "SID ALI": 11, "سيد علي": 11 };
+  const ALIAS = { "MAROUA": 4, "MARWA": 4, "INSAF": 2, "NOUR EL HOUDA": 3, "NOUR": 3, "ADEL": 5, "SABER": 1, "SIDALI": 11, "SID ALI": 11, "سيد علي": 11, "HADJER ZIAMA": 25, "CHAHRA": 26 };
   const up = raw.toUpperCase().replace(/\s+/g, " ");
   const pool2220 = staff.concat(closedSalaried || []); /* 2220: الراتب يقعد ولو الحساب مغلق */
   if (ALIAS[up]) { const e = pool2220.find(x => x.id === ALIAS[up]); if (e) return e; }
