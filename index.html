@@ -2268,7 +2268,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261216-2550";
+const BUILD_ID = "20261216-2560";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4778,6 +4778,8 @@ async function fillBulletinPrime() {
     } catch (e) { repScore = 10 * attRatio; }
     /* قاعدة مروة 16/12/2026 (بناء 2540): GUERAIT HADJER (25) — نقطة التقارير كاملة 10/10 بقرار المحاسبة — شهر ديسمبر 2026 فقط */
     if (emp.id === 25 && b.next === "2026-12-16") repScore = 10;
+    /* قاعدة مروة 16/12/2026 (بناء 2560): BEKKOUCHE CHAHRAZED (26) — نفس القاعدة، ديسمبر فقط (دورتها تنتهي 17/12) */
+    if (emp.id === 26 && b.next === "2026-12-17") repScore = 10;
     let total = attScore + prodScore + qualScore + repScore;
     /* قاعدة مروة 15/12/2026 (build 2460): سيد علي (11) وعبد المؤمن (20) ما عندهمش مكوّن تقارير —
        التقارير تُحذف من حسابهم والنقطة تُعاد معايرتها على /100 من المكونات الثلاثة الباقية (/90). */
