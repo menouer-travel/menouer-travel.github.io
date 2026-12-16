@@ -2268,7 +2268,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261215-2510";
+const BUILD_ID = "20261215-2520";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4936,9 +4936,11 @@ async function archiveBulletinPdf2490() {
     await new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
   }
   const holder = document.createElement("div");
-  holder.style.cssText = "position:fixed;left:-10000px;top:0;width:820px;background:#fff;padding:16px";
+  holder.style.cssText = "position:fixed;left:0;top:0;width:820px;background:#fff;padding:16px;z-index:99999";
   holder.innerHTML = bulletinHtml();
   document.body.appendChild(holder);
+  await Promise.all([...holder.querySelectorAll("img")].map(im => im.complete ? 1 : new Promise(r => { im.onload = im.onerror = r; })));
+  await new Promise(r => setTimeout(r, 350));
   try {
     const blob = await html2pdf().set({ margin: 8, filename: "bulletin.pdf", image: { type: "jpeg", quality: 0.96 }, html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: "mm", format: "a4", orientation: "portrait" } }).from(holder).outputPdf("blob");
     const file = new File([blob], "Bulletin_" + String(bulletinRow.full_name || "emp").replace(/[^A-Za-z0-9._-]+/g, "_") + "_" + period + ".pdf", { type: "application/pdf" });
