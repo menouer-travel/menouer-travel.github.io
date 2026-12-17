@@ -2268,7 +2268,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261216-2570";
+const BUILD_ID = "20261217-2580";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -5256,7 +5256,16 @@ $("#form-incident").addEventListener("submit", async ev => {
 
 /* ---------- بصمات الجهاز أونلاين (الربط المباشر ADMS -> fingerprint_punches) ---------- */
 let fpSpans = {};   // empId|date -> {first,last} "HH:MM"
-function fpEmpForDevice(devId) { return staff.find(e => String(empPerms(e).fp_user || "") === String(devId)) || null; }
+function fpEmpForDevice(devId) {
+  const direct = staff.find(e => String(empPerms(e).fp_user || "") === String(devId));
+  if (direct) return direct;
+  /* 2580: أرقام ZIAMA القديمة بلا SN (13/14/16) = نفس الموظف — دمج كيما الروبوت الخارجي،
+     غير إذا الرقم وحيد وماشي من أرقام جهاز الوكالة (1/4/5/7/9/12) */
+  const dev = String(devId);
+  if (!/^\d+$/.test(dev) || ["1","4","5","7","9","12"].includes(dev)) return null;
+  const cands = staff.filter(e => String(empPerms(e).fp_user || "") === "FYA1254701277:" + dev);
+  return cands.length === 1 ? cands[0] : null;
+}
 /* ---------- ADMS: دفع اسم الموظف الجديد لأجهزة البصمة (طابور DEVCMD) ---------- */
 const DEVNAME_MAP = {ا:"A",أ:"A",إ:"I",آ:"A",ب:"B",ت:"T",ث:"TH",ج:"DJ",ح:"H",خ:"KH",د:"D",ذ:"DH",ر:"R",ز:"Z",س:"S",ش:"CH",ص:"S",ض:"D",ط:"T",ظ:"Z",ع:"A",غ:"GH",ف:"F",ق:"G",ك:"K",ل:"L",م:"M",ن:"N",ه:"H",ة:"A",ى:"A",ؤ:"I",ئ:"I",ء:""};
 const DEVNAME_WORDS = {شويتن:"CHOUITEN",بن:"BEN"};
@@ -5538,6 +5547,18 @@ async function fpAutoSync(force) {
       if (t < spans[key].first) spans[key].first = t;
       if (t > spans[key].last) spans[key].last = t;
     });
+    /* 2580: دمج بصمات ZIAMA القديمة بلا SN في الرقم الموسوم (نفس منطق fp_attendance_sync.py) —
+       بلا هذا، دخول 15/12 (رقم عادي 13/14) يضيع ويولي الخروج 16:22/16:23 هو "الدخول" بتأخر ~493 د */
+    const mappedAll = staff.filter(e => { const fp = empPerms(e).fp_user; return fp != null && String(fp) !== ""; });
+    const numUse = {}; mappedAll.forEach(e => { const n = String(empPerms(e).fp_user).split(":").pop(); numUse[n] = (numUse[n] || 0) + 1; });
+    Object.keys(spans).forEach(k => {
+      const [uid, d] = k.split("|");
+      if (!/^\d+$/.test(uid) || ["1","4","5","7","9","12"].includes(uid) || numUse[uid] !== 1) return;
+      const tgt = "FYA1254701277:" + uid + "|" + d;
+      if (!mappedAll.some(e => String(empPerms(e).fp_user) === "FYA1254701277:" + uid)) return;
+      if (spans[tgt]) { if (spans[k].first < spans[tgt].first) spans[tgt].first = spans[k].first; if (spans[k].last > spans[tgt].last) spans[tgt].last = spans[k].last; }
+      else spans[tgt] = spans[k];
+    });
     const existingRows = await apiGet("attendance?select=id,employee_id,work_date,status,note&work_date=gte." + startStr + "&work_date=lte." + todayStr + "&limit=5000") || [];
     const existing = {}; existingRows.forEach(r => { existing[r.employee_id + "|" + r.work_date] = r; });
     const mapped = staff.filter(e => { const fp = empPerms(e).fp_user; return fp != null && String(fp) !== ""; });
@@ -5564,6 +5585,15 @@ async function fpAutoSync(force) {
         if (day.dow === 5 || empRestDays(emp).includes(day.dow)) continue;
         const ex = existing[emp.id + "|" + day.iso];
         const sp = spans[String(empPerms(emp).fp_user) + "|" + day.iso];
+        /* 2580 قاعدة مروة 17/12: سبتين متناوبين في الشهر — السبت بلا بصمة ماشي غياب آلي،
+           والغياب الوهمي اللي خلقتو المزامنة قبل يتحذف وحدو */
+        if (day.dow === 6 && empPerms(emp).sat_alternating && !sp) {
+          if (ex && ex.status === "absent_unjustified" && String(ex.note || "").includes(FP_SYNC_MARK)) { await apiDelete("attendance?id=eq." + ex.id); updated++; }
+          continue;
+        }
+        /* 2580: حد بداية المزامنة كيما الروبوت الخارجي — قبل fp_sync_from ما يتخلق حتى غياب وما يتعاود حتى حساب */
+        const syncFrom = String(empPerms(emp).fp_sync_from || (emp.active === false ? "2026-12-16" : ""));
+        if (syncFrom && day.iso < syncFrom) continue;
         if (sp) {
           if (ex && (ex.status === "absent_justified" || ex.status === "leave")) { skipped++; continue; }
           if (ex && /يدوي|ذاتي|المدير/.test(String(ex.note || ""))) { skipped++; continue; } /* 2450: التسجيل اليدوي محمي من المزامنة */
