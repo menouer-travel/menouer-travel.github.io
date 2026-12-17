@@ -2268,7 +2268,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261216-2560";
+const BUILD_ID = "20261216-2570";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4523,7 +4523,7 @@ function loadBulletin(r) {
   { const pn = $("#bul-prime-note"); if (pn) pn.textContent = ""; }
   const sel = $("#bul-emp");
   if (sel) sel.value = String(r.id);
-  $("#bul-company").value = /ziama|guerait/i.test(r.full_name || "") ? "ziama" : "menouer";
+  $("#bul-company").value = /ziama|guerait|bekkouche|chahra/i.test(r.full_name || "") ? "ziama" : "menouer"; /* 2570: BEKKOUCHE CHAHRAZED = ZIAMA — sans ceci son bulletin du 17/12 sortait sous entête Menouer */
   $("#bul-name").value = r.full_name || "";
   const now = new Date();
   $("#bul-period").value = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
