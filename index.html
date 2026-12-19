@@ -905,6 +905,10 @@ nav.tabs button.active{
           <div class="rowline"><h3 class="grow" style="margin:0">الأعباء والمصاريف</h3><button class="btn small" type="button" id="btn-add-expense">+ عبء جديد</button><button type="button" class="btn small secondary" id="exp-tg" onclick="acctSecToggle('expenses-list','exp-tg')">فتح ▼</button></div>
           <div id="expenses-list" class="hidden" style="margin-top:8px"></div>
         </div>
+        <div class="card acct-only">
+          <div class="rowline"><h3 class="grow" style="margin:0">🧾 مصاريف الوكالة — باليوم / بالشهر</h3><button class="btn small secondary" type="button" data-exp-view="day">باليوم</button><button class="btn small secondary" type="button" data-exp-view="month">بالشهر</button><label class="flabel" style="margin:0">الشهر</label><input id="expv-month" class="finput" type="month" style="max-width:180px"><button class="btn small secondary" type="button" id="expv-print">طباعة</button><button type="button" class="btn small" id="expv-tg" onclick="acctSecToggle('expenses-view','expv-tg')">فتح ▼</button></div>
+          <div id="expenses-view" class="hidden" style="margin-top:8px"></div>
+        </div>
       </div>
       <div class="card acct-only">
         <div class="rowline"><h3 class="grow" style="margin:0">الفواتير</h3><button class="btn small" type="button" id="btn-new-invoice">+ فاتورة جديدة</button><button type="button" class="btn small secondary" id="inv-tg" onclick="acctSecToggle('invoices-list','inv-tg')">فتح ▼</button></div>
@@ -932,6 +936,13 @@ nav.tabs button.active{
       <div class="card acct-only" style="border:1.5px solid var(--violet)">
         <div class="rowline"><h3 class="grow" style="margin:0">قائمة الدخل — نتيجة الشهر</h3><label class="flabel" style="margin:0">الشهر</label><input id="inc-month" class="finput" type="month" style="max-width:190px"><button class="btn small secondary" type="button" id="inc-print">طباعة القائمة</button><button class="btn small secondary" type="button" id="inc-csv">تصدير Excel</button><button type="button" class="btn small" id="inc-tg" onclick="acctSecToggle('income-body','inc-tg')">فتح ▼</button></div>
         <div id="income-body" class="hidden" style="margin-top:8px"></div>
+      </div>
+      <div class="card acct-only">
+        <div class="rowline"><h3 class="grow" style="margin:0">🖨️ قائمة الزبائن بالتاريخ</h3><button class="btn small secondary" type="button" data-cl-period="today">اليوم</button><button class="btn small secondary" type="button" data-cl-period="week">الأسبوع</button><button class="btn small secondary" type="button" data-cl-period="month">الشهر</button><button class="btn small secondary" type="button" id="cl-print">طباعة القائمة</button><button type="button" class="btn small" id="cl-tg" onclick="acctSecToggle('clients-bydate','cl-tg')">فتح ▼</button></div>
+        <div id="clients-bydate" class="hidden" style="margin-top:8px">
+          <div class="rowline" style="gap:6px;flex-wrap:wrap"><label class="flabel" style="margin:0">من</label><input type="date" id="cl-from" class="finput" style="max-width:170px"><label class="flabel" style="margin:0">إلى</label><input type="date" id="cl-to" class="finput" style="max-width:170px"><button class="btn small" type="button" id="cl-apply">عرض</button><span class="muted" id="cl-period-label"></span></div>
+          <div id="cl-body" style="margin-top:8px"></div>
+        </div>
       </div>
       <div class="card acct-only">
         <div class="rowline"><h3 class="grow" style="margin:0">سجل المبيعات — الزبائن والحجوزات والدفعات مرتبطة</h3><label class="flabel" style="margin:0">الشهر</label><input id="acct-month" class="finput" type="month" style="max-width:190px"><button type="button" class="btn small" id="accts-tg" onclick="acctSecToggle('acct-sales','accts-tg')">فتح ▼</button></div>
@@ -2268,7 +2279,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261217-2580";
+const BUILD_ID = "20261219-2581";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7188,7 +7199,7 @@ async function renderPayments() {
     const p = cachePayments.find(x => x.id === Number(btn.dataset.payedit));
     if (p) openPayEdit(p);
   }));
-  if (canAccount()) { renderInvoices(); renderDebts(); renderFinReportStatus(); renderAccountingHub(); renderIncomeStatement(); }
+  if (canAccount()) { renderInvoices(); renderDebts(); renderFinReportStatus(); renderAccountingHub(); renderIncomeStatement(); renderClientsByDate(); renderExpensesView(); }
   const finBox = $("#fin-dash");
   $$(".acct-only").forEach(el => { if (el.id !== "cash-alert") el.style.display = canAccount() ? "" : "none"; });
   if (canAccount()) {
@@ -7273,6 +7284,102 @@ function exportIncomeCsv() {
   toast("تصدر ملف Excel (CSV)");
 }
 
+
+/* ---------- 🖨️ قائمة الزبائن بالتاريخ (بناء 2581 — بأمر المدير 19/12/2026) ---------- */
+let clCache = null;
+function clPeriodBounds(p) {
+  const now = new Date(); const t = finDateStr(now);
+  if (p === "month") return [t.slice(0, 8) + "01", t];
+  if (p === "week") { const back = (now.getDay() + 1) % 7; return [finDateStr(new Date(now - back * 864e5)), t]; }
+  return [t, t];
+}
+async function renderClientsByDate() {
+  const el = $("#cl-body"); if (!el || !canAccount()) return;
+  const fromI = $("#cl-from"), toI = $("#cl-to");
+  if (fromI && !fromI.dataset.bound) {
+    fromI.dataset.bound = "1";
+    const t = finDateStr(new Date()); if (!fromI.value) fromI.value = t; if (toI && !toI.value) toI.value = t;
+    document.querySelectorAll("[data-cl-period]").forEach(b => { if (!b.dataset.clBound) { b.dataset.clBound = "1"; b.addEventListener("click", () => { const bd = clPeriodBounds(b.dataset.clPeriod); if (fromI) fromI.value = bd[0]; if (toI) toI.value = bd[1]; renderClientsByDate(); }); } });
+    const ap = $("#cl-apply"); if (ap) ap.addEventListener("click", () => renderClientsByDate());
+    const pr = $("#cl-print"); if (pr) pr.addEventListener("click", () => printClientsByDate());
+  }
+  const from = (fromI && fromI.value) || finDateStr(new Date());
+  const to = (toI && toI.value) || from;
+  const lbl = $("#cl-period-label"); if (lbl) lbl.textContent = "الفترة: من " + from + " إلى " + to;
+  el.innerHTML = "<p class=\"muted\">جارٍ التحميل…</p>";
+  try {
+    const rows = (await apiGetAll2170("clients?select=id,first_name,last_name,interest,deal_sell,created_at&order=created_at.asc")) || [];
+    const list = rows.filter(c => { const d = String(c.created_at).slice(0, 10); return d >= from && d <= to; });
+    const bks = (await apiGetAll2170("bookings?select=client_id,service,created_at&order=created_at.desc")) || [];
+    const svc = {}; bks.forEach(b => { if (b.client_id && !svc[b.client_id]) svc[b.client_id] = b.service || ""; });
+    clCache = { from, to, list, svc };
+    const total = list.reduce((s, c) => s + Number(c.deal_sell || 0), 0);
+    el.innerHTML = list.length
+      ? "<div style=\"overflow-x:auto\"><table class=\"btable\"><tr><th>الرقم</th><th>الاسم</th><th>اللقب</th><th>الخدمة</th><th>المبلغ</th></tr>" + list.map(c => "<tr><td>" + c.id + "</td><td>" + esc(c.first_name || "") + "</td><td>" + esc(c.last_name || "") + "</td><td>" + esc(svc[c.id] || c.interest || "") + "</td><td class=\"money\">" + (c.deal_sell ? fmt(c.deal_sell) : "—") + "</td></tr>").join("") + "<tr><td colspan=\"4\"><strong>المجموع — " + list.length + " زبون</strong></td><td class=\"money\"><strong>" + fmt(total) + "</strong></td></tr></table></div>"
+      : "<p class=\"muted\">ما كاش زبائن مسجلين في هاد الفترة.</p>";
+  } catch (e) { el.innerHTML = "<p class='muted'>" + esc(e.message) + "</p>"; }
+}
+function printClientsByDate() {
+  if (!clCache) { toast("افتحي القائمة أولا واختاري الفترة"); return; }
+  const c = clCache;
+  const rows = c.list.map(x => "<tr><td>" + x.id + "</td><td>" + esc(x.first_name || "") + "</td><td>" + esc(x.last_name || "") + "</td><td>" + esc(c.svc[x.id] || x.interest || "") + "</td><td>" + (x.deal_sell ? fmt(x.deal_sell) : "—") + "</td></tr>").join("");
+  const total = c.list.reduce((s, x) => s + Number(x.deal_sell || 0), 0);
+  printWin("قائمة الزبائن — من " + c.from + " إلى " + c.to, "<table><tr><th>الرقم</th><th>الاسم</th><th>اللقب</th><th>الخدمة</th><th>المبلغ</th></tr>" + rows + "<tr><td colspan=\"4\"><strong>المجموع — " + c.list.length + " زبون</strong></td><td><strong>" + fmt(total) + "</strong></td></tr></table>");
+}
+
+/* ---------- 🧾 مصاريف الوكالة باليوم / بالشهر (بناء 2581 — بأمر المدير 19/12/2026) ---------- */
+let expViewMode = "day";
+let expViewCache = null;
+async function renderExpensesView() {
+  const el = $("#expenses-view"); if (!el || !canAccount()) return;
+  const inp = $("#expv-month");
+  if (inp && !inp.dataset.bound) {
+    inp.dataset.bound = "1";
+    if (!inp.value) inp.value = finDateStr(new Date()).slice(0, 7);
+    inp.addEventListener("change", () => renderExpensesView());
+    document.querySelectorAll("[data-exp-view]").forEach(b => b.addEventListener("click", () => { expViewMode = b.dataset.expView; renderExpensesView(); }));
+    const pr = $("#expv-print"); if (pr) pr.addEventListener("click", () => printExpensesView());
+  }
+  const ym = (inp && inp.value) || finDateStr(new Date()).slice(0, 7);
+  el.innerHTML = "<p class=\"muted\">جارٍ التحميل…</p>";
+  try {
+    const exps = (await apiGetAll2170("expenses?select=amount,category,label,method,spent_on&order=spent_on.desc")) || [];
+    expViewCache = { ym, exps };
+    if (expViewMode === "month") {
+      const byMonth = {};
+      exps.forEach(e => { const m = String(e.spent_on || "").slice(0, 7); if (m) byMonth[m] = (byMonth[m] || 0) + Number(e.amount || 0); });
+      const months = Object.keys(byMonth).sort().reverse().slice(0, 12);
+      const byCat = {};
+      exps.filter(e => String(e.spent_on || "").slice(0, 7) === ym).forEach(e => { const k = (e.category || "أخرى").trim() || "أخرى"; byCat[k] = (byCat[k] || 0) + Number(e.amount || 0); });
+      const catRows = Object.keys(byCat).sort((a, b) => byCat[b] - byCat[a]).map(k => "<tr><td style=\"padding-right:22px\">— " + esc(k) + "</td><td class=\"money\">" + fmt(byCat[k]) + "</td></tr>").join("");
+      el.innerHTML = "<div style=\"overflow-x:auto\"><table class=\"btable\"><tr><th>الشهر</th><th>مجموع المصاريف</th></tr>" + months.map(m => "<tr" + (m === ym ? " style=\"background:#eef6ff\"" : "") + "><td>" + m + "</td><td class=\"money\"><strong>" + fmt(byMonth[m]) + "</strong></td></tr>").join("") + "</table></div>"
+        + (catRows ? "<h4 style=\"margin:12px 0 4px\">تفصيل شهر " + ym + " حسب الصنف</h4><div style=\"overflow-x:auto\"><table class=\"btable\">" + catRows + "</table></div>" : "<p class=\"muted\">ما كاش مصاريف في شهر " + ym + ".</p>");
+    } else {
+      const list = exps.filter(e => String(e.spent_on || "").slice(0, 7) === ym);
+      const byDay = {};
+      list.forEach(e => { const d = String(e.spent_on).slice(0, 10); (byDay[d] = byDay[d] || []).push(e); });
+      const days = Object.keys(byDay).sort().reverse();
+      const mTotal = list.reduce((s, e) => s + Number(e.amount || 0), 0);
+      el.innerHTML = days.length
+        ? "<p style=\"margin:0 0 8px\"><strong>مجموع مصاريف " + ym + ": " + fmt(mTotal) + "</strong> <span class=\"muted\">(" + list.length + " عملية)</span></p>" + days.map(d => { const items = byDay[d]; const dt = items.reduce((s, e) => s + Number(e.amount || 0), 0); return "<h4 style=\"margin:12px 0 4px\">" + d + " — المجموع: " + fmt(dt) + "</h4><div style=\"overflow-x:auto\"><table class=\"btable\"><tr><th>البيان</th><th>الصنف</th><th>الطريقة</th><th>المبلغ</th></tr>" + items.map(e => "<tr><td>" + esc(e.label || "") + "</td><td>" + esc(e.category || "") + "</td><td>" + esc(METHOD_LABEL[e.method] || e.method || "") + "</td><td class=\"money\">" + fmt(e.amount) + "</td></tr>").join("") + "</table></div>"; }).join("")
+        : "<p class=\"muted\">ما كاش مصاريف مسجلة في شهر " + ym + ".</p>";
+    }
+  } catch (e) { el.innerHTML = "<p class='muted'>" + esc(e.message) + "</p>"; }
+}
+function printExpensesView() {
+  if (!expViewCache) { toast("افتحي قائمة المصاريف أولا"); return; }
+  const c = expViewCache;
+  if (expViewMode === "month") {
+    const byMonth = {};
+    c.exps.forEach(e => { const m = String(e.spent_on || "").slice(0, 7); if (m) byMonth[m] = (byMonth[m] || 0) + Number(e.amount || 0); });
+    const months = Object.keys(byMonth).sort().reverse().slice(0, 12);
+    printWin("مصاريف الوكالة — بالشهر", "<table><tr><th>الشهر</th><th>مجموع المصاريف</th></tr>" + months.map(m => "<tr><td>" + m + "</td><td>" + fmt(byMonth[m]) + "</td></tr>").join("") + "</table>");
+  } else {
+    const list = c.exps.filter(e => String(e.spent_on || "").slice(0, 7) === c.ym);
+    const total = list.reduce((s, e) => s + Number(e.amount || 0), 0);
+    printWin("مصاريف الوكالة — " + c.ym + " باليوم", "<table><tr><th>التاريخ</th><th>البيان</th><th>الصنف</th><th>المبلغ</th></tr>" + list.map(e => "<tr><td>" + esc(String(e.spent_on).slice(0, 10)) + "</td><td>" + esc(e.label || "") + "</td><td>" + esc(e.category || "") + "</td><td>" + fmt(e.amount) + "</td></tr>").join("") + "<tr><td colspan=\"3\"><strong>المجموع</strong></td><td><strong>" + fmt(total) + "</strong></td></tr></table>");
+  }
+}
 
 /* ---------- بطاقات الوظيفة (Fiches de poste) ---------- */
 const FICHE_POSTE = {
@@ -11538,6 +11645,8 @@ function toggleQualityList(empId) {
   if (qualityOpenSet.has(empId)) qualityOpenSet.delete(empId);
   else qualityOpenSet.add(empId);
   qualityApplyState(empId);
+  /* 2581: القائمة تفتح في أسفل الصفحة — بلا تمرير تبان للمدير «ما تفتحش» */
+  if (qualityOpenSet.has(empId)) { const box = document.querySelector("#quality-list-" + empId); if (box) setTimeout(() => box.scrollIntoView({ behavior: "smooth", block: "start" }), 60); }
 }
 function applyQualityOpenStates() {
   document.querySelectorAll("#quality-body [data-qtoggle]").forEach(btn => qualityApplyState(Number(btn.dataset.qtoggle)));
@@ -11821,7 +11930,7 @@ async function renderQualityManager(body) {
     const list = openByEmp[r.id] || [];
     if (!list.length || r.id === me.id) return;
     anyOpen = true;
-    h += "<div id=\"quality-list-" + r.id + "\"" + (qualityOpenSet.has(r.id) ? " style=\"display:block\"" : " class=\"hidden\" style=\"display:none\"") + "><h3>" + (r.id === me.id ? "أسئلتي المفتوحة" : "أسئلة " + esc(r.name) + " المفتوحة") + " (" + list.length + ")</h3>" + list.slice(0, 50).map(q => qualityCardHtml(q, cmap[q.client_id], r.id === me.id, null, ctx)).join("") + (list.length > 50 ? '<p class="muted">المعروضة أول 50 الأسخن من ' + list.length + " — الباقي في حساب الموظف بقائمتو الكاملة المصفّحة.</p>" : "") + "</div>";
+    h += "<div id=\"quality-list-" + r.id + "\"" + (qualityOpenSet.has(r.id) ? " style=\"display:block\"" : " class=\"hidden\" style=\"display:none\"") + "><h3>" + (r.id === me.id ? "أسئلتي المفتوحة" : "أسئلة " + esc(r.name) + " المفتوحة — تقدر ترد في مكان الموظف") + " (" + list.length + ")</h3>" + list.slice(0, 50).map(q => qualityCardHtml(q, cmap[q.client_id], true, null, ctx)).join("") + (list.length > 50 ? '<p class="muted">المعروضة أول 50 الأسخن من ' + list.length + " — الباقي في حساب الموظف بقائمتو الكاملة المصفّحة.</p>" : "") + "</div>";
   });
   if (!anyOpen && !myOpenQ.length) h += "<p class=\"muted\">ما كاش أسئلة مفتوحة عند الفريق ✅</p>";
   body.innerHTML = "<div style=\"margin-bottom:10px\"><button class=\"btn small\" type=\"button\" onclick=\"scrollToAnswersLog()\">📜 سجل الردود</button></div>" + qMineTopHtml + h;
