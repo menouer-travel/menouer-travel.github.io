@@ -69,6 +69,9 @@
   nav.tabs button{flex:1 0 auto; background:none; border:none; padding:7px 10px; font-size:12.5px; color:var(--muted); border-radius:10px; position:relative; white-space:nowrap}
   nav.tabs button.active{background:var(--purple-light); color:var(--purple-dark); font-weight:800}
   .nbadge{position:absolute; top:2px; inset-inline-start:6px; background:var(--red); color:#fff; font-size:10px; min-width:17px; height:17px; line-height:17px; border-radius:999px; padding:0 4px}
+  .waitbadge{display:inline-block;background:#dc2626;color:#fff;font-weight:900;font-size:13px;min-width:24px;height:24px;line-height:24px;border-radius:999px;padding:0 7px;text-align:center;vertical-align:middle}
+  #btn-clients-waiting{position:relative}
+  #btn-clients-waiting.waiting-on{background:#dc2626;color:#fff;border-color:#dc2626}
 
   /* ---------- الدخول ---------- */
   .login-wrap{max-width:440px; margin:0 auto; padding:26px 16px}
@@ -848,6 +851,7 @@ nav.tabs button.active{
           <option value="very_interested">مهتم جدا</option>
           <option value="interested">مهتم</option>
         </select>
+        <button class="btn secondary" id="btn-clients-waiting" type="button">🔔 الزبائن المنتظرين <span class="waitbadge" id="clients-waiting-badge">0</span></button>
         <button class="btn" id="btn-add-client" type="button">+ زبون جديد</button>
         <button class="btn secondary" id="btn-clients-org" type="button">المنظمات فقط</button>
         <button class="btn secondary" id="btn-clients-view" type="button">عرض: جدول</button>
@@ -2279,7 +2283,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261219-2581";
+const BUILD_ID = "20261222-2590";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2963,10 +2967,18 @@ function bindClientsMore() {
   const b = document.querySelector("#clients-more-btn");
   if (b) b.addEventListener("click", () => { clientsShownCount += 50; paintClients(); });
 }
+function waitingCount2590() { return (cacheClients || []).filter(c => c.follow_status === "new").length; }
+function paintWaitingBadge2590() {
+  const n = waitingCount2590();
+  const b = $("#clients-waiting-badge"); if (b) { b.textContent = n; b.style.display = n ? "" : "none"; }
+  const btn = $("#btn-clients-waiting"); if (btn) btn.classList.toggle("waiting-on", clientsWaitingOnly2590);
+}
 function paintClients() {
   const q = ($("#client-search").value || "").trim().toLowerCase();
   const f = $("#client-filter").value;
   let list = cacheClients || [];
+  paintWaitingBadge2590(); /* 2590: العدد الأحمر = منتظرو الحساب المسجل (نطاقه: حواء ترى زبائنها، المدير/المحاسبة الكل) */
+  if (clientsWaitingOnly2590) list = list.filter(c => c.follow_status === "new").slice().sort((a, b) => String(a.created_at || "") < String(b.created_at || "") ? -1 : 1); /* الأقدم انتظارا أولا */
   if (clientsOrgOnly) list = list.filter(c => c.client_type === "org" || c.client_type === "group");
   if (f) list = list.filter(c => c.priority === f);
   if (clientsDateFilterOn && acctDashRange) list = list.filter(c => inAcctRange(c.created_at));
@@ -3079,6 +3091,7 @@ function clientDealStatus(c) {
 let clientsViewMode = "table";
 let sellerFilter = null;
 let clientsOrgOnly = false;
+let clientsWaitingOnly2590 = false; /* 2590 MOD-2026-006: فلتر الزبائن المنتظرين (follow_status=new) */
 async function renderSellerIcons() {
   const card = $("#sellers-card"), body = $("#sellers-body");
   if (!card || !body) return;
@@ -3331,6 +3344,12 @@ $("#btn-dg-save") && $("#btn-dg-save").addEventListener("click", async () => {
   } catch (err) { toast(err.message); }
 });
 
+$("#btn-clients-waiting") && $("#btn-clients-waiting").addEventListener("click", () => {
+  clientsWaitingOnly2590 = !clientsWaitingOnly2590;
+  const lst = $("#clients-list"); if (lst && clientsWaitingOnly2590) lst.classList.remove("hidden"); /* يفتح الجدول وحدو */
+  const tg = $("#btn-clients-toggle"); if (tg && clientsWaitingOnly2590) tg.textContent = "إغلاق الجدول ▲";
+  clientsShownCount = 50; paintClients();
+});
 $("#btn-clients-org") && $("#btn-clients-org").addEventListener("click", ev => {
   clientsOrgOnly = !clientsOrgOnly;
   ev.target.textContent = clientsOrgOnly ? "عرض الكل" : "المنظمات فقط";
