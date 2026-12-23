@@ -464,6 +464,7 @@ nav.tabs button.active{
       <span class="chip" id="hdr-user">—</span>
       <span class="chip sell hidden" id="hdr-sell">تبيع عند التعويض</span>
       <button class="logout" id="btn-notifications" type="button" style="background:#dc2626;border-color:#fecaca;font-weight:800;margin-inline-start:0">🔔 الإشعارات <span class="js-notif-badge hidden" id="hdr-notif-badge" style="display:inline-block;background:#fff;color:#b91c1c;border-radius:999px;min-width:22px;padding:0 6px;line-height:20px;text-align:center">0</span></button>
+      <button class="logout" id="btn-waiting-reply" type="button" title="زبائن كتبوا في واتساب وما زالوا يستناو الرد" style="background:#dc2626;border-color:#fecaca;font-weight:800;margin-inline-start:0">⏳ زبائن في انتظار الرد <span id="hdr-waiting-badge" style="display:inline-block;background:#fff;color:#b91c1c;border-radius:999px;min-width:22px;padding:0 6px;line-height:20px;text-align:center">0</span></button>
       <button class="logout" id="btn-changepin" type="button">تغيير الرقم السري</button>
       <button class="logout" id="btn-settings" type="button" style="background:#7c3aed">⚙️ بارامترات</button>
       <button class="logout" id="btn-logout" type="button">خروج</button>
@@ -2085,6 +2086,15 @@ nav.tabs button.active{
   </div>
 </div>
 
+<div id="modal-waiting-reply" class="modal hidden">
+  <div class="box">
+    <div class="rowline"><h3 class="grow" style="margin:0">⏳ زبائن في انتظار الرد <span id="wr-count" style="color:#dc2626"></span></h3><button class="btn" type="button" data-close>→ عودة</button></div>
+    <p class="muted" style="margin:6px 0">زبائن كتبوا في واتساب وآخر رسالة منهم ما زالت بلا رد — الأقدم انتظارا أولا. اضغطي «💬 رد واتساب» للرد مباشرة.</p>
+    <div id="wr-list"><p class="muted">جارٍ التحميل…</p></div>
+    <div class="form-btns"><button class="btn" type="button" data-close>عودة</button></div>
+  </div>
+</div>
+
 <div id="modal-client-detail" class="modal hidden">
   <div class="box">
     <div class="rowline"><h3 id="cd-title" class="grow" style="margin:0">ملف الزبون</h3><button class="btn" type="button" data-close>→ عودة للقائمة</button></div>
@@ -2283,7 +2293,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261222-2590";
+const BUILD_ID = "20261223-2600";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2850,6 +2860,69 @@ function switchTab(id) {
     .catch(err => toast(err.message));
   refreshNotifBadge();
 }
+/* ===== بناء 2600 — MOD-2026-007 (طلب صابر 2026-12-23): زر أحمر ثابت في الرأس
+   «⏳ زبائن في انتظار الرد» بعدّاد دائم الظهور + قائمة رد مباشر.
+   التعريف موحّد مع رادار الموظفة: آخر رسالة داخلة أحدث من آخر رد
+   (whatsapp_chats.last_in_at > last_out_at أو last_out_at فارغ)،
+   صف واحد لكل زبون (أحدث محادثة) حتى لا يتضخم العدد بتكرار الصفوف.
+   النطاق: الموظفة ترى زبائنها، المدير والمحاسبة مجموع الوكالة. ===== */
+async function fetchWaitingReply2600() {
+  const scopeAll = clientsScope() === "all";
+  const clients = await apiGet("clients?select=id,first_name,last_name,phone,interest,assigned_employee_id" + (scopeAll ? "" : "&assigned_employee_id=eq." + me.id) + "&limit=2000") || [];
+  const byId = {}; clients.forEach(c => { byId[c.id] = c; });
+  const chats = await apiGet("whatsapp_chats?select=client_id,last_in_at,last_out_at,last_in_text&client_id=not.is.null&limit=1000") || [];
+  const best = {};
+  chats.forEach(ch => {
+    if (!ch.client_id || !ch.last_in_at || !byId[ch.client_id]) return;
+    if (!best[ch.client_id] || ch.last_in_at > best[ch.client_id].last_in_at) best[ch.client_id] = ch;
+  });
+  return Object.values(best)
+    .filter(ch => !ch.last_out_at || ch.last_in_at > ch.last_out_at)
+    .sort((a, b) => String(a.last_in_at) < String(b.last_in_at) ? -1 : 1)
+    .map(ch => ({ chat: ch, client: byId[ch.client_id] }));
+}
+async function refreshWaitingBadge2600() {
+  if (!me || refreshWaitingBadge2600._busy) return;
+  refreshWaitingBadge2600._busy = true;
+  try {
+    const rows = await fetchWaitingReply2600();
+    window._waitingReplyRows2600 = rows;
+    const b = $("#hdr-waiting-badge");
+    if (b) b.textContent = rows.length;
+  } catch (e) { /* العدّاد يبقى على آخر قيمة معروفة */ }
+  refreshWaitingBadge2600._busy = false;
+}
+function waitingAge2600(iso) {
+  const hrs = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 3600e3));
+  if (hrs < 1) return "منذ أقل من ساعة";
+  if (hrs < 24) return "منذ " + hrs + " سا";
+  const d = Math.floor(hrs / 24);
+  return "منذ " + d + (d === 1 ? " يوم" : " أيام") + (hrs % 24 ? " و" + (hrs % 24) + " سا" : "");
+}
+async function openWaitingReply2600() {
+  openModal("#modal-waiting-reply");
+  const list = $("#wr-list");
+  if (list) list.innerHTML = '<p class="muted">جارٍ التحميل…</p>';
+  let rows = [];
+  try { rows = await fetchWaitingReply2600(); } catch (e) { if (list) list.innerHTML = '<p class="muted">ما قدرناش نجيبو القائمة درك — عاودي المحاولة.</p>'; return; }
+  window._waitingReplyRows2600 = rows;
+  const b = $("#hdr-waiting-badge"); if (b) b.textContent = rows.length;
+  const cnt = $("#wr-count"); if (cnt) cnt.textContent = rows.length ? "(" + rows.length + ")" : "";
+  if (!list) return;
+  if (!rows.length) { list.innerHTML = '<p style="font-weight:800;color:#15803d">لا يوجد زبائن في انتظار الرد ✔</p>'; return; }
+  const scopeAll = clientsScope() === "all";
+  list.innerHTML = rows.map(r => {
+    const c = r.client, ch = r.chat;
+    return `<div class="rowline" style="padding:10px 0;border-bottom:2px solid var(--border)"><span class="grow"><strong>${esc(fullName(c) || "زبون واتساب")}</strong>${c.phone ? ' — <span class="ltr">' + esc(c.phone) + "</span>" : ""}${scopeAll ? ' <span class="muted">— عند: ' + esc(staffName(c.assigned_employee_id)) + "</span>" : ""}<br><span class="muted">${esc(c.interest || "")}</span>${ch.last_in_text ? '<br>«' + esc(String(ch.last_in_text).slice(0, 90)) + "»" : ""} <span class="badge" style="background:#dc2626;color:#fff">⏳ ${waitingAge2600(ch.last_in_at)}</span></span><span>${c.phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(c.phone)}">💬 رد واتساب</a> ` : ""}<button class="btn small secondary" type="button" data-wr-client="${c.id}">بطاقة الزبون</button></span></div>`;
+  }).join("");
+  list.querySelectorAll("[data-wr-client]").forEach(btn => btn.addEventListener("click", async () => {
+    try {
+      const full = await apiGet("clients?select=*&id=eq." + btn.dataset.wrClient + "&limit=1") || [];
+      if (full[0]) { $("#modal-waiting-reply").classList.add("hidden"); openClientDetail(full[0]); }
+    } catch (e) { toast(e.message); }
+  }));
+}
+$("#btn-waiting-reply") && $("#btn-waiting-reply").addEventListener("click", () => { openWaitingReply2600(); });
 async function refreshNotifBadge() {
   const badge = $("#nav-notif-badge");
   if (!me) return;
@@ -2857,6 +2930,7 @@ async function refreshNotifBadge() {
     const rows = await apiGetAll2170("notifications?select=id,type,is_read&employee_id=eq." + me.id + "&is_read=eq.false&order=id.asc"); /* 2200: تصفح كامل — سقف 1000 كان يكذب */
     const n = notifDisplayCount(rows);
     $$("#nav-notif-badge, .js-notif-badge").forEach(b => { b.textContent = n; b.classList.toggle("hidden", n === 0); });
+    refreshWaitingBadge2600(); /* 2600 MOD-2026-007: عدّاد انتظار الرد يتحدث مع عدّاد الإشعارات */
     if (typeof registerPushSub === "function" && (!registerPushSub._t || Date.now() - registerPushSub._t > 600000)) { registerPushSub._t = Date.now(); registerPushSub(); }
     if ("setAppBadge" in navigator) { try { if (n > 0) navigator.setAppBadge(n); else navigator.clearAppBadge(); } catch (e) {} }
     if (!window._nbInt) { window._nbInt = setInterval(() => { try { refreshNotifBadge(); } catch (e) {} }, 60000); }
@@ -6258,7 +6332,7 @@ async function renderMissions(targetBody) {
       wsRows.forEach(r => { try { const a = JSON.parse(r.activity || "{}"); ws.in += a.in || 0; ws.robot += a.robot || 0; ws.human += a.human || 0; ws.new += a.new || 0; } catch (e) {} });
       const myClientIds = new Set(clients.map(c => c.id));
       const wchats = await apiGet("whatsapp_chats?select=client_id,last_in_at,last_out_at,last_in_text&limit=1000") || [];
-      const waitingRows = wchats.filter(ch => myClientIds.has(ch.client_id) && ch.last_in_at && (!ch.last_out_at || ch.last_in_at > ch.last_out_at)).sort((a, b) => String(a.last_in_at) < String(b.last_in_at) ? -1 : 1);
+      const _wBest = {}; wchats.forEach(ch => { if (myClientIds.has(ch.client_id) && ch.last_in_at && (!_wBest[ch.client_id] || ch.last_in_at > _wBest[ch.client_id].last_in_at)) _wBest[ch.client_id] = ch; }); const waitingRows = Object.values(_wBest).filter(ch => !ch.last_out_at || ch.last_in_at > ch.last_out_at).sort((a, b) => String(a.last_in_at) < String(b.last_in_at) ? -1 : 1); /* 2600 MOD-2026-007: تعريف موحّد مع زر الرأس، صف واحد لكل زبون */
       const waiting = waitingRows.length;
       const clientById = {}; clients.forEach(c => { clientById[c.id] = c; });
       const waitingHtml = waitingRows.map(ch => { const c = clientById[ch.client_id] || {}; const hrs = Math.max(0, Math.floor((Date.now() - new Date(ch.last_in_at).getTime()) / 3600e3)); return `<div class="rowline" style="padding:8px 0;border-bottom:1px solid var(--border)"><span class="grow"><strong>${esc(fullName(c))}</strong> — ${esc(c.interest || "")} — <span class="muted">${esc(String(ch.last_in_text || "").slice(0, 60))}</span> <span class="badge b-pre">منذ ${hrs} سا</span></span><span>${c.phone ? `<a class="btn small green" target="_blank" rel="noopener" href="https://wa.me/${waPhone(c.phone)}">💬 رد واتساب</a> ` : ""}<a class="btn small secondary" target="_blank" rel="noopener" href="https://business.facebook.com/latest/inbox/all">رد فيسبوك</a></span></div>`; }).join("");
@@ -6276,7 +6350,7 @@ async function renderMissions(targetBody) {
         + finCard("chat", "رسائل الزبائن الواصلة", ws.in, "")
         + finCard("robot", "ردود الروبوت على زبائني", ws.robot, "")
         + finCard("users", "ردود الفريق على زبائني", ws.human, "")
-        + `<div class="kpi" id="kpi-waiting" style="cursor:pointer"><div class="ic">${FIN_ICONS.bell || ""}</div><div class="num">${fmt(waiting)}</div><div class="lbl">زبائن في الانتظار</div><div class="sub">اضغطي هنا — تخرج القائمة مع أزرار الرد واتساب وفيسبوك</div></div>`
+        + `<div class="kpi" id="kpi-waiting" style="cursor:pointer${waiting > 0 ? ";border:2px solid #dc2626;background:#fef2f2" : ""}"><div class="ic">${FIN_ICONS.bell || ""}</div><div class="num"${waiting > 0 ? ' style="color:#dc2626"' : ""}>${waiting}</div><div class="lbl">زبائن في انتظار الرد</div><div class="sub">اضغطي هنا — تخرج القائمة مع أزرار الرد واتساب وفيسبوك</div></div>`
         + finCard("phone", "مكالماتي الهاتفية", callsN, "")
         + finCard("users", "استقبالات في المكتب", visitsN, "")
         + finCard("check", "نهائي باستمارة المحاسبة", closedCount, "بانتظار المحاسبة درك: " + waitCount2190)
