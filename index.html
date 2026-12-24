@@ -1072,6 +1072,7 @@ nav.tabs button.active{
           <span class="grow"><label class="flabel">Commissions — العمولات (دج)</label><input id="bul-comm" class="finput" type="number" min="0" step="any" value="0"></span>
           <span class="grow"><div class="muted" style="padding-top:22px">تتجاب آليا من عمولات الشهر للموظف، وتتعدل يدويا إذا لزم.</div></span>
         </div>
+        <p class="muted" id="bul-comm-detail" style="margin:2px 0 0"></p>
         <p style="margin:10px 0 0">NET À PAYER : <strong id="bul-net">0</strong></p>
         <div id="bul-preview" style="margin-top:12px;border:1px solid var(--border);border-radius:10px;padding:10px;background:#fff;overflow-x:auto"></div>
         <div class="form-btns" style="margin-top:10px">
@@ -2294,7 +2295,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261224-2610";
+const BUILD_ID = "20261224-2620";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -4731,31 +4732,78 @@ function bulBounds2390(perEl) {
   return b;
 }
 function bulCommAllowed2420(name) { const u = String(name || "").toUpperCase(), a = String(name || ""); return /MAROUA|MARWA/.test(u) || a.indexOf("مروة") >= 0 || a.indexOf("مروه") >= 0 || /INSAF/.test(u) || a.indexOf("انصاف") >= 0 || a.indexOf("إنصاف") >= 0 || /HOUDA|NOUR|HOUA/.test(u) || a.indexOf("هدى") >= 0 || a.indexOf("حوى") >= 0 || a.indexOf("حواء") >= 0; }
+/* 2620 (طلب مروة 24/12/2026): عمولة البائعات تتبع الشهر — تتحسب آليا في البولتان
+   من الحجوزات المؤكدة المحصلة في دورة الراتب، غير المدفوعة فقط (10% من الربح المحقق).
+   بعد مصادقة المدير والتسليم/الأرشفة تتعلم مدفوعة في commissions، والحساب الموالي
+   يخرج فقط الجديدة. الدين الكامل (مدفوع 0) ما يولدش عمولة حتى التحصيل. */
+let bulComm2620 = null;
 async function fillBulletinCommissions() {
   const nameEl = $("#bul-name"), perEl = $("#bul-period"), commEl = $("#bul-comm");
   if (!nameEl || !perEl || !commEl || !perEl.value) return;
+  const detEl = $("#bul-comm-detail");
+  bulComm2620 = null;
   const _okC = bulCommAllowed2420(nameEl.value), _rowC = $("#bul-comm-row");
   if (_rowC) _rowC.style.display = _okC ? "" : "none";
-  if (!_okC) { commEl.value = 0; bulletinRefresh(); return; }
+  if (!_okC) { commEl.value = 0; if (detEl) detEl.textContent = ""; bulletinRefresh(); return; }
   const emp = empForSalaryName(nameEl.value);
   if (!emp) return;
-  if (empPerms(emp).has_commission === false) { commEl.value = 0; bulletinRefresh(); return; }
+  if (empPerms(emp).has_commission === false) { commEl.value = 0; if (detEl) detEl.textContent = ""; bulletinRefresh(); return; }
   try {
     const b = bulBounds2390(perEl);
-    /* 2200: مصدر واحد — الدفعات. قبل: سطور commissions إذا وجدت (ناقصة:
-       غير الحجوزات المغلقة، وبعضها بصفر قديم) وإلا الدفعات. */
-    let sum = 0;
-    {
-      if (!settings) { try { await loadSettings(); } catch (e) {} }
-      const rate = settings && settings.commission_rate != null ? Number(settings.commission_rate) : 10;
-      const pays = await apiGet("payments?select=amount,cost,created_at,booking_id,bookings!inner(stage,created_by_id,clients(assigned_employee_id))&limit=1000") || [];
-      let profit = 0;
-      pays.forEach(p => { if (!realPay2200(p)) return; const d = String(p.created_at).slice(0, 10); if (d < b.first || d >= b.next) return; const bk = p.bookings || {}; if (bk.stage === "cancelled") return; const owner = (bk.created_by_id && bk.created_by_id !== 1) ? bk.created_by_id : (bk.clients ? bk.clients.assigned_employee_id : null); if (owner === emp.id) profit += Number(p.amount || 0) - Number(p.cost || 0); });
-      { const dm = (await dealProfitMap(b.first, b.next))[emp.id]; if (dm) profit += dm.profit; }
-      sum = Math.round(profit * rate / 100);
-    }
-    commEl.value = sum; bulletinRefresh();
+    if (!settings) { try { await loadSettings(); } catch (e) {} }
+    const rate = settings && settings.commission_rate != null ? Number(settings.commission_rate) : 10;
+    const pays = await apiGet("payments?select=amount,cost,created_at,booking_id,bookings!inner(stage,created_by_id,service,clients(first_name,last_name,assigned_employee_id))&limit=2000") || [];
+    const commRows = await apiGet("commissions?select=id,booking_id,employee_id,profit_base,amount,status,paid_at&employee_id=eq." + emp.id + "&limit=1000") || [];
+    const paidBase = {}, dueRow = {};
+    commRows.forEach(c => {
+      if (c.status === "paid") paidBase[c.booking_id] = (paidBase[c.booking_id] || 0) + Number(c.profit_base || 0);
+      else if (!dueRow[c.booking_id]) dueRow[c.booking_id] = c;
+    });
+    const byBk = {};
+    pays.forEach(p => {
+      const bk = p.bookings || {};
+      if (bk.stage === "cancelled") return;
+      const owner = (bk.created_by_id && bk.created_by_id !== 1) ? bk.created_by_id : (bk.clients ? bk.clients.assigned_employee_id : null);
+      if (owner !== emp.id) return;
+      const d = String(p.created_at).slice(0, 10);
+      if (d >= b.next) return;
+      const e = byBk[p.booking_id] || (byBk[p.booking_id] = { booking_id: p.booking_id, service: bk.service || "", client: bk.clients ? ((bk.clients.first_name || "") + " " + (bk.clients.last_name || "")).trim() : "", profit: 0, collected: 0, inWindow: false });
+      e.profit += Number(p.amount || 0) - Number(p.cost || 0);
+      e.collected += Number(p.amount || 0);
+      if (d >= b.first && Number(p.amount || 0) > 0) e.inWindow = true;
+    });
+    const items = [];
+    Object.values(byBk).forEach(e => {
+      if (!e.inWindow) return;
+      const newProfit = e.profit - (paidBase[e.booking_id] || 0);
+      if (newProfit <= 0) return;
+      const comm = Math.round(newProfit * rate / 100);
+      if (comm <= 0) return;
+      items.push({ booking_id: e.booking_id, service: e.service, client: e.client, profit: Math.round(newProfit), cumProfit: Math.round(e.profit), comm, dueId: dueRow[e.booking_id] ? dueRow[e.booking_id].id : null });
+    });
+    items.sort((a, z) => z.comm - a.comm);
+    const total = items.reduce((s, x) => s + x.comm, 0);
+    bulComm2620 = { empId: emp.id, period: perEl.value, items, total };
+    commEl.value = total;
+    if (detEl) detEl.innerHTML = items.length
+      ? "عمولات الشهر غير المدفوعة (" + rate + "% من الربح المحقق): " + items.map(x => esc(x.client || x.service) + " — ربح " + fmt(x.profit) + " ← عمولة <strong>" + fmt(x.comm) + " دج</strong>").join(" · ") + " — بعد مصادقة المدير والتسليم تتعلم مدفوعة وما تعاودش تظهر."
+      : "ما كاش عمولات جديدة غير مدفوعة في دورة هذا الشهر (الدين ما يولدش عمولة حتى التحصيل).";
+    bulletinRefresh();
   } catch (e) {}
+}
+async function markBulCommissionsPaid2620() {
+  if (!bulComm2620 || !bulComm2620.items.length) return 0;
+  const nowIso = new Date().toISOString();
+  let done = 0;
+  for (const x of bulComm2620.items) {
+    try {
+      if (x.dueId) await apiPatch("commissions?id=eq." + x.dueId, { profit_base: x.cumProfit, amount: x.comm, status: "paid", paid_at: nowIso });
+      else await apiPost("commissions", { booking_id: x.booking_id, employee_id: bulComm2620.empId, profit_base: x.cumProfit, amount_base: 0, amount: x.comm, status: "paid", paid_at: nowIso });
+      done++;
+    } catch (e) {}
+  }
+  if (done) { try { await apiPost("activity_log", { log_date: nowIso.slice(0, 10), axis: "COMM-PAID-" + bulComm2620.empId, activity: JSON.stringify({ period: bulComm2620.period, total: bulComm2620.total, items: bulComm2620.items.map(x => ({ booking_id: x.booking_id, profit: x.profit, comm: x.comm })) }), channel: "commission", result: "عمولات تعلمت مدفوعة مع تسليم كشف الراتب", created_by: me.id }); } catch (e) {} }
+  return done;
 }
 /* بريم المردودية الآلية (قرار صابر 03/12/2026): الظرف من تركيبة الراتب (ولا من حقل الظرف)،
    والمستحقة = الظرف × مجموع النقاط / 100. النقاط: حضور 40 (نسبة الحضور × 40 ناقص نقطة لكل 30 دقيقة تأخر)،
@@ -5138,6 +5186,7 @@ $("#bul-btn-payprint") && $("#bul-btn-payprint").addEventListener("click", async
       const ck = salaryCycle(bulletinRow, today).cycleKey;
       await apiPatch("salary_schedule?id=eq." + bulletinRow.id, { last_paid_month: ck, delivered_month: ck, received_month: bulletinRow.received_month || ck });
       try { const f2 = bulletinFigures(); await apiPost("activity_log", { log_date: new Date().toISOString().slice(0, 10), axis: "BULLETIN-" + bulletinRow.id, activity: JSON.stringify({ name: bulletinRow.full_name, period: ($("#bul-period") || {}).value || "", company: ($("#bul-company") || {}).value || "", net: Math.round(f2.net), html: bulletinHtml() }), party: null, channel: null, result: "تم التسليم", next_step: null, created_by: me.id }); } catch (e2) {}
+      try { const n2620 = await markBulCommissionsPaid2620(); if (n2620) toast("تعلمت " + n2620 + " عمولة مدفوعة — الحساب الجاي يخرج غير الجديدة"); } catch (e3) {}
       toast("تسجل التسليم — الوصل يطبع درك");
       renderSalaryRequests();
     } catch (e) { toast(e.message); return; }
