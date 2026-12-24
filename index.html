@@ -1910,7 +1910,8 @@ nav.tabs button.active{
       <label class="flabel">سعر البيع الكلي للزبون (دج) — منو يتحسب الباقي</label>
       <input id="pay-sell" class="finput" type="number" min="1" step="1" required>
       <label class="flabel">المبلغ المدفوع (دج)</label>
-      <input id="pay-amount" class="finput" type="number" min="1" step="1" required>
+      <input id="pay-amount" class="finput" type="number" min="0" step="1" required>
+      <div id="pay-rest" style="margin:6px 0;padding:9px 12px;border:1.5px solid #f59e0b;border-radius:10px;background:#fffbeb;font-size:14px"></div>
       <label class="flabel">التكلفة — سعر الشراء الكلي من المورد (دج)</label>
       <input id="pay-cost" class="finput" type="number" min="0" step="1" value="0" required>
       <div id="pay-profit" style="margin:6px 0;padding:9px 12px;border:1.5px solid var(--border);border-radius:10px;background:var(--accent-soft,#e0f2f1);font-size:14px"></div>
@@ -2293,7 +2294,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261223-2600";
+const BUILD_ID = "20261224-2610";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -7100,7 +7101,8 @@ async function openPaymentModal(b) {
     if (cl) { $("#pay-sell").value = cl.deal_sell != null ? Number(cl.deal_sell) : ""; if (!(b.payments || []).length && cl.deal_buy != null) $("#pay-cost").value = Number(cl.deal_buy); }
   } catch (e) {}
   if ($("#pay-due")) $("#pay-due").value = "";
-  updPayProfit2310();
+  window._payPriorPaid2610 = bookingPaid2180(b);
+  updPayProfit2310(); updPayRest2610();
   openModal("#modal-payment");
   try {
     const all = await apiGet("payments?select=receipt_number&limit=5000") || [];
@@ -7120,6 +7122,20 @@ function updPayProfit2310() {
   el.innerHTML = `💰 <strong>الربح = البيع − التكلفة: <span style="color:${profit < 0 ? "#dc2626" : "#16a34a"}">${fmt(profit)} دج</span></strong> · عمولة البائعة (10% من الربح): <strong>${fmt(comm)} دج</strong>`;
 }
 ["pay-sell", "pay-cost"].forEach(id => { const e = document.getElementById(id); if (e) e.addEventListener("input", updPayProfit2310); });
+/* 2610 — طلب مروة 2026-12-24: الباقي على الزبون يخرج حيا في النافذة */
+function updPayRest2610() {
+  const el = document.getElementById("pay-rest"); if (!el) return;
+  const sell = Number((document.getElementById("pay-sell") || {}).value || 0);
+  const amount = Number((document.getElementById("pay-amount") || {}).value || 0);
+  const prior = Number(window._payPriorPaid2610 || 0);
+  if (!sell) { el.innerHTML = "<span class='muted'>الباقي على الزبون يخرج هنا كي تدخلي سعر البيع والمبلغ المدفوع.</span>"; return; }
+  const rest = sell - prior - amount;
+  el.innerHTML = rest > 0
+    ? "⚠️ <strong>بقا على الزبون: " + fmt(rest) + " دج</strong> — يدخل مباشرة في قائمة الزبائن اللي عندهم دين."
+    : "✅ <strong>ما بقا والو على الزبون</strong> — السعر كامل مخلص.";
+}
+["pay-sell", "pay-amount"].forEach(id => { const e = document.getElementById(id); if (e) e.addEventListener("input", updPayRest2610); });
+{ const m = document.getElementById("pay-method"); if (m) m.addEventListener("change", updPayRest2610); }
 
 $("#form-payment").addEventListener("submit", async ev => {
   ev.preventDefault();
@@ -7139,49 +7155,55 @@ $("#form-payment").addEventListener("submit", async ev => {
     if (!["cash","post","bank","debt"].includes(payMethod)) throw new Error("اختاري طريقة الدفع: صندوق، بريد، بنك ولا دين");
     if (!(sell > 0)) throw new Error("سعر البيع الكلي إجباري وأكبر من صفر");
     if (!(buy > 0)) throw new Error("سعر الشراء من المورد إجباري وأكبر من صفر");
-    if (!(amount > 0)) throw new Error(isDebt ? "مبلغ الدين إجباري وأكبر من صفر" : "المبلغ المقبوض إجباري وأكبر من صفر");
+    if (!(amount >= 0)) throw new Error("المبلغ المدفوع ما يكونش سالب");
+    if (!isDebt && !(amount > 0)) throw new Error("المبلغ المقبوض إجباري وأكبر من صفر — صفر غير في طريقة «دين»");
     if (!receipt || receipt === "…") throw new Error("رقم الوصل إجباري");
-    if (isDebt && !due) throw new Error("تاريخ التسديد المبرمج إجباري في الدين");
+    if ((isDebt || sell - priorPaid - amount > 0) && !due) throw new Error("تاريخ التسديد المبرمج إجباري كي يبقى دين على الزبون");
     if (amount > sell - priorPaid) throw new Error("المبلغ أكبر من الباقي على الحجز (" + fmt(Math.max(0, sell - priorPaid)) + ") — صححي البيع ولا المبلغ");
     const supplierName = ($("#pay-supplier-other").value || "").trim() || $("#pay-supplier").value;
     let paymentRow = null, debtRow = null;
-    if (!isDebt) {
-      const created = await apiPost("payments", { booking_id: bookingId, amount, cost, method: payMethod, receipt_number: receipt, recorded_by_id: me.id });
-      paymentRow = created && created[0];
-      if (!paymentRow || !paymentRow.id) throw new Error("سطر الدفع ما تأكدش في القاعدة — PAYCONF ما تكتبش");
-    } else {
-      const existing = await apiGet("debts?select=*&client_id=eq." + b.client_id + "&direction=eq.receivable&limit=50") || [];
-      debtRow = existing.find(d => debtBookingId2200(d) === Number(bookingId) && Number(d.amount_total || 0) - Number(d.amount_paid || 0) > 0); /* 2200: وسم بالضبط */
-      if (!debtRow) {
-        const created = await apiPost("debts", {
-          direction: "receivable", client_id: b.client_id, party_name: fullName(b.clients || {}),
-          label: "حجز #" + bookingId + " — " + (b.service || "بيع بالدين"),
-          amount_total: amount, amount_paid: 0, due_date: due,
-          notes: "فورم المحاسبة 2180 — بيع " + sell + " دج، شراء " + buy + " دج، وصل/مرجع " + receipt + "، المورد " + supplierName,
-          recorded_by_id: me.id
-        });
-        debtRow = created && created[0];
-      }
+    /* 2610: سطر دفع دايما (حتى 0 في الدين) + دين تلقائي كي يبقى باقي */
+    const createdPay = await apiPost("payments", { booking_id: bookingId, amount, cost, method: payMethod, receipt_number: receipt, recorded_by_id: me.id });
+    paymentRow = createdPay && createdPay[0];
+    if (!paymentRow || !paymentRow.id) throw new Error("سطر الدفع ما تأكدش في القاعدة — PAYCONF ما تكتبش");
+    const totalPaid2610 = priorPaid + amount;
+    const rest2610 = sell - totalPaid2610;
+    const existingDebts2610 = await apiGet("debts?select=*&client_id=eq." + b.client_id + "&direction=eq.receivable&limit=50") || [];
+    debtRow = existingDebts2610.find(d => debtBookingId2200(d) === Number(bookingId))
+      || existingDebts2610.find(d => debtBookingId2200(d) == null && Number(d.amount_total || 0) === sell && Number(d.amount_total || 0) - Number(d.amount_paid || 0) > 0);
+    if (rest2610 > 0) {
+      const debtBody2610 = {
+        direction: "receivable", client_id: b.client_id, party_name: fullName(b.clients || {}),
+        label: "حجز #" + bookingId + " — " + (b.service || "بيع بالدين"),
+        amount_total: sell, amount_paid: totalPaid2610, due_date: due || (debtRow && debtRow.due_date) || null,
+        notes: "فورم المحاسبة 2610 — بيع " + sell + " دج، مدفوع " + totalPaid2610 + " دج، بقا " + rest2610 + " دج، شراء " + buy + " دج، وصل " + receipt + "، المورد " + supplierName,
+        recorded_by_id: me.id
+      };
+      if (debtRow && debtRow.id) { await apiPatch("debts?id=eq." + debtRow.id, debtBody2610); debtRow = Object.assign({}, debtRow, debtBody2610); }
+      else { const createdDebt = await apiPost("debts", debtBody2610); debtRow = createdDebt && createdDebt[0]; }
       if (!debtRow || !debtRow.id) throw new Error("سجل الدين ما تأكدش في القاعدة — PAYCONF ما تكتبش");
+    } else if (debtRow && debtRow.id) {
+      await apiPatch("debts?id=eq." + debtRow.id, { amount_total: sell, amount_paid: sell });
+      debtRow = null;
     }
     await apiPatch("clients?id=eq." + b.client_id, { deal_sell: sell, deal_buy: buy });
     const cl2 = (cacheClients || []).find(x => x.id === b.client_id); if (cl2) { cl2.deal_sell = sell; cl2.deal_buy = buy; }
     if (b.clients) { b.clients.deal_sell = sell; b.clients.deal_buy = buy; }
-    if (!isDebt) { try { await apiPost("activity_log", { axis: "PAYSUP-" + bookingId, channel: "paysup", log_date: finDateStr(new Date()), activity: supplierName, created_by: me.id }); } catch (e) {} }
+    { try { await apiPost("activity_log", { axis: "PAYSUP-" + bookingId, channel: "paysup", log_date: finDateStr(new Date()), activity: supplierName, created_by: me.id }); } catch (e) {} }
     /* PAYCONF غير بعد دليل مرجع من القاعدة: payments.id ولا debts.id. */
     await apiPost("activity_log", { axis: "PAYCONF-" + b.client_id, channel: "payconf", log_date: finDateStr(new Date()), activity: isDebt ? "debt" : "confirmed", created_by: me.id });
-    if (isDebt) await apiPost("activity_log", { axis: "DEBTREG-" + b.client_id, channel: "debtreg", log_date: finDateStr(new Date()), activity: "بيع بالدين — حجز #" + bookingId + " — دين #" + debtRow.id + " — " + fmt(amount) + " — التسديد " + due, party: fullName(b.clients || {}), created_by: me.id });
+    if (debtRow) await apiPost("activity_log", { axis: "DEBTREG-" + b.client_id, channel: "debtreg", log_date: finDateStr(new Date()), activity: "دين على الزبون — حجز #" + bookingId + " — دين #" + debtRow.id + " — بقا " + fmt(sell - priorPaid - amount) + " — التسديد " + due, party: fullName(b.clients || {}), created_by: me.id });
     if (b.stage === "preliminary" && !isDebt) await apiPatch("bookings?id=eq." + bookingId, { stage: "paid", updated_at: new Date().toISOString() });
     await markClientBooked(b.client_id);
     const recipients = managers().slice();
     if (b.created_by_id !== me.id) recipients.push(b.created_by_id);
     await notify(recipients, "payment",
-      (isDebt ? "تسجل دين حقيقي #" + debtRow.id + " للزبون " : "تسجل دفع حقيقي #" + paymentRow.id + " للزبون ") + fullName(b.clients || {}) + " بمبلغ " + fmt(amount) +
+      (debtRow ? "تسجل دين حقيقي #" + debtRow.id + " للزبون " : "تسجل دفع حقيقي #" + paymentRow.id + " للزبون ") + fullName(b.clients || {}) + " بمبلغ " + fmt(amount) +
       " (" + (isDebt ? "دين غير محصل — التسديد " + due : payMethod === "bank" ? "بنك/تحويل" : payMethod === "post" ? "بريد CCP" : "نقدا — الصندوق") + ")" +
       " — بيع " + fmt(sell) + "، شراء " + fmt(buy) + "، وصل " + receipt + " — المورد: " + supplierName + ".",
       bookingId, b.client_id);
     await loadDebts2190(true);
-    toast(isDebt ? "تسجل الدين بالاستمارة — الحجز نهائي بدين، والمبلغ غير محصل" : "تسجلت الاستمارة — الحجز نهائي مؤكد من المحاسبة ✅");
+    toast(debtRow ? "تسجل — بقا على الزبون " + fmt(sell - priorPaid - amount) + " دج ودخل في قائمة الديون" : "تسجلت الاستمارة — الحجز نهائي مؤكد من المحاسبة ✅");
     closeModal(ev.target); renderPayments();
     if (!isDebt) openReceipt({ amount, cost, method: payMethod, receipt_number: receipt, created_at: new Date().toISOString(), recorded_by_id: me.id, supplier: supplierName }, b);
   } catch (err) { toast(err.message); }
