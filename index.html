@@ -604,8 +604,6 @@ nav.tabs button.active{
       <div id="mkt-channels"><p class="muted">جارٍ التحميل…</p></div>
       <h3 style="margin:16px 0 8px">🤖 فريق التسويق الذكي — الروبوتات وأعمالهم</h3>
       <div id="mkt-robots"></div>
-      <h3 style="margin:16px 0 8px">🚀 قسم التطوير والابتكار والأفكار الناشئة</h3>
-      <div id="mkt-innovation"></div>
       <h3 style="margin:16px 0 8px">🏛️ مجلس الإدارة — مجلس إدارة الروبوتات</h3>
       <div id="mkt-board"></div>
       <h3 style="margin:16px 0 8px">قائمة الجودة (ISO) — لكل منشور</h3>
@@ -614,6 +612,13 @@ nav.tabs button.active{
       <div id="mkt-pubplan"></div>
       <h3 style="margin:16px 0 8px">🗺️ خارطة الطريق 90 يوم</h3>
       <div id="mkt-roadmap"></div>
+    </section>
+    <section id="tab-innovation" class="tabview hidden">
+      <h2 class="viewtitle">💡 التطوير والابتكار والأفكار الناشئة</h2>
+      <p class="muted">قسم مستقل بحسابه الخاص (أمر صابر 26 ديسمبر 2026) — مفصول عن مديرية التسويق ومدير التسويق. يرصد العالم، يكتشف فجوات السوق الجزائري، ويدرس كل فكرة بتكلفتها وعائدها قبل قرار المدير.</p>
+      <div id="innovation-posts"></div>
+      <h3 style="margin:16px 0 8px">💡 سجل الأفكار الناشئة</h3>
+      <div id="innovation-ideas"></div>
     </section>
     <section id="tab-social" class="tabview hidden">
       <h2 class="viewtitle">📱 السوشيال ميديا</h2>
@@ -2290,14 +2295,14 @@ const CLIENT_TYPE_LABEL = { individual: "فردي", group: "مجموعة", org: 
 const STAGE_LABEL = { preliminary: "حجز أولي — بانتظار المحاسبة", paid: "محجوز عند المورد — بانتظار تأكيد المحاسبة", confirmed: "محجوز عند المورد — بانتظار تأكيد المحاسبة", cancelled: "ملغى" }; /* 2190: stage الخام ما يعطي نهائي — النهائي غير bookingState2190 بالاستمارة */
 const STAGE_CLASS = { preliminary: "b-pre", paid: "b-paid", confirmed: "b-conf", cancelled: "b-canc" };
 const FOLLOW_LABEL = { new: "جديد", following: "قيد المتابعة", converted: "تحوّل لمشتري" };
-const ROLE_LABEL = { manager: "المدير العام", reception: "الاستقبال", sales: "التسويق والمبيعات", accounting: "المحاسبة", hr: "مدير الموارد البشرية", tenders: "الصفقات والمناقصات", archive: "أرشيف / عام", admin: "إداري / مسيّر", owner: "المالك" };
+const ROLE_LABEL = { manager: "المدير العام", reception: "الاستقبال", sales: "التسويق والمبيعات", accounting: "المحاسبة", hr: "مدير الموارد البشرية", tenders: "الصفقات والمناقصات", archive: "أرشيف / عام", admin: "إداري / مسيّر", owner: "المالك", innovation: "التطوير والابتكار" };
 const PERIOD_LABEL = { daily: "يومي", weekly: "أسبوعي", half_monthly: "نصف شهري", monthly: "شهري", yearly: "سنوي", custom: "فترة مخصصة" };
 const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل جانت", "وكيل الصين", "وكيل الشركات", "وكيل الفريق", "وكيل المدير المشرف"];
 
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261226-2650";
+const BUILD_ID = "20261226-2660";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2756,6 +2761,7 @@ function permTab(emp, id) {
     case "robots": return emp.id === 1; /* 2270-ROBOT-MANAGER: المدير برك (والـ manager من القاعدة العامة) */
     case "evalquality": return true;
     case "marketing": return emp.role === "reception" || emp.role === "sales";
+    case "innovation": return emp.role === "innovation" || emp.role === "hr" || !!(emp.permissions && emp.permissions.system_account === "innovation_dept"); /* 2660: قسم مستقل عن التسويق */
     case "director": return false;
     case "owner": return emp.role === "owner" || !!(emp.permissions && emp.permissions.owner_view);
     case "blueprint": return emp.role === "reception" || emp.role === "sales";
@@ -2821,6 +2827,7 @@ const TABS = [
   { id: "procedures",    label: "📘 إجراءات منصبي", show: () => canTab("procedures") },
   { id: "evalquality",   label: "تقييم نظام الجودة", show: () => canTab("evalquality") },
   { id: "marketing",     label: "مديرية التسويق", show: () => canTab("marketing") },
+  { id: "innovation",    label: "💡 التطوير والابتكار", show: () => canTab("innovation") },
   { id: "social",        label: "السوشيال ميديا", show: () => canTab("social") },
   { id: "channels",      label: "📱 قنوات التواصل", show: () => canTab("channels") },
   { id: "robots",        label: "🤖 مدير الروبوتات", show: () => canTab("robots") },
@@ -2860,7 +2867,7 @@ function switchTab(id) {
   $$(".tabview").forEach(v => v.classList.add("hidden"));
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
-  ({ dailycard: renderDailyCard2640, planner: renderPlanner2630, home: () => { renderHome(); try { renderNotifications(); } catch (e) {} }, quality: renderQuality, procedures: renderProcedures, evalquality: renderEvalQuality, marketing: renderMarketing, social: renderSocial, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: () => { renderOffers(); try { renderTendersFeed(); } catch (e) {} },
+  ({ dailycard: renderDailyCard2640, planner: renderPlanner2630, home: () => { renderHome(); try { renderNotifications(); } catch (e) {} }, quality: renderQuality, procedures: renderProcedures, evalquality: renderEvalQuality, marketing: renderMarketing, innovation: renderInnovationTab2660, social: renderSocial, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: () => { renderOffers(); try { renderTendersFeed(); } catch (e) {} },
      payments: () => { renderPayments(); try { renderCashbox(); } catch (e) {} try { renderSupplierPayments(); } catch (e) {} }, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
      channels: renderChannels2260, robots: renderRobots2270, notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, training: renderTraining, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
@@ -12154,7 +12161,7 @@ const INNOV_POSTS = [
   { icon: "🚀", name: "روبوت رادار الابتكار", role: "محرك القسم — التقرير الأسبوعي", rhythm: "الاثنين 10:30", st: "ok", stLabel: "يخدم", tasks: ["يقترح 3–5 أفكار مشاريع مكيّفة مع الجزائر كل أسبوع", "تقرير للمدير + إشعار في المنصة — الإطلاق والإنفاق دائماً بقرار المدير"] }
 ];
 function renderInnovation() {
-  const box = document.querySelector("#mkt-innovation");
+  const box = document.querySelector("#innovation-posts");
   if (!box) return;
   const flow = ["🌍 رصد عالمي", "🧭 فجوة السوق الجزائري", "⚖️ الجدوى (تكلفة + عائد)", "✍️ قرار المدير", "🧪 تجربة 30 يوماً", "📈 تعميم أو إيقاف"];
   box.innerHTML =
@@ -12413,11 +12420,53 @@ function renderMktRoadmap() {
     "</div>").join("") +
     "<p class=\"muted\" style=\"font-size:13px\">خارطة إرشادية (عرض فقط) — تُراجع في اجتماع PDCA الشهري وتتحدث بقرارات المدير.</p>";
 }
+
+/* ===== 2660 MOD-2026-011: قسم التطوير والابتكار مستقل عن مديرية التسويق ===== */
+const INNOV_IDEA_STATUS2660 = ["جديدة","قيد الدراسة","دراسة جدوى","معتمدة","تجربة 30 يوماً","منجزة","مرفوضة"];
+function innovIdeas2660(){ try { return JSON.parse(localStorage.getItem("mt_innovation_ideas") || "[]"); } catch(e){ return []; } }
+function innovSave2660(a){ localStorage.setItem("mt_innovation_ideas", JSON.stringify(a)); }
+function renderInnovationTab2660(){
+  renderInnovation();
+  const box = document.querySelector("#innovation-ideas"); if(!box) return;
+  const ideas = innovIdeas2660();
+  const counts = INNOV_IDEA_STATUS2660.map(s => s + ": " + ideas.filter(i => i.status === s).length).join(" · ");
+  box.innerHTML =
+    '<div class="card"><strong>➕ فكرة جديدة</strong>' +
+    '<div class="rowline" style="flex-wrap:wrap;gap:6px;margin-top:8px"><input id="inn-title" class="finput grow" placeholder="عنوان الفكرة"><input id="inn-company" class="finput" placeholder="الشركة (منور/ZIAMA...)" style="max-width:180px"></div>' +
+    '<textarea id="inn-desc" class="finput" rows="2" placeholder="الوصف وفجوة السوق"></textarea>' +
+    '<div class="rowline" style="flex-wrap:wrap;gap:6px"><input id="inn-cost" class="finput" placeholder="التكلفة المتوقعة" style="max-width:200px"><input id="inn-return" class="finput" placeholder="العائد المتوقع" style="max-width:200px">' +
+    '<select id="inn-status" class="finput" style="max-width:170px">' + INNOV_IDEA_STATUS2660.map(s => '<option>' + s + '</option>').join("") + '</select>' +
+    '<button class="btn small" type="button" id="inn-add">تسجيل الفكرة</button>' +
+    '<button class="btn small secondary" type="button" id="inn-export">تصدير JSON</button>' +
+    '<label class="btn small secondary" style="cursor:pointer">استيراد<input id="inn-import" type="file" accept=".json" class="hidden"></label></div>' +
+    '<p class="muted" style="font-size:12.5px">المجموع: ' + ideas.length + ' — ' + counts + '. التخزين على هذا الجهاز (localStorage) حتى المزامنة السحابية.</p></div>' +
+    (ideas.length ? ideas.map((i,idx) =>
+      '<div class="card" style="margin-bottom:8px"><div class="rowline" style="flex-wrap:wrap;gap:6px"><strong class="grow">💡 ' + esc(i.title) + '</strong>' +
+      '<select data-inn-status="' + idx + '" class="finput" style="max-width:170px">' + INNOV_IDEA_STATUS2660.map(s => '<option' + (s===i.status?' selected':'') + '>' + s + '</option>').join("") + '</select>' +
+      '<button class="btn small secondary" type="button" data-inn-edit="' + idx + '">تعديل</button>' +
+      '<button class="btn small secondary" type="button" data-inn-del="' + idx + '">حذف</button></div>' +
+      (i.desc ? '<div style="margin-top:4px">' + esc(i.desc) + '</div>' : '') +
+      '<div class="muted" style="font-size:13px;margin-top:4px">' + esc(i.company||"") + (i.cost?' · التكلفة: '+esc(i.cost):'') + (i.ret?' · العائد: '+esc(i.ret):'') + ' · ' + esc(i.by||"") + ' · ' + esc(i.date||"") + '</div></div>'
+    ).join("") : '<p class="muted">لا أفكار مسجلة بعد — أول فكرة من رادار الابتكار (الاثنين 10:30) تتسجل هنا.</p>');
+  const add = document.querySelector("#inn-add");
+  if(add) add.onclick = () => {
+    const t = document.querySelector("#inn-title").value.trim(); if(!t){ toast("اكتب عنوان الفكرة"); return; }
+    const a = innovIdeas2660();
+    a.unshift({ title:t, company:document.querySelector("#inn-company").value.trim(), desc:document.querySelector("#inn-desc").value.trim(), cost:document.querySelector("#inn-cost").value.trim(), ret:document.querySelector("#inn-return").value.trim(), status:document.querySelector("#inn-status").value, by:(me?me.name:""), date:new Date().toISOString().slice(0,10) });
+    innovSave2660(a); renderInnovationTab2660(); toast("تسجلت الفكرة 💡");
+  };
+  box.querySelectorAll("[data-inn-status]").forEach(s => s.onchange = () => { const a=innovIdeas2660(); a[Number(s.dataset.innStatus)].status=s.value; innovSave2660(a); renderInnovationTab2660(); });
+  box.querySelectorAll("[data-inn-del]").forEach(b => b.onclick = () => { if(!confirm("حذف الفكرة؟")) return; const a=innovIdeas2660(); a.splice(Number(b.dataset.innDel),1); innovSave2660(a); renderInnovationTab2660(); });
+  box.querySelectorAll("[data-inn-edit]").forEach(b => b.onclick = () => { const a=innovIdeas2660(); const i=a[Number(b.dataset.innEdit)]; const t=prompt("عنوان الفكرة", i.title); if(t===null) return; i.title=t.trim()||i.title; const d=prompt("الوصف", i.desc||""); if(d!==null) i.desc=d; const c=prompt("التكلفة المتوقعة", i.cost||""); if(c!==null) i.cost=c; const r=prompt("العائد المتوقع", i.ret||""); if(r!==null) i.ret=r; innovSave2660(a); renderInnovationTab2660(); });
+  const ex = document.querySelector("#inn-export");
+  if(ex) ex.onclick = () => { const blob=new Blob([JSON.stringify(innovIdeas2660(),null,2)],{type:"application/json"}); const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="innovation-ideas.json"; a.click(); };
+  const im = document.querySelector("#inn-import");
+  if(im) im.onchange = () => { const f=im.files[0]; if(!f) return; f.text().then(t=>{ try{ const a=JSON.parse(t); if(Array.isArray(a)){ innovSave2660(a); renderInnovationTab2660(); toast("تم الاستيراد"); } }catch(e){ toast("ملف غير صالح"); } }); };
+}
 async function renderMarketing() {
   renderMktAccounts();
   renderMktTools();
   renderMktRobots();
-  renderInnovation();
   renderBoard();
   renderMktChecklist();
   renderMktPubplan();
