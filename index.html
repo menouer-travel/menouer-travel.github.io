@@ -2302,7 +2302,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261226-2660";
+const BUILD_ID = "20261226-2670";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -12129,7 +12129,7 @@ if (hqBtn) hqBtn.addEventListener("click", () => switchTab("quality"));
 /* ===== مديرية التسويق — الحسابات، الأرقام الحية، الروبوتات، قائمة الجودة ===== */
 const MKT_ACCOUNTS = [
   { icon: "📘", name: "فيسبوك — صفحة Menouer travel", handle: "facebook.com/profile.php?id=100054466510925", url: "https://www.facebook.com/profile.php?id=100054466510925", figure: "101,639 متابع", st: "ok", stLabel: "نشطة", next: "الروبوتات: النشر اليومي 19:20 + روبوت التعليقات والردود" },
-  { icon: "💬", name: "واتساب بزنس — الرقم الرسمي", handle: "+213 799 99 02 07", url: "https://wa.me/213799990207", figure: "روبوت Kapso LIVE — الجودة GREEN — الحد 250 محادثة/يوم", st: "wip", stLabel: "قيد التطوير", next: "الكاتالوج والقناة في طور الإنشاء — توثيق Meta قيد المراجعة" },
+  { icon: "💬", name: "واتساب بزنس — الرقم الرسمي", handle: "+213 799 99 02 07", url: "https://wa.me/213799990207", figure: "روبوت Kapso LIVE — الجودة GREEN — الحد 250 محادثة/يوم", st: "wip", stLabel: "قيد التطوير", next: "الكاتالوج واجد CSV بـ28 منتجاً والقناة واجدة — التفعيل خطوة واحدة في واتساب بزنس (واجهة Kapso ما تفتحش الكاتالوج)" },
   { icon: "📸", name: "إنستغرام", handle: "@menouer.travel", url: "https://www.instagram.com/menouer.travel", figure: "4,298 متابع", st: "wait", stLabel: "بانتظار الربط", next: "ربط الحساب بصفحة فيسبوك (خطوة وحدة من هاتف المدير)" },
   { icon: "🎵", name: "تيك توك", handle: "@menouer.travel", url: "https://www.tiktok.com/@menouer.travel", figure: "1,678 متابع", st: "ok", stLabel: "مرتبط", next: "نشر فيديوهات العروض — أول فيديو: إسطنبول رأس السنة" },
   { icon: "▶️", name: "يوتيوب", handle: "@travelmenouer6089", url: "https://www.youtube.com/@travelmenouer6089", figure: "25 فيديو", st: "ok", stLabel: "نشطة", next: "فيديوهات عروض مطوّلة بالعربية والفرنسية" },
@@ -12371,7 +12371,7 @@ async function renderMktChannels() {
 }
 const MKT_PUBPLAN = [
   { icon: "📘", name: "فيسبوك", rhythm: "منشور يومياً 19:20 — الجمعة راحة", content: "السبت: عرض الأسبوع · الأحد: اكتشاف وجهة · الاثنين: العمرة · الثلاثاء: تعليمي (بلا بيع) · الأربعاء: تذاكر وتأشيرات · الخميس: جانت أو إسطنبول بالتناوب", owner: "روبوت النشر يجهّز مسودة ← موافقة المدير ← النشر", st: "ok", stLabel: "نشط" },
-  { icon: "💬", name: "واتساب", rhythm: "الروبوت 24/24 + حملات بث (حملتين في الأسبوع كحد أقصى)", content: "روبوت Kapso يجاوب ويبيع من الكاتالوج، القناة تنشر العروض، وروبوت البث يحلّل الردود والمداخيل مع كل دورة", owner: "روبوت واتساب + روبوت البث", st: "wip", stLabel: "الكاتالوج والقناة في الإطلاق" },
+  { icon: "💬", name: "واتساب", rhythm: "الروبوت 24/24 + حملات بث (حملتين في الأسبوع كحد أقصى)", content: "روبوت Kapso يجاوب ويبيع من الكاتالوج، القناة تنشر العروض، وروبوت البث يحلّل الردود والمداخيل مع كل دورة", owner: "روبوت واتساب + روبوت البث", st: "wip", stLabel: "الكاتالوج واجد (28 منتجاً) والقناة واجدة — خطوة تفعيل واحدة في التطبيق" },
   { icon: "🎵", name: "تيك توك", rhythm: "3 فيديوهات/أسبوع (الاثنين · الأربعاء · الجمعة — 19:30)", content: "فيديوهات العروض القوية: إسطنبول، العمرة، جانت، الصين", owner: "الفريق + مساعدة Muse في الإنتاج", st: "ok", stLabel: "نشط" },
   { icon: "📸", name: "إنستغرام", rhythm: "3 ريلز/أسبوع", content: "نفس فيديوهات تيك توك بصيغة ريلز + ستوريات العروض اليومية", owner: "الفريق", st: "wait", stLabel: "يبدأ بعد الربط" },
   { icon: "▶️", name: "يوتيوب", rhythm: "شورتس باستمرار + فيديوان طويلان/شهر", content: "الشورتس معاد تدويرها من الريلز، والفيديوهات الطويلة عروض مفصّلة بالعربية والفرنسية", owner: "الفريق + Muse", st: "ok", stLabel: "نشط" },
