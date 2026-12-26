@@ -572,6 +572,7 @@ nav.tabs button.active{
         <div id="home-nav" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px"></div>
       </div>
     </section>
+    <section id="tab-planner" class="tabview hidden"><div id="planner-body"></div></section>
     <section id="tab-quality" class="tabview hidden">
       <h2 class="viewtitle">❓ أسئلة نظام الجودة</h2>
       <p class="muted">نظام الجودة (ISO): كل سؤال يخص متابعة زبون. الجواب يتسجل ويتحسب في محور «الجودة» في كشف الراتب، ويحدّث ملف الزبون آلياً: «حجز» = تحويل الزبون، «لم يرد» = تذكير غداً، وباقي الأجوبة = تذكير بعد 3 أيام.</p>
@@ -2295,7 +2296,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261224-2620";
+const BUILD_ID = "20261226-2630";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2813,6 +2814,7 @@ function observerScrubDetail2420() {
 }
 const TABS = [
   { id: "home",          label: "الرئيسية",     show: () => canTab("home") },
+  { id: "planner",       label: "📔 بلانري",    show: () => !!me },
   { id: "quality",       label: "أسئلة الجودة", show: () => canTab("quality") },
   { id: "procedures",    label: "📘 إجراءات منصبي", show: () => canTab("procedures") },
   { id: "evalquality",   label: "تقييم نظام الجودة", show: () => canTab("evalquality") },
@@ -2856,7 +2858,7 @@ function switchTab(id) {
   $$(".tabview").forEach(v => v.classList.add("hidden"));
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
-  ({ home: () => { renderHome(); try { renderNotifications(); } catch (e) {} }, quality: renderQuality, procedures: renderProcedures, evalquality: renderEvalQuality, marketing: renderMarketing, social: renderSocial, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: () => { renderOffers(); try { renderTendersFeed(); } catch (e) {} },
+  ({ planner: renderPlanner2630, home: () => { renderHome(); try { renderNotifications(); } catch (e) {} }, quality: renderQuality, procedures: renderProcedures, evalquality: renderEvalQuality, marketing: renderMarketing, social: renderSocial, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: () => { renderOffers(); try { renderTendersFeed(); } catch (e) {} },
      payments: () => { renderPayments(); try { renderCashbox(); } catch (e) {} try { renderSupplierPayments(); } catch (e) {} }, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
      channels: renderChannels2260, robots: renderRobots2270, notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, training: renderTraining, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
@@ -13579,6 +13581,259 @@ if (typeof switchTab === "function") {
     return r;
   };
 }
+</script>
+<script>
+/* ===== بناء 2630 — MOD-2026-008 (أمر صابر 2026-12-26): 📔 بلانري
+   رقمنة بلانر «نية / NEXT CHAPTER» داخل حساب كل موظف: مساعد ومنبّه ومذكّر
+   للحياة اليومية والمهنية وبناء الشخصية المهنية.
+   البيانات شخصية: localStorage بمفتاح خاص بكل موظف (mt_planner_<id>) —
+   ما تظهرش لموظف آخر في الواجهة. لا جدول Supabase مناسب موجود (تم الفحص
+   2026-12-26) وإنشاء جدول يحتاج migration + مالك المشروع، لذا التخزين
+   محلي مع تصدير/استيراد نسخة احتياطية JSON. ===== */
+const PL_QUOTES = [
+  "الدافع يجعلك تبدأ، والانضباط يجعلك تستمر.",
+  "كل رحلة عظيمة تبدأ بنية صادقة.",
+  "اعمل بصمت ودع نجاحك يتحدث عنك.",
+  "لست بحاجة لأن تكون جاهزاً، بل بحاجة إلى شجاعة البدء.",
+  "خطواتك الصغيرة المتكررة كل يوم هي ما يصنع نجاحك الكبير.",
+  "الوضوح + الالتزام = التحول.",
+  "ابدأ بالأصعب أولاً، وباقي اليوم يصبح أسهل.",
+  "من لا يخطط ليومه، يخطط له يومه.",
+  "الامتنان يحوّل ما عندك إلى كفاية.",
+  "قارن نفسك بنفسك أمس، لا بالآخرين اليوم.",
+  "ساعة تركيز واحدة خير من يوم مشتت.",
+  "العادة الصغيرة اليوم هي الشخصية الكبيرة غداً.",
+  "اكتب هدفك، فما يُكتب يُتابع.",
+  "الراحة جزء من الإنتاجية، لا عدوّها."
+];
+const PL_PRAYERS = ["الفجر","الظهر","العصر","المغرب","العشاء","أذكار الصباح","أذكار المساء"];
+const PL_WHEEL = ["الصحة","المهنة","المالية","العلاقات","الروحانية","الوقت","الترفيه","الأثر"];
+const PL_SMART = ["تنظيم","صحة","معرفة","مشروع شخصي","عادات","ترفيه","علاقات","مشاعر"];
+function plKey() { return "mt_planner_" + (me ? me.id : "x"); }
+function plToday() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
+function plLoad() {
+  let d = {};
+  try { d = JSON.parse(localStorage.getItem(plKey()) || "{}"); } catch (e) { d = {}; }
+  d.days = d.days || {}; d.months = d.months || {}; d.gratitude = d.gratitude || {};
+  d.wheel = d.wheel || {}; d.smart = d.smart || {}; d.identity = d.identity || {};
+  if (!Array.isArray(d.habits) || !d.habits.length) d.habits = ["الاستيقاظ مبكراً","رياضة 30 دقيقة","قراءة 15 دقيقة","متابعة زبائن اليوم","تخطيط الغد"].map(n => ({ name: n, days: {} }));
+  if (!Array.isArray(d.skills)) d.skills = [{ name: "مهارة مهنية 1", prog: 25 }];
+  return d;
+}
+function plSave(d) { try { localStorage.setItem(plKey(), JSON.stringify(d)); } catch (e) { toast("⚠️ ما قدرناش نحفظو — مساحة المتصفح عامرة"); } }
+function plDay(d, date) { if (!d.days[date]) d.days[date] = { top3: ["","",""], prayers: {}, tasks: [], best: "", eval: { energy: 0, mood: 0, water: 0, wird: false, note: "" } }; return d.days[date]; }
+function plMonth(d, ym) { if (!d.months[ym]) d.months[ym] = { goals: [{g:"",steps:"",prog:0,deadline:""},{g:"",steps:"",prog:0,deadline:""},{g:"",steps:"",prog:0,deadline:""}], focus: "", avoid: "", event: "" }; return d.months[ym]; }
+function plStreak(h) { let s = 0; const dt = new Date(); if (!h.days[plToday()]) dt.setDate(dt.getDate()-1); for (let i=0;i<365;i++){ const k = dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(dt.getDate()).padStart(2,"0"); if (h.days[k]) { s++; dt.setDate(dt.getDate()-1); } else break; } return s; }
+function plReminders(d) {
+  const out = [], now = new Date(), h = now.getHours(), day = plDay(d, plToday());
+  if (h < 12 && !day.top3.some(t => t.trim())) out.push("🌅 صباح الخير — حدّد أهم 3 أهداف لليوم قبل ما يبدا النهار يسرقك.");
+  if (h >= 17 && !day.eval.note && !day.eval.energy) out.push("🌙 وقت تقييم المساء: طاقتك، مزاجك، وأبرز لحظة في يومك.");
+  const unchecked = d.habits.filter(x => !x.days[plToday()]).length;
+  if (h >= 18 && unchecked) out.push("🔥 مازال عندك " + unchecked + " عادة ما تعلّمتش اليوم — خطوة صغيرة خير من صفر.");
+  const ym = plToday().slice(0,7), mo = plMonth(d, ym);
+  mo.goals.forEach((g,i) => { if (g.g && g.deadline && g.prog < 100) { const diff = Math.round((new Date(g.deadline) - new Date(plToday())) / 864e5); if (diff >= 0 && diff <= 3) out.push("⏰ هدف الشهر رقم " + (i+1) + " «" + g.g + "» آجاله بعد " + diff + " يوم وتقدّمه " + g.prog + "%."); if (diff < 0) out.push("⚠️ هدف الشهر رقم " + (i+1) + " «" + g.g + "» فات آجاله — عدّل الأجل ولا كمّلو اليوم."); } });
+  return out;
+}
+function plWeekly(d) {
+  let habitDone = 0, habitTotal = 0, grat = 0, evals = 0;
+  for (let i=0;i<7;i++){ const dt = new Date(); dt.setDate(dt.getDate()-i); const k = dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(dt.getDate()).padStart(2,"0");
+    d.habits.forEach(h => { habitTotal++; if (h.days[k]) habitDone++; });
+    if (d.gratitude[k]) grat++;
+    if (d.days[k] && (d.days[k].eval.note || d.days[k].eval.energy)) evals++;
+  }
+  const mo = plMonth(d, plToday().slice(0,7));
+  const gp = mo.goals.filter(g=>g.g).length ? Math.round(mo.goals.filter(g=>g.g).reduce((a,g)=>a+(+g.prog||0),0)/mo.goals.filter(g=>g.g).length) : 0;
+  return { habitPct: habitTotal ? Math.round(habitDone/habitTotal*100) : 0, grat, evals, gp };
+}
+let plViewDate = null, plViewMonth = null;
+async function renderPlanner2630() {
+  const box = $("#planner-body"); if (!box || !me) return;
+  const d = plLoad(); plSave(d);
+  const date = plViewDate || plToday(); plViewDate = date;
+  const ym = plViewMonth || date.slice(0,7); plViewMonth = ym;
+  const day = plDay(d, date), mo = plMonth(d, ym), wk = plWeekly(d);
+  const doy = Math.floor((new Date() - new Date(new Date().getFullYear(),0,0)) / 864e5);
+  const quote = PL_QUOTES[doy % PL_QUOTES.length];
+  const rems = plReminders(d);
+  const waiting = (window._waitingReplyRows2600 || []).slice(0,3);
+  const dim = new Date(+ym.slice(0,4), +ym.slice(5,7), 0).getDate();
+  const inp = (attrs, val, ph) => `<input ${attrs} value="${esc(val||"")}" placeholder="${ph||""}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg,#fff);color:inherit">`;
+  let h = `<style>.pl-card{border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:14px}.pl-card h3{margin:0 0 10px}.pl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.pl-hab{display:grid;grid-template-columns:repeat(auto-fill,minmax(34px,1fr));gap:4px}.pl-hab button{padding:6px 0;border-radius:8px;border:1px solid var(--border);background:transparent;cursor:pointer;color:inherit}.pl-hab button.on{background:#16a34a;color:#fff;font-weight:800}</style>`;
+  h += `<div class="pl-card" style="background:linear-gradient(135deg,#111827,#374151);color:#facc15;text-align:center"><div style="font-size:22px;font-weight:900">NEXT CHAPTER</div><div>احلم. خطّط. عِش. — الوضوح + الالتزام = التحول</div><div style="color:#fff;margin-top:8px">💡 «${quote}»</div><div style="color:#d1d5db;font-size:13px;margin-top:6px">بلانرك الشخصي يا ${esc(me.name||"")} — بياناتك خاصة بيك وحدك في هذا الجهاز.</div></div>`;
+  if (rems.length) h += `<div class="pl-card" style="border:2px solid #f59e0b;background:rgba(245,158,11,.08)"><h3>🔔 منبّهك الذكي</h3>${rems.map(r=>`<p style="margin:4px 0">${esc(r)}</p>`).join("")}</div>`;
+  h += `<div class="pl-card"><h3>📊 ملخص الأسبوع</h3><div class="pl-grid">
+    <div>🔥 العادات: <strong>${wk.habitPct}%</strong></div><div>🎯 أهداف الشهر: <strong>${wk.gp}%</strong></div>
+    <div>🙏 امتنان: <strong>${wk.grat}/7</strong></div><div>🌙 تقييمات مساء: <strong>${wk.evals}/7</strong></div></div>
+    <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+    <button class="btn small" type="button" id="pl-notif-btn">🔔 فعّل تنبيهات المتصفح</button>
+    <button class="btn small secondary" type="button" id="pl-export">⬇️ نسخة احتياطية</button>
+    <label class="btn small secondary" style="cursor:pointer">⬆️ استرجاع نسخة<input type="file" id="pl-import" accept=".json" class="hidden"></label></div></div>`;
+  /* اليوم */
+  h += `<div class="pl-card"><h3>📅 يومي — <input type="date" id="pl-date" value="${date}" style="padding:6px;border:1px solid var(--border);border-radius:8px"></h3>
+    <strong>🎯 أهم 3 أهداف</strong>`;
+  for (let i=0;i<3;i++) h += `<div style="margin:6px 0">${inp(`data-pl="top3" data-i="${i}"`, day.top3[i], "الهدف " + (i+1))}</div>`;
+  if (waiting.length) h += `<button class="btn small green" type="button" id="pl-suggest">🤖 اقترح أهدافي من زبائني المنتظرين الرد (${waiting.length})</button>`;
+  h += `<div style="margin-top:12px"><strong>🕌 الصلوات والأذكار</strong><div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px">`;
+  PL_PRAYERS.forEach(p => { h += `<label><input type="checkbox" data-pl="prayer" data-k="${p}" ${day.prayers[p]?"checked":""}> ${p}</label>`; });
+  h += `</div></div><div style="margin-top:12px"><strong>🗓️ مهام اليوم (ساعة + أهمية)</strong><div id="pl-tasks">`;
+  day.tasks.forEach((t,i) => { h += `<div style="display:flex;gap:6px;margin:6px 0;align-items:center"><input type="checkbox" data-pl="taskdone" data-i="${i}" ${t.done?"checked":""}><input type="time" data-pl="taskhour" data-i="${i}" value="${esc(t.h||"")}" style="padding:6px;border:1px solid var(--border);border-radius:8px"><span style="flex:1">${inp(`data-pl="tasktext" data-i="${i}"`, t.t, "المهمة")}</span><select data-pl="taskimp" data-i="${i}" style="padding:7px;border:1px solid var(--border);border-radius:8px">${[1,2,3].map(n=>`<option value="${n}" ${(+t.imp||2)===n?"selected":""}>${"⭐".repeat(n)}</option>`).join("")}</select><button class="btn small secondary" type="button" data-pl-del-task="${i}">✖</button></div>`; });
+  h += `</div><button class="btn small" type="button" id="pl-add-task">➕ مهمة</button></div>`;
+  h += `<div style="margin-top:12px"><strong>✨ أبرز لحظة في اليوم</strong><div style="margin-top:6px">${inp(`data-pl="best"`, day.best, "أحسن لحظة عشتها اليوم…")}</div></div>`;
+  h += `<div style="margin-top:12px"><strong>🌙 تقييم المساء</strong><div class="pl-grid" style="margin-top:6px">
+    <label>⚡ طاقتي <select data-pl="eval-energy" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px">${[0,1,2,3,4,5].map(n=>`<option value="${n}" ${(+day.eval.energy)===n?"selected":""}>${n?n+" / 5":"—"}</option>`).join("")}</select></label>
+    <label>😊 مزاجي <select data-pl="eval-mood" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px">${[0,1,2,3,4,5].map(n=>`<option value="${n}" ${(+day.eval.mood)===n?"selected":""}>${n?n+" / 5":"—"}</option>`).join("")}</select></label>
+    <label>💧 كؤوس الماء <input type="number" min="0" max="20" data-pl="eval-water" value="${+day.eval.water||0}" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px"></label>
+    <label style="align-self:end"><input type="checkbox" data-pl="eval-wird" ${day.eval.wird?"checked":""}> 📖 الورد اليومي</label></div>
+    <div style="margin-top:8px">${inp(`data-pl="eval-note"`, day.eval.note, "أحفّز نفسي للغد…")}</div></div></div>`;
+  /* بومودورو */
+  h += `<div class="pl-card" style="text-align:center"><h3>🍅 بومودورو — تركيز 25 / راحة 5</h3>
+    <div id="pl-pomo-time" style="font-size:44px;font-weight:900">25:00</div><div id="pl-pomo-mode" class="muted">جاهز للتركيز</div>
+    <div style="display:flex;gap:8px;justify-content:center;margin-top:10px;flex-wrap:wrap">
+    <button class="btn green" type="button" id="pl-pomo-start">▶️ ابدأ تركيز</button>
+    <button class="btn secondary" type="button" id="pl-pomo-break">☕ راحة 5</button>
+    <button class="btn secondary" type="button" id="pl-pomo-stop">⏹️ وقّف</button></div>
+    <p class="muted">مهمة واحدة، 25 دقيقة بلا هاتف، سجّل تقدمك، ثم راحة. بعد 4 جلسات: راحة طويلة.</p></div>`;
+  /* الشهر */
+  h += `<div class="pl-card"><h3>🗓️ شهري — <input type="month" id="pl-month" value="${ym}" style="padding:6px;border:1px solid var(--border);border-radius:8px"></h3>`;
+  mo.goals.forEach((g,i) => { h += `<div style="border:1px dashed var(--border);border-radius:10px;padding:10px;margin-bottom:10px"><strong>الهدف ${i+1}</strong>
+    <div style="margin:6px 0">${inp(`data-pl="mgoal" data-i="${i}"`, g.g, "هدف الشهر")}</div>
+    <div style="margin:6px 0">${inp(`data-pl="msteps" data-i="${i}"`, g.steps, "خطوات تحقيقه")}</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label>التقدم <strong>${+g.prog||0}%</strong> <input type="range" min="0" max="100" step="5" data-pl="mprog" data-i="${i}" value="${+g.prog||0}"></label>
+    <label>الأجل <input type="date" data-pl="mdeadline" data-i="${i}" value="${esc(g.deadline||"")}" style="padding:6px;border:1px solid var(--border);border-radius:8px"></label></div></div>`; });
+  h += `<div class="pl-grid"><div><strong>🎯 تركيزي هذا الشهر</strong><div style="margin-top:6px">${inp(`data-pl="mfocus"`, mo.focus, "")}</div></div>
+    <div><strong>🚫 ما يجب تجنبه</strong><div style="margin-top:6px">${inp(`data-pl="mavoid"`, mo.avoid, "")}</div></div>
+    <div><strong>⭐ حدث خاص</strong><div style="margin-top:6px">${inp(`data-pl="mevent"`, mo.event, "")}</div></div></div></div>`;
+  /* العادات */
+  h += `<div class="pl-card"><h3>🔥 متتبع العادات — ${ym}</h3>`;
+  d.habits.forEach((hb,hi) => { h += `<div style="margin-bottom:12px"><div style="display:flex;gap:8px;align-items:center"><span style="flex:1">${inp(`data-pl="habitname" data-i="${hi}"`, hb.name, "عادة")}</span><span class="badge">🔥 سلسلة ${plStreak(hb)} يوم</span><button class="btn small secondary" type="button" data-pl-del-habit="${hi}">✖</button></div><div class="pl-hab" style="margin-top:6px">`;
+    for (let dd=1; dd<=dim; dd++) { const k = ym + "-" + String(dd).padStart(2,"0"); h += `<button type="button" class="${hb.days[k]?"on":""}" data-pl-habit="${hi}" data-k="${k}">${dd}</button>`; }
+    h += `</div></div>`; });
+  h += `<button class="btn small" type="button" id="pl-add-habit">➕ عادة جديدة</button></div>`;
+  /* امتنان */
+  const gratCount = Object.keys(d.gratitude).filter(k=>d.gratitude[k]).length;
+  h += `<div class="pl-card"><h3>🙏 تحدي الامتنان 30 يوم (${Math.min(gratCount,30)}/30)</h3>
+    <div>${inp(`data-pl="gratitude"`, d.gratitude[date]||"", "اليوم أنا ممتن لـ…")}</div>
+    <div class="pl-hab" style="margin-top:10px">${Array.from({length:30},(_,i)=>{ const dt=new Date(); dt.setDate(dt.getDate()-(29-i)); const k=dt.getFullYear()+"-"+String(dt.getMonth()+1).padStart(2,"0")+"-"+String(dt.getDate()).padStart(2,"0"); return `<button type="button" class="${d.gratitude[k]?"on":""}" title="${k}">${dt.getDate()}</button>`; }).join("")}</div></div>`;
+  /* عجلة الحياة + SMART + مهارات */
+  h += `<div class="pl-card"><h3>🎡 عجلة الحياة</h3><div class="pl-grid">`;
+  PL_WHEEL.forEach(a => { const v = +d.wheel[a] || 5; h += `<label>${a} <strong>${v}/10</strong><input type="range" min="1" max="10" data-pl="wheel" data-k="${a}" value="${v}" style="width:100%"></label>`; });
+  h += `</div></div><div class="pl-card"><h3>🎯 أهدافي SMART</h3>`;
+  PL_SMART.forEach(a => { const s = d.smart[a] || { goal:"", prog:0 }; h += `<div style="display:flex;gap:8px;align-items:center;margin:6px 0"><strong style="min-width:90px">${a}</strong><span style="flex:1">${inp(`data-pl="smart" data-k="${a}"`, s.goal, "هدف محدد قابل للقياس…")}</span><label>${+s.prog||0}% <input type="range" min="0" max="100" step="5" data-pl="smartprog" data-k="${a}" value="${+s.prog||0}"></label></div>`; });
+  h += `</div><div class="pl-card"><h3>📈 مهاراتي</h3>`;
+  d.skills.forEach((s,i) => { h += `<div style="display:flex;gap:8px;align-items:center;margin:6px 0"><span style="flex:1">${inp(`data-pl="skill" data-i="${i}"`, s.name, "مهارة")}</span><label>${+s.prog||0}% <input type="range" min="0" max="100" step="5" data-pl="skillprog" data-i="${i}" value="${+s.prog||0}"></label><button class="btn small secondary" type="button" data-pl-del-skill="${i}">✖</button></div>`; });
+  h += `<button class="btn small" type="button" id="pl-add-skill">➕ مهارة</button></div>`;
+  /* الهوية */
+  const idn = d.identity;
+  h += `<div class="pl-card"><h3>🪞 تمارين الهوية والشخصية المهنية</h3>
+    <strong>من أنا اليوم؟</strong><div style="margin:6px 0 12px"><textarea data-pl="id-now" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px">${esc(idn.now||"")}</textarea></div>
+    <strong>من سأكون بعد عام؟</strong><div style="margin:6px 0 12px"><textarea data-pl="id-year" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px">${esc(idn.year||"")}</textarea></div>
+    <strong>خطة تحوّلي</strong><div style="margin:6px 0 12px"><textarea data-pl="id-plan" rows="3" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px">${esc(idn.plan||"")}</textarea></div>
+    <strong>استبدل هذا بذاك</strong><div style="margin:6px 0 12px"><textarea data-pl="id-replace" rows="3" placeholder="مثال: انتظار اللحظة المناسبة ← خطوة الآن" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px">${esc(idn.replace||"")}</textarea></div>
+    <strong>💌 رسالة إلى نفسي</strong><div style="margin:6px 0"><textarea data-pl="id-letter" rows="4" style="width:100%;padding:8px;border:1px solid var(--border);border-radius:8px">${esc(d.letter||"")}</textarea></div></div>`;
+  h += `<div class="pl-card"><h3>🧠 قواعد الإنتاجية ومعالجة التسويف والثقة</h3>
+    <p>وضّح هدفك، افصل المشتتات، ابدأ بالأصعب، رتّب الأولويات، خطط 10 دقائق يومياً، فوّض ما يمكن تفويضه، حرّك جسدك 30 دقيقة، مساحة نظيفة، قسّم مهامك، واحتفل بإنجازاتك.</p>
+    <p>التسويف سببه الشعور المرتبط بالمهمة لا نقص الوقت: قسّمها وابدأ خطوة واحدة اليوم. والشك إما لأنك تتعلم، أو متلازمة المحتال رغم قدرتك — والدليل هو إنجازك المسجل هنا.</p></div>`;
+  box.innerHTML = h;
+  plBind2630(d, date, ym);
+}
+function plBind2630(d, date, ym) {
+  const box = $("#planner-body"); if (!box) return;
+  const rerender = () => { plSave(d); renderPlanner2630(); };
+  box.querySelectorAll("[data-pl]").forEach(el => {
+    el.addEventListener("change", () => {
+      const k = el.dataset.pl, i = +el.dataset.i, day = plDay(d, date), mo = plMonth(d, ym);
+      if (k === "top3") day.top3[i] = el.value;
+      else if (k === "prayer") day.prayers[el.dataset.k] = el.checked;
+      else if (k === "taskdone") day.tasks[i].done = el.checked;
+      else if (k === "taskhour") day.tasks[i].h = el.value;
+      else if (k === "tasktext") day.tasks[i].t = el.value;
+      else if (k === "taskimp") day.tasks[i].imp = +el.value;
+      else if (k === "best") day.best = el.value;
+      else if (k === "eval-energy") day.eval.energy = +el.value;
+      else if (k === "eval-mood") day.eval.mood = +el.value;
+      else if (k === "eval-water") day.eval.water = +el.value;
+      else if (k === "eval-wird") day.eval.wird = el.checked;
+      else if (k === "eval-note") day.eval.note = el.value;
+      else if (k === "mgoal") mo.goals[i].g = el.value;
+      else if (k === "msteps") mo.goals[i].steps = el.value;
+      else if (k === "mprog") { mo.goals[i].prog = +el.value; rerender(); return; }
+      else if (k === "mdeadline") mo.goals[i].deadline = el.value;
+      else if (k === "mfocus") mo.focus = el.value;
+      else if (k === "mavoid") mo.avoid = el.value;
+      else if (k === "mevent") mo.event = el.value;
+      else if (k === "habitname") d.habits[i].name = el.value;
+      else if (k === "gratitude") { if (el.value.trim()) d.gratitude[date] = el.value; else delete d.gratitude[date]; rerender(); return; }
+      else if (k === "wheel") { d.wheel[el.dataset.k] = +el.value; rerender(); return; }
+      else if (k === "smart") { d.smart[el.dataset.k] = d.smart[el.dataset.k] || {goal:"",prog:0}; d.smart[el.dataset.k].goal = el.value; }
+      else if (k === "smartprog") { d.smart[el.dataset.k] = d.smart[el.dataset.k] || {goal:"",prog:0}; d.smart[el.dataset.k].prog = +el.value; rerender(); return; }
+      else if (k === "skill") d.skills[i].name = el.value;
+      else if (k === "skillprog") { d.skills[i].prog = +el.value; rerender(); return; }
+      else if (k === "id-now") d.identity.now = el.value;
+      else if (k === "id-year") d.identity.year = el.value;
+      else if (k === "id-plan") d.identity.plan = el.value;
+      else if (k === "id-replace") d.identity.replace = el.value;
+      else if (k === "id-letter") d.letter = el.value;
+      plSave(d); toast("📔 تحفظ في بلانرك");
+    });
+  });
+  box.querySelectorAll("[data-pl-habit]").forEach(b => b.addEventListener("click", () => {
+    const hb = d.habits[+b.dataset.plHabit]; if (hb.days[b.dataset.k]) delete hb.days[b.dataset.k]; else hb.days[b.dataset.k] = true; rerender();
+  }));
+  box.querySelectorAll("[data-pl-del-task]").forEach(b => b.addEventListener("click", () => { plDay(d,date).tasks.splice(+b.dataset.plDelTask,1); rerender(); }));
+  box.querySelectorAll("[data-pl-del-habit]").forEach(b => b.addEventListener("click", () => { if (confirm("تحذف هذه العادة؟")) { d.habits.splice(+b.dataset.plDelHabit,1); rerender(); } }));
+  box.querySelectorAll("[data-pl-del-skill]").forEach(b => b.addEventListener("click", () => { d.skills.splice(+b.dataset.plDelSkill,1); rerender(); }));
+  const on = (id, fn) => { const e = $(id); if (e) e.addEventListener("click", fn); };
+  on("#pl-add-task", () => { plDay(d,date).tasks.push({ t:"", h:"", imp:2, done:false }); rerender(); });
+  on("#pl-add-habit", () => { d.habits.push({ name:"عادة جديدة", days:{} }); rerender(); });
+  on("#pl-add-skill", () => { d.skills.push({ name:"مهارة جديدة", prog:0 }); rerender(); });
+  on("#pl-suggest", () => {
+    const day = plDay(d, date), rows = (window._waitingReplyRows2600 || []).slice(0,3);
+    rows.forEach((r,i) => { const c = r.client || {}; const nm = ((c.first_name||"") + " " + (c.last_name||"")).trim() || "زبون واتساب"; day.top3[i] = "الرد على " + nm + (c.interest ? " — " + c.interest : ""); });
+    rerender(); toast("🤖 اقترحنا أهدافك من زبائنك المنتظرين");
+  });
+  const de = $("#pl-date"); if (de) de.addEventListener("change", () => { plViewDate = de.value; plViewMonth = de.value.slice(0,7); renderPlanner2630(); });
+  const meEl = $("#pl-month"); if (meEl) meEl.addEventListener("change", () => { plViewMonth = meEl.value; renderPlanner2630(); });
+  on("#pl-notif-btn", async () => {
+    if (!("Notification" in window)) { toast("المتصفح ما يدعمش التنبيهات"); return; }
+    const p = await Notification.requestPermission();
+    toast(p === "granted" ? "🔔 التنبيهات تفعّلت — بلانرك ينبّهك" : "التنبيهات ما تفعّلتش — اسمح بها من إعدادات المتصفح");
+    if (p === "granted") new Notification("📔 بلانري", { body: "أنا معك كل يوم: أهداف، عادات، وتقييم مساء." });
+  });
+  on("#pl-export", () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: "application/json" }));
+    a.download = "planner-" + me.id + "-" + plToday() + ".json"; a.click(); URL.revokeObjectURL(a.href);
+  });
+  const imp = $("#pl-import"); if (imp) imp.addEventListener("change", () => {
+    const f = imp.files && imp.files[0]; if (!f) return;
+    f.text().then(t => { try { const nd = JSON.parse(t); localStorage.setItem(plKey(), JSON.stringify(nd)); renderPlanner2630(); toast("📔 استرجعنا نسختك"); } catch (e) { toast("الملف ماشي صالح"); } });
+  });
+  on("#pl-pomo-start", () => plPomoStart(25*60, "🎯 تركيز"));
+  on("#pl-pomo-break", () => plPomoStart(5*60, "☕ راحة"));
+  on("#pl-pomo-stop", () => { clearInterval(window._plPomoInt); const t = $("#pl-pomo-time"); if (t) t.textContent = "25:00"; const m = $("#pl-pomo-mode"); if (m) m.textContent = "جاهز للتركيز"; });
+}
+function plBeep() { try { const ctx = new (window.AudioContext || window.webkitAudioContext)(); [0,300,600].forEach(off => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 880; o.connect(g); g.connect(ctx.destination); g.gain.value = 0.15; o.start(ctx.currentTime + off/1000); o.stop(ctx.currentTime + off/1000 + 0.25); }); } catch (e) {} }
+function plPomoStart(sec, label) {
+  clearInterval(window._plPomoInt);
+  let left = sec;
+  const paint = () => { const t = $("#pl-pomo-time"); if (t) t.textContent = String(Math.floor(left/60)).padStart(2,"0") + ":" + String(left%60).padStart(2,"0"); const m = $("#pl-pomo-mode"); if (m) m.textContent = label; };
+  paint();
+  window._plPomoInt = setInterval(() => { left--; paint(); if (left <= 0) { clearInterval(window._plPomoInt); plBeep(); toast("🍅 كملت الجلسة — " + label); if (("Notification" in window) && Notification.permission === "granted") new Notification("🍅 بلانري", { body: "كملت جلسة " + label }); } }, 1000);
+}
+/* منبّه دوري داخل المنصة: مرة لكل نوع في اليوم */
+setInterval(() => {
+  try {
+    if (!me) return;
+    const d = plLoad(), rems = plReminders(d);
+    if (!rems.length) return;
+    const flag = "mt_planner_reminded_" + me.id + "_" + plToday() + "_" + new Date().getHours();
+    if (localStorage.getItem(flag)) return;
+    localStorage.setItem(flag, "1");
+    toast(rems[0]);
+    if (("Notification" in window) && Notification.permission === "granted") new Notification("📔 بلانري", { body: rems[0] });
+  } catch (e) {}
+}, 120000);
+
 </script>
 </body>
 </html>
