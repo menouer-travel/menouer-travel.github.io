@@ -465,6 +465,7 @@ nav.tabs button.active{
       <span class="chip sell hidden" id="hdr-sell">تبيع عند التعويض</span>
       <button class="logout" id="btn-notifications" type="button" style="background:#dc2626;border-color:#fecaca;font-weight:800;margin-inline-start:0">🔔 الإشعارات <span class="js-notif-badge hidden" id="hdr-notif-badge" style="display:inline-block;background:#fff;color:#b91c1c;border-radius:999px;min-width:22px;padding:0 6px;line-height:20px;text-align:center">0</span></button>
       <button class="logout" id="btn-waiting-reply" type="button" title="زبائن كتبوا في واتساب وما زالوا يستناو الرد" style="background:#dc2626;border-color:#fecaca;font-weight:800;margin-inline-start:0">⏳ زبائن في انتظار الرد <span id="hdr-waiting-badge" style="display:inline-block;background:#fff;color:#b91c1c;border-radius:999px;min-width:22px;padding:0 6px;line-height:20px;text-align:center">0</span></button>
+      <button class="logout hidden" id="btn-nophone2690" type="button" title="زبائن بلا رقم واتساب — لازم يتسجل الرقم قبل الدفع/التأكيد" style="background:#b45309;border-color:#fde68a;font-weight:800;margin-inline-start:0">📵 زبائن بلا رقم واتساب <span id="hdr-nophone-badge" style="display:inline-block;background:#fff;color:#b45309;border-radius:999px;min-width:22px;padding:0 6px;line-height:20px;text-align:center">0</span></button>
       <button class="logout" id="btn-changepin" type="button">تغيير الرقم السري</button>
       <button class="logout" id="btn-settings" type="button" style="background:#7c3aed">⚙️ بارامترات</button>
       <button class="logout" id="btn-logout" type="button">خروج</button>
@@ -2302,7 +2303,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261226-2680";
+const BUILD_ID = "20261226-2690";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -3592,6 +3593,45 @@ function checkDupPhone2300() {
 { const _phEl = document.getElementById("cl-phone");
   if (_phEl) { let _dt; _phEl.addEventListener("input", () => { window._dupOverride2300 = ""; clearTimeout(_dt); _dt = setTimeout(checkDupPhone2300, 350); }); _phEl.addEventListener("blur", checkDupPhone2300); } }
 
+
+/* 2690 — قاعدة صابر 2026-12-26: لا دفع ولا تأكيد حجز بلا رقم واتساب الزبون (للتذكير بالرحلة والرجوع) */
+function validPhone2690(phone){ const d=String(phone||"").replace(/\D/g,""); return d.length>=9 && !fakePhone2180(phone); }
+async function ensureClientPhone2690(clientId, contextLabel){
+  let c=(typeof cacheClients!=="undefined"?cacheClients:[]).find(x=>String(x.id)===String(clientId))||null;
+  if(!c || c.phone===undefined){ try{ const r=await apiGet("clients?select=id,first_name,last_name,phone&id=eq."+clientId); if(r&&r[0]) c=r[0]; }catch(e){} }
+  if(c && validPhone2690(c.phone)) return true;
+  const name=c?fullName(c):("زبون #"+clientId);
+  const entered=prompt("📵 لا يمكن إتمام "+(contextLabel||"الدفع/التأكيد")+" بلا رقم واتساب الزبون «"+name+"».\nالرقم لازم باش نذكروه بالرحلة والرجوع.\nدخلي رقم الواتساب الحقيقي (9 أرقام على الأقل):","");
+  if(entered===null || !validPhone2690(entered)){ toast("📵 لا يمكن إتمام الدفع/التأكيد بلا رقم واتساب الزبون — تسجل الرقم في بطاقة الزبون أولا."); return false; }
+  try{
+    await apiPatch("clients?id=eq."+clientId,{phone:entered.trim(),updated_at:new Date().toISOString()});
+    const cc=(typeof cacheClients!=="undefined"?cacheClients:[]).find(x=>String(x.id)===String(clientId)); if(cc) cc.phone=entered.trim();
+    (typeof cacheBookings!=="undefined"?cacheBookings:[]).forEach(b=>{ if(String(b.client_id)===String(clientId)&&b.clients) b.clients.phone=entered.trim(); });
+    toast("✅ تسجل رقم واتساب الزبون في بطاقتو — كملي "+(contextLabel||"العملية")+".");
+    updNoPhone2690();
+    return true;
+  }catch(e){ toast("ما تسجلش الرقم: "+e.message); return false; }
+}
+function noPhoneClients2690(){ return (typeof cacheClients!=="undefined"?cacheClients:[]).filter(c=>!validPhone2690(c.phone)); }
+function updNoPhone2690(){
+  const btn=document.getElementById("btn-nophone2690"); if(!btn) return;
+  const show=(typeof me!=="undefined"&&me)&&([1,2,14].includes(Number(me.id))||(typeof isManager==="function"&&isManager()));
+  if(!show){ btn.classList.add("hidden"); return; }
+  const list=noPhoneClients2690();
+  btn.classList.remove("hidden");
+  const badge=document.getElementById("hdr-nophone-badge"); if(badge) badge.textContent=list.length;
+  btn.style.opacity=list.length?"1":"0.55";
+}
+{ const b=document.getElementById("btn-nophone2690");
+  if(b) b.addEventListener("click",()=>{
+    const list=noPhoneClients2690();
+    if(!list.length){ toast("✅ كل الزبائن عندهم رقم واتساب مسجل."); return; }
+    if(typeof switchTab==="function") switchTab("clients");
+    toast("📵 "+list.length+" زبون بلا رقم واتساب: "+list.slice(0,8).map(c=>fullName(c)).join("، ")+(list.length>8?"…":"")+" — سجلوا الرقم في بطاقة كل زبون قبل أي دفع/تأكيد.");
+  });
+  setInterval(updNoPhone2690,15000); setTimeout(updNoPhone2690,3000);
+}
+
 $("#form-client").addEventListener("submit", async ev => {
   ev.preventDefault();
   const id = $("#cl-id").value;
@@ -3621,6 +3661,7 @@ $("#form-client").addEventListener("submit", async ev => {
     if (_wantsFinal && !(id && clientHasFinal2190(Number(id)))) { toast("«تم تأكيد الحجز / تحوّل لمشتري» غير باستمارة المحاسبة — ما كاش استمارة دفع/دين على هاد الزبون. خليه أولي/قيد المتابعة واطلبي التأكيد من المحاسبة."); return; } }
   { const _dup2300 = findDupClient2300(body.phone, id);
     if (_dup2300 && window._dupOverride2300 !== String(body.phone || "").replace(/\D/g, "")) { checkDupPhone2300(); toast("⚠️ رقم الواتساب هذا مسجل من قبل عند «" + fullName(_dup2300) + "» — استعملي زر «الانتقال إلى ملف الزبون»، ولا «إضافة رغم التكرار» إذا كان شخص آخر بنفس الرقم."); return; } }
+  if (!id && !validPhone2690(body.phone)) { toast("📵 رقم واتساب الزبون إجباري عند إنشاء الزبون — بلا رقم ما نقدروش نذكروه بالرحلة والرجوع."); return; }
   if (fakePhone2180(body.phone)) { toast("رقم الهاتف وهمي ولا ناقص — دخلي الرقم الحقيقي تاع الزبون. الأرقام المكررة كيف 0555555555 مرفوضة."); return; }
   if (!id && !(await parallelBookingGuard2180(body))) return;
   let savedOk = false;
@@ -3660,6 +3701,7 @@ function openBookingModal(c) {
 $("#form-booking").addEventListener("submit", async ev => {
   ev.preventDefault();
   const clientId = Number($("#bk-client").value);
+  if (!(await ensureClientPhone2690(clientId, "الحجز"))) return;
   try {
     const created = await apiPost("bookings", {
       client_id: clientId, created_by_id: me.id,
@@ -7138,6 +7180,7 @@ $("#form-booking-edit").addEventListener("submit", async ev => {
     const _bk = (cacheBookings || []).find(x => x.id === id);
     if (_newStage !== _oldStage && _newStage === "paid" && !(_bk && (_bk.payments || []).some(realPay2200))) throw new Error("«مدفوع» غير باستمارة المحاسبة — ما كاش استمارة، ما يعتبرش تم الدفع");
     if (_newStage !== _oldStage && (_newStage === "confirmed" || _newStage === "paid") && !canPayForm2190()) throw new Error("التأكيد من حساب المحاسبة فقط — البائعة تحجز الأولي وتطلب التأكيد");
+    if (_newStage !== _oldStage && (_newStage === "confirmed" || _newStage === "paid") && _bk && !(await ensureClientPhone2690(_bk.client_id, "تأكيد الحجز"))) throw new Error("📵 لا يمكن إتمام التأكيد بلا رقم واتساب الزبون");
     await apiPatch("bookings?id=eq." + id, { service: $("#be-service").value.trim(), specialty: $("#be-specialty").value.trim(), trip_date: $("#be-date").value || null, stage: _newStage, hold_until: $("#be-hold").value ? new Date($("#be-hold").value).toISOString() : null, hold_reminded: false, updated_at: new Date().toISOString() });
     if (_bk && isFinal2190(_bk) && beClientId) await markClientBooked(beClientId); /* 2190: booked غير بالاستمارة */
     await loadBookingsJoined();
@@ -7212,6 +7255,7 @@ $("#form-payment").addEventListener("submit", async ev => {
   try {
     if (!canPayForm2190()) throw new Error("استمارة الدفع من حساب المحاسبة فقط (المدير/مروة)");
     if (!b || !b.client_id) throw new Error("الحجز غير موجود — ما يتسجل حتى دفع بلا حجز مربوط");
+    if (!(await ensureClientPhone2690(b.client_id, "الدفع/التأكيد"))) return;
     if (!["cash","post","bank","debt"].includes(payMethod)) throw new Error("اختاري طريقة الدفع: صندوق، بريد، بنك ولا دين");
     if (!(sell > 0)) throw new Error("سعر البيع الكلي إجباري وأكبر من صفر");
     if (!(buy > 0)) throw new Error("سعر الشراء من المورد إجباري وأكبر من صفر");
