@@ -573,6 +573,7 @@ nav.tabs button.active{
       </div>
     </section>
     <section id="tab-planner" class="tabview hidden"><div id="planner-body"></div></section>
+    <section id="tab-dailycard" class="tabview hidden"><div id="dailycard-body"></div></section>
     <section id="tab-quality" class="tabview hidden">
       <h2 class="viewtitle">❓ أسئلة نظام الجودة</h2>
       <p class="muted">نظام الجودة (ISO): كل سؤال يخص متابعة زبون. الجواب يتسجل ويتحسب في محور «الجودة» في كشف الراتب، ويحدّث ملف الزبون آلياً: «حجز» = تحويل الزبون، «لم يرد» = تذكير غداً، وباقي الأجوبة = تذكير بعد 3 أيام.</p>
@@ -2296,7 +2297,7 @@ const AGENTS = ["وكيل العمرة", "وكيل التذاكر", "وكيل ج
 let me = null;            // الموظف الحالي
 
 /* Build watchdog: reload once when a newer build is deployed (version.txt). */
-const BUILD_ID = "20261226-2630";
+const BUILD_ID = "20261226-2640";
 async function checkBuildUpdate() {
   try {
     const r = await fetch("version.txt?ts=" + Date.now(), { cache: "no-store" });
@@ -2815,6 +2816,7 @@ function observerScrubDetail2420() {
 const TABS = [
   { id: "home",          label: "الرئيسية",     show: () => canTab("home") },
   { id: "planner",       label: "📔 بلانري",    show: () => !!me },
+  { id: "dailycard",     label: "🗂️ البطاقة اليومية", show: () => !!me },
   { id: "quality",       label: "أسئلة الجودة", show: () => canTab("quality") },
   { id: "procedures",    label: "📘 إجراءات منصبي", show: () => canTab("procedures") },
   { id: "evalquality",   label: "تقييم نظام الجودة", show: () => canTab("evalquality") },
@@ -2858,7 +2860,7 @@ function switchTab(id) {
   $$(".tabview").forEach(v => v.classList.add("hidden"));
   $("#tab-" + id).classList.remove("hidden");
   $$("#main-nav button").forEach(b => b.classList.toggle("active", b.dataset.tab === id));
-  ({ planner: renderPlanner2630, home: () => { renderHome(); try { renderNotifications(); } catch (e) {} }, quality: renderQuality, procedures: renderProcedures, evalquality: renderEvalQuality, marketing: renderMarketing, social: renderSocial, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: () => { renderOffers(); try { renderTendersFeed(); } catch (e) {} },
+  ({ dailycard: renderDailyCard2640, planner: renderPlanner2630, home: () => { renderHome(); try { renderNotifications(); } catch (e) {} }, quality: renderQuality, procedures: renderProcedures, evalquality: renderEvalQuality, marketing: renderMarketing, social: renderSocial, director: renderDirector, owner: renderOwner, blueprint: renderBlueprint, dashboard: renderDashboard, mydash: renderMyDash, clients: renderClients, bookings: renderBookings, offers: () => { renderOffers(); try { renderTendersFeed(); } catch (e) {} },
      payments: () => { renderPayments(); try { renderCashbox(); } catch (e) {} try { renderSupplierPayments(); } catch (e) {} }, salaries: renderSalaries, cashbox: renderCashbox, commissions: renderCommissions, reports: renderReports, requests: renderRequests,
      channels: renderChannels2260, robots: renderRobots2270, notifications: renderNotifications, hr: renderHR, tenders: renderTenders, tendersfeed: renderTendersFeed, cahiers: renderCahiers, archive: renderArchive, training: renderTraining, admin: renderAdmin }[id] || (() => {}))()
     .catch(err => toast(err.message));
@@ -3349,7 +3351,7 @@ async function openClientDetail(c) {
     if (!target) {
       if (c.deal_sell == null) { toast("ما كاش حجز قابل للدفع — سجلي حجز أولي أولا"); return; }
       try {
-        await apiPost("bookings", { client_id: c.id, created_by_id: me.id, service: c.interest || "خدمة", specialty: "", stage: "preliminary", trip_date: null });
+        await apiPost("bookings", { client_id: c.id, created_by_id: me.id, service: c.interest || "خدمة", specialty: "", stage: "preliminary", trip_date: null }); try { dcAuto("حجز", "فتح حجز أولي للزبون " + fullName(c), 15, 2); } catch (e) {}
         await loadBookingsJoined();
         target = (cacheBookings || []).filter(b => b.client_id === c.id && b.stage === "preliminary").sort((a, b) => b.id - a.id)[0];
       } catch (e) { toast(e.message); return; }
@@ -3617,12 +3619,12 @@ $("#form-client").addEventListener("submit", async ev => {
   let savedOk = false;
   for (let attempt = 0; attempt < 8 && !savedOk; attempt++) {
     try {
-      if (id) { await apiPatch("clients?id=eq." + id, body); toast("تعدل الزبون"); }
+      if (id) { await apiPatch("clients?id=eq." + id, body); toast("تعدل الزبون"); try { dcAuto("متابعة زبون", "تحديث ملف الزبون " + fullName(body), 10, 1); } catch (e) {} }
       else {
         body.created_by_id = me.id;
         const created = await apiPost("clients", body);
         await notify(managers(), "client", "زبون جديد: " + fullName(body) + " — " + body.interest, null, created && created[0] ? created[0].id : null);
-        toast("تزاد الزبون");
+        toast("تزاد الزبون"); try { dcAuto("متابعة زبون", "تسجيل زبون جديد " + fullName(body), 10, 1); } catch (e) {}
       }
       savedOk = true;
     } catch (err) {
@@ -3661,7 +3663,7 @@ $("#form-booking").addEventListener("submit", async ev => {
     await notify(managersAndAccountants(), "booking",
       "حجز أولي جديد من " + me.name + " للزبون " + (c ? fullName(c) : "") + " — " + $("#bk-service").value.trim(),
       bk ? bk.id : null, clientId);
-    toast("تفتح الحجز الأولي — الزبون يمر يخلص عند المحاسبة");
+    toast("تفتح الحجز الأولي — الزبون يمر يخلص عند المحاسبة"); try { dcAuto("حجز", "فتح حجز أولي" + (c ? " للزبون " + fullName(c) : "") + " — " + $("#bk-service").value.trim(), 15, 2); } catch (e) {}
     closeModal(ev.target); switchTab("bookings");
   } catch (err) { toast(err.message); }
 });
@@ -6431,8 +6433,8 @@ async function renderMissions(targetBody) {
       if (b) openWaModal("تذكير بالرحلة — رسالة جاهزة للزبون", waRemindMsg(b), (b.clients || {}).phone);
     }));
     const lcBtn = body.querySelector("#btn-log-call"), lvBtn = body.querySelector("#btn-log-visit");
-    if (lcBtn) lcBtn.addEventListener("click", async () => { try { await apiPost("activity_log", { axis: "CALLS-" + me.id, channel: "selflog", log_date: finDateStr(new Date()), activity: "مكالمة هاتفية", created_by: me.id }); toast("تسجلت المكالمة"); renderMissions(currentRadarBody()); } catch (e) { toast(e.message); } });
-    if (lvBtn) lvBtn.addEventListener("click", async () => { try { await apiPost("activity_log", { axis: "VISITS-" + me.id, channel: "selflog", log_date: finDateStr(new Date()), activity: "استقبال زبون في المكتب", created_by: me.id }); toast("تسجل الاستقبال"); renderMissions(currentRadarBody()); } catch (e) { toast(e.message); } });
+    if (lcBtn) lcBtn.addEventListener("click", async () => { try { await apiPost("activity_log", { axis: "CALLS-" + me.id, channel: "selflog", log_date: finDateStr(new Date()), activity: "مكالمة هاتفية", created_by: me.id }); toast("تسجلت المكالمة"); try { dcAuto("رد على الهاتف", "مكالمة هاتفية", 10, 1); } catch (e) {} renderMissions(currentRadarBody()); } catch (e) { toast(e.message); } });
+    if (lvBtn) lvBtn.addEventListener("click", async () => { try { await apiPost("activity_log", { axis: "VISITS-" + me.id, channel: "selflog", log_date: finDateStr(new Date()), activity: "استقبال زبون في المكتب", created_by: me.id }); toast("تسجل الاستقبال"); try { dcAuto("استقبال زبون", "استقبال زبون في المكتب", 15, 1); } catch (e) {} renderMissions(currentRadarBody()); } catch (e) { toast(e.message); } });
     const kwBtn = body.querySelector("#kpi-waiting");
     if (kwBtn) kwBtn.addEventListener("click", () => { const wl = body.querySelector("#waiting-list"); if (wl) wl.classList.toggle("hidden"); });
     body.querySelectorAll("[data-payreq]").forEach(btn => btn.addEventListener("click", async () => {
@@ -7216,7 +7218,7 @@ $("#form-payment").addEventListener("submit", async ev => {
     /* 2610: سطر دفع دايما (حتى 0 في الدين) + دين تلقائي كي يبقى باقي */
     const createdPay = await apiPost("payments", { booking_id: bookingId, amount, cost, method: payMethod, receipt_number: receipt, recorded_by_id: me.id });
     paymentRow = createdPay && createdPay[0];
-    if (!paymentRow || !paymentRow.id) throw new Error("سطر الدفع ما تأكدش في القاعدة — PAYCONF ما تكتبش");
+    if (!paymentRow || !paymentRow.id) throw new Error("سطر الدفع ما تأكدش في القاعدة — PAYCONF ما تكتبش"); try { dcAuto("دفع / محاسبة", "تسجيل دفع على الحجز #" + bookingId + " — وصل " + receipt, 15, 2); } catch (e) {}
     const totalPaid2610 = priorPaid + amount;
     const rest2610 = sell - totalPaid2610;
     const existingDebts2610 = await apiGet("debts?select=*&client_id=eq." + b.client_id + "&direction=eq.receivable&limit=50") || [];
@@ -9938,7 +9940,7 @@ $("#form-offer-book") && $("#form-offer-book").addEventListener("submit", async 
     await notify(managersAndAccountants(), "booking",
       "حجز أولي جديد من " + me.name + " للزبون " + (c ? fullName(c) : "") + " — من عرض الوكالة #" + o.id + " " + o.title,
       bk ? bk.id : null, clientId);
-    toast("تفتح الحجز الأولي من العرض — الزبون يمر يخلص عند المحاسبة");
+    toast("تفتح الحجز الأولي من العرض — الزبون يمر يخلص عند المحاسبة"); try { dcAuto("حجز", "فتح حجز من عرض #" + o.id + (c ? " للزبون " + fullName(c) : ""), 15, 2); } catch (e) {}
     closeModal(ev.target); switchTab("bookings");
   } catch (err) { toast(err.message); }
 });
@@ -10998,7 +11000,7 @@ async function renderHotClients() {
       b.disabled = true; b.textContent = "جارٍ التسجيل…";
       try {
         await apiPost("followup_questions", { employee_id: me.id, client_id: cid, question: "تم الرد على الزبون من القائمة المشتركة (الصفحة الرئيسية)", choices: [], kind: "suivi", answer: "تم الاتصال بالزبون", answered_at: new Date().toISOString() });
-        await closeClientEchoAuto2170(cid, "رد مسجل من قائمة الزبائن المهتمين في الرئيسية");
+        await closeClientEchoAuto2170(cid, "رد مسجل من قائمة الزبائن المهتمين في الرئيسية"); try { dcAuto("رد على الرسائل", "رد/اتصال بزبون مهتم من القائمة المشتركة", 10, 2); } catch (e) {}
         toast("تسجل الرد باسمك — الزبون اختفى من عند الجميع");
         renderHotClients();
       } catch (e) { b.disabled = false; b.textContent = "✋ رديت / اتصلت به"; toast("ما تسجلش — عاود المحاولة"); }
@@ -11917,7 +11919,7 @@ function bindQualityFuture() {
 }
 async function answerQuality(qid, choice, clientId) {
   try {
-    await apiPatch("followup_questions?id=eq." + qid, { answer: choice, answered_at: new Date().toISOString() });
+    await apiPatch("followup_questions?id=eq." + qid, { answer: choice, answered_at: new Date().toISOString() }); try { dcAuto("متابعة زبون", "جواب سؤال جودة/متابعة: " + choice, 5, 1); } catch (e) {}
     if (clientId) {
       /* كان يحدّث الحالة/التذكير من قبل؛ 2170 يزيد: updated_at، «قيد المتابعة»
          بلا تهبيط مشتري، وتسكير أسئلة/إشعارات الصدى الباقية تاع نفس الزبون.
@@ -13831,6 +13833,260 @@ setInterval(() => {
     localStorage.setItem(flag, "1");
     toast(rems[0]);
     if (("Notification" in window) && Notification.permission === "granted") new Notification("📔 بلانري", { body: rems[0] });
+  } catch (e) {}
+}, 120000);
+
+
+/* ===== بناء 2640 — MOD-2026-009 (أمر صابر 2026-12-26): 🗂️ البطاقة اليومية
+   كل موظف يبرمج نشاطو كل صباح، يفتح بطاقة أي تاريخ (اليوم/غدوة/31...)
+   ويسجل النشاط والموعد كمذكرة، بتصنيف عادي/مهم/مهم جدا/الأكثر أهمية،
+   والوقت المستغرق لكل نشاط والمجموع أوتوماتيكيا. أفعال المنصة (حجز، دفع،
+   زبون، جواب متابعة، رد، مكالمة، استقبال) تتسجل وحدها في بطاقة اليوم.
+   منها تخرج البطاقة الأسبوعية (السبت-الجمعة) والنصف شهرية والشهرية
+   بتقييم /20 وتوجيهات تحسين. لا جدول daily_cards في القاعدة (فحص
+   2026-12-26: 404) وإنشاء جدول يحتاج migration + مالك، لذا التخزين
+   localStorage بمفتاح mt_dailycard_<id> + تصدير/استيراد JSON؛ عرض
+   المدير/الموارد البشرية لموظف آخر يقرأ بيانات نفس الجهاز فقط حتى
+   تتم المزامنة السحابية بعد الـmigration. ===== */
+const DC_TYPES = ["رد على الرسائل","رد على الهاتف","متابعة زبون","حجز","دفع / محاسبة","استقبال زبون","عرض / تسعير","إداري","صفقات / مناقصات","تسويق / محتوى","اجتماع","تكوين","أخرى"];
+const DC_PRIO = ["عادي","مهم","مهم جدا","الأكثر أهمية"];
+const DC_CRITERIA = {
+  manager: ["برمجة اليوم صباحا وترتيب الأولويات","متابعة الفريق والزبائن المنتظرين","قرارات موثقة ومتابعة تنفيذها","مراجعة الأرقام والمبيعات"],
+  reception: ["الرد على الرسائل والهاتف في وقتو","تسجيل كل زبون جديد في المنصة","متابعة الزبائن المنتظرين الرد","حجوزات أولية موثقة"],
+  sales: ["الرد على الرسائل والهاتف في وقتو","متابعة الزبائن المنتظرين الرد","عروض وتسعيرات مرسلة","حجوزات أولية موثقة","أجوبة أسئلة الجودة"],
+  accounting: ["تسجيل الدفعات والوصولات في وقتهم","تأكيد الحجوزات بالاستمارة","متابعة الديون والمستحقات","إغلاق الصندوق اليومي"],
+  hr: ["متابعة الحضور والتأخرات","أسئلة الجودة والمتابعة مع الفريق","ملفات الموظفين محدثة","تقييمات وتقارير في وقتها"],
+  tenders: ["متابعة آجال الصفقات والمناقصات","عروض أسعار مرسلة في وقتها","وثائق الصفقات محدثة","ردود على طلبات الزبائن المؤسساتيين"],
+  archive: ["أرشفة الوثائق في وقتها","ترتيب الملفات وسهولة الاسترجاع","مهام إدارية منجزة"],
+  admin: ["مهام إدارية منجزة في وقتها","متابعة الملفات والآجال"],
+  owner: ["مراجعة الأرقام والقرارات","متابعة المدير والفريق"]
+};
+function dcKeyFor(id) { return "mt_dailycard_" + id; }
+function dcToday() { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
+function dcShift(date, days) { const d = new Date(date + "T12:00:00"); d.setDate(d.getDate() + days); return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0"); }
+function dcLoadFor(id) { let d = {}; try { d = JSON.parse(localStorage.getItem(dcKeyFor(id)) || "{}"); } catch (e) { d = {}; } d.cards = d.cards || {}; return d; }
+function dcSaveFor(id, d) { try { localStorage.setItem(dcKeyFor(id), JSON.stringify(d)); } catch (e) { toast("⚠️ ما قدرناش نحفظو البطاقة — مساحة المتصفح عامرة"); } }
+function dcCard(d, date) { if (!d.cards[date]) d.cards[date] = { programmedAt: null, items: [] }; if (!Array.isArray(d.cards[date].items)) d.cards[date].items = []; return d.cards[date]; }
+function dcIsBoss() { return !!me && (me.role === "manager" || me.role === "hr" || me.role === "owner" || me.role === "admin"); }
+function dcFmtMins(m) { m = Math.round(+m || 0); const h = Math.floor(m/60), r = m % 60; return h ? (h + " سا" + (r ? " " + r + " د" : "")) : (r + " د"); }
+/* التسجيل التلقائي: فعل داخل المنصة يدخل وحدو في بطاقة اليوم */
+function dcAuto(type, title, mins, prio) {
+  try {
+    if (!me) return;
+    const d = dcLoadFor(me.id), card = dcCard(d, dcToday());
+    const now = new Date();
+    card.items.push({ id: Date.now() + Math.floor(Math.random()*999), time: String(now.getHours()).padStart(2,"0") + ":" + String(now.getMinutes()).padStart(2,"0"),
+      title: String(title || type), type: type, prio: prio == null ? 1 : prio, mins: mins || 10, done: true, ach: false, auto: true });
+    dcSaveFor(me.id, d);
+  } catch (e) {}
+}
+function dcStats(items) {
+  const s = { count: items.length, done: 0, pending: 0, ach: 0, mins: 0, doneMins: 0, byPrio: [0,0,0,0], byPrioDone: [0,0,0,0], byType: {} };
+  items.forEach(it => {
+    const m = +it.mins || 0; s.mins += m;
+    if (it.done) { s.done++; s.doneMins += m; } else s.pending++;
+    if (it.ach) s.ach++;
+    const p = Math.min(3, Math.max(0, +it.prio || 0)); s.byPrio[p]++; if (it.done) s.byPrioDone[p]++;
+    if (!s.byType[it.type]) s.byType[it.type] = { n: 0, mins: 0 };
+    s.byType[it.type].n++; s.byType[it.type].mins += m;
+  });
+  return s;
+}
+function dcPeriodRange(mode, date) {
+  if (mode === "week") { const dow = new Date(date + "T12:00:00").getDay(); const back = (dow + 1) % 7; const from = dcShift(date, -back); return { from, to: dcShift(from, 6), label: "الأسبوعية (السبت–الجمعة)" }; }
+  if (mode === "half") { const y = date.slice(0,4), mo = date.slice(5,7), day = +date.slice(8,10); const last = new Date(+y, +mo, 0).getDate();
+    return day <= 15 ? { from: y+"-"+mo+"-01", to: y+"-"+mo+"-15", label: "النصف شهرية (1–15)" } : { from: y+"-"+mo+"-16", to: y+"-"+mo+"-"+String(last).padStart(2,"0"), label: "النصف شهرية (16–آخر الشهر)" }; }
+  const y = date.slice(0,4), mo = date.slice(5,7), last = new Date(+y, +mo, 0).getDate();
+  return { from: y+"-"+mo+"-01", to: y+"-"+mo+"-"+String(last).padStart(2,"0"), label: "الشهرية" };
+}
+function dcScore(d, from, to, attMins) {
+  /* تقييم /20: برمجة صباحية 4 · إتمام 6 · وقت مسجل مقابل ساعات العمل 4 · إنجازات 3 · وزن المهم جدا/الأكثر أهمية 3 */
+  let days = 0, progDays = 0; const items = [];
+  for (let cur = from; cur <= to; cur = dcShift(cur, 1)) {
+    const dow = new Date(cur + "T12:00:00").getDay(); if (dow === 5) continue; /* الجمعة راحة */
+    if (cur > dcToday()) continue;
+    days++;
+    const c = d.cards[cur];
+    if (c && c.programmedAt) progDays++;
+    if (c) items.push.apply(items, c.items);
+  }
+  const s = dcStats(items);
+  const prog = days ? progDays / days * 4 : 0;
+  const comp = s.count ? s.done / s.count * 6 : 0;
+  const workMins = attMins > 0 ? attMins : days * 480;
+  const timeRatio = workMins ? Math.min(1, s.doneMins / workMins) : 0;
+  const timeScore = timeRatio * 4;
+  const achScore = Math.min(3, s.ach * 0.5);
+  const impTotal = s.byPrio[2] + s.byPrio[3], impDone = s.byPrioDone[2] + s.byPrioDone[3];
+  const impScore = impTotal ? impDone / impTotal * 3 : 0;
+  const total = Math.round((prog + comp + timeScore + achScore + impScore) * 10) / 10;
+  const tips = [];
+  if (days && progDays / days < 0.7) tips.push("برمج نهارك كل صباح قبل ما تبدا الخدمة — البرمجة الصباحية ناقصة (" + progDays + "/" + days + " يوم).");
+  if (s.count && s.done / s.count < 0.8) tips.push("أتمم ما برمجتو: " + s.pending + " نشاط مازال معلق — قلّل العدد وركّز على الأكثر أهمية أولا.");
+  if (timeRatio < 0.6) tips.push("الوقت المسجل (" + dcFmtMins(s.doneMins) + ") أقل من ساعات العمل الحقيقية — سجّل كل نشاط ووقتو باش يبان مجهودك كامل.");
+  if (!s.ach) tips.push("علّم إنجازاتك (🏆) كل ما تكمل نتيجة حقيقية: حجز، دفع، زبون تحوّل...");
+  if (impTotal && impDone / impTotal < 0.8) tips.push("المهم جدا والأكثر أهمية يتعملو قبل العادي — مازال " + (impTotal - impDone) + " منهم ما كملش.");
+  if (!tips.length) tips.push("ممتاز — واصل بنفس الانضباط، وزيد هدف إنجاز واحد كل يوم.");
+  return { total, days, progDays, s, workMins, parts: { prog: Math.round(prog*10)/10, comp: Math.round(comp*10)/10, time: Math.round(timeScore*10)/10, ach: achScore, imp: Math.round(impScore*10)/10 }, tips };
+}
+let dcViewDate = null, dcViewMode = "day", dcViewEmp = null;
+async function renderDailyCard2640() {
+  const box = $("#dailycard-body"); if (!box || !me) return;
+  const date = dcViewDate || dcToday(); dcViewDate = date;
+  const empId = (dcIsBoss() && dcViewEmp) ? dcViewEmp : me.id;
+  const emp = staff.find(x => x.id === empId) || me;
+  const own = empId === me.id;
+  const d = dcLoadFor(empId);
+  const card = dcCard(d, date);
+  const s = dcStats(card.items);
+  const criteria = DC_CRITERIA[emp.role] || DC_CRITERIA.admin;
+  const inp = (attrs, val, ph) => `<input ${attrs} value="${esc(val||"")}" placeholder="${ph||""}" style="padding:7px;border:1px solid var(--border);border-radius:8px;background:var(--bg,#fff);color:inherit">`;
+  const sel = (attrs, opts, val) => `<select ${attrs} style="padding:7px;border:1px solid var(--border);border-radius:8px;background:var(--bg,#fff);color:inherit">` + opts.map((o,i) => `<option value="${typeof o === "object" ? o.v : o}"${String(typeof o === "object" ? o.v : o) === String(val) ? " selected" : ""}>${typeof o === "object" ? o.t : o}</option>`).join("") + `</select>`;
+  let periodHtml = "";
+  if (dcViewMode !== "day") {
+    const r = dcPeriodRange(dcViewMode, date);
+    let attMins = 0, attDays = 0;
+    try {
+      const rows = await apiGet("attendance?select=work_date,check_in,check_out,status,late_minutes&employee_id=eq." + empId + "&work_date=gte." + r.from + "&work_date=lte." + r.to + "&limit=100") || [];
+      rows.forEach(a => { if (a.status === "present" || a.check_in) { attDays++; attMins += (a.check_in && a.check_out) ? Math.max(0, Math.round((new Date(a.check_out) - new Date(a.check_in)) / 60000)) : 480; } });
+    } catch (e) {}
+    const sc = dcScore(d, r.from, r.to, attMins);
+    const typeRows = Object.keys(sc.s.byType).sort((a,b) => sc.s.byType[b].mins - sc.s.byType[a].mins)
+      .map(t => `<div class="rowline"><span class="grow">${esc(t)}</span><span>${sc.s.byType[t].n} نشاط · ${dcFmtMins(sc.s.byType[t].mins)}</span></div>`).join("") || "<p class='muted'>ما كاش نشاطات مسجلة في هذي الفترة.</p>";
+    periodHtml = `<div class="card" style="margin-top:12px">
+      <h3 style="margin-top:0">📊 البطاقة ${r.label} — ${esc(emp.name)} (${r.from} ← ${r.to})</h3>
+      <div class="rowline" style="flex-wrap:wrap;gap:6px 16px">
+        <span>التقييم: <strong style="font-size:1.3em">${sc.total}/20</strong></span>
+        <span>أيام عمل محتسبة: ${sc.days}</span><span>برمجة صباحية: ${sc.progDays} يوم</span>
+        <span>نشاطات: ${sc.s.count} (منجزة ${sc.s.done} · معلقة ${sc.s.pending})</span>
+        <span>إنجازات 🏆: ${sc.s.ach}</span>
+        <span>وقت عمل حقيقي مسجل: <strong>${dcFmtMins(sc.s.doneMins)}</strong> / ${dcFmtMins(sc.workMins)}${attDays ? " (حضور " + attDays + " يوم)" : ""}</span>
+      </div>
+      <p class="muted">تفصيل النقطة: برمجة صباحية ${sc.parts.prog}/4 · إتمام ${sc.parts.comp}/6 · وقت مسجل ${sc.parts.time}/4 · إنجازات ${sc.parts.ach}/3 · مهم جدا/الأكثر أهمية ${sc.parts.imp}/3</p>
+      <div class="rowline" style="flex-wrap:wrap;gap:6px 16px">${DC_PRIO.map((p,i) => `<span>${p}: ${sc.s.byPrioDone[i]}/${sc.s.byPrio[i]}</span>`).join("")}</div>
+      <h4>الوقت حسب نوع النشاط</h4>${typeRows}
+      <h4>🧭 توجيهات للتحسين</h4>${sc.tips.map(t => `<p style="margin:4px 0">• ${esc(t)}</p>`).join("")}
+    </div>`;
+  }
+  const itemsHtml = card.items.slice().sort((a,b) => String(a.time||"99").localeCompare(String(b.time||"99")) || (b.prio - a.prio)).map(it => {
+    const idx = card.items.indexOf(it);
+    if (!own) return `<div class="rowline" style="flex-wrap:wrap;gap:6px"><span>${esc(it.time||"—")}</span><span class="grow">${it.done ? "✅" : "⏳"} ${esc(it.title)}${it.ach ? " 🏆" : ""}${it.auto ? " 🤖" : ""}</span><span class="badge">${esc(it.type)}</span><span class="badge">${DC_PRIO[it.prio]||"عادي"}</span><span>${dcFmtMins(it.mins)}</span></div>`;
+    return `<div class="rowline" style="flex-wrap:wrap;gap:6px;align-items:center">
+      <input type="checkbox" data-dc-done="${idx}"${it.done ? " checked" : ""} title="منجز">
+      <input type="time" data-dc-time="${idx}" value="${esc(it.time||"")}" style="padding:6px;border:1px solid var(--border);border-radius:8px;background:var(--bg,#fff);color:inherit">
+      <input data-dc-title="${idx}" value="${esc(it.title)}" style="flex:1;min-width:160px;padding:7px;border:1px solid var(--border);border-radius:8px;background:var(--bg,#fff);color:inherit">
+      ${sel(`data-dc-type="${idx}"`, DC_TYPES, it.type)}
+      ${sel(`data-dc-prio="${idx}"`, DC_PRIO.map((p,i) => ({ v: i, t: p })), it.prio)}
+      <input type="number" min="0" step="5" data-dc-mins="${idx}" value="${+it.mins||0}" title="الوقت المستغرق (دقيقة)" style="width:74px;padding:7px;border:1px solid var(--border);border-radius:8px;background:var(--bg,#fff);color:inherit"> د
+      <label title="إنجاز"><input type="checkbox" data-dc-ach="${idx}"${it.ach ? " checked" : ""}> 🏆</label>
+      ${it.auto ? '<span class="badge" title="تسجل وحدو من المنصة">🤖 تلقائي</span>' : ""}
+      <button class="btn small" type="button" data-dc-del="${idx}">🗑️</button>
+    </div>`;
+  }).join("") || "<p class='muted'>البطاقة فارغة — برمج نشاطاتك من الصباح وزيد أول نشاط لتحت.</p>";
+  box.innerHTML = `
+  <div class="card">
+    <h3 style="margin-top:0">🗂️ البطاقة اليومية — ${esc(emp.name)} <span class="muted">(${esc(ROLE_LABEL[emp.role] || emp.job_title || emp.role || "")})</span></h3>
+    <div class="rowline" style="flex-wrap:wrap;gap:8px;align-items:center">
+      <button class="btn small" type="button" id="dc-prev">◀ اليوم اللي قبل</button>
+      <input type="date" id="dc-date" value="${date}" style="padding:7px;border:1px solid var(--border);border-radius:8px;background:var(--bg,#fff);color:inherit">
+      <button class="btn small" type="button" id="dc-next">اليوم اللي بعد ▶</button>
+      <button class="btn small" type="button" id="dc-today">اليوم</button>
+      <button class="btn small" type="button" id="dc-tomorrow">غدوة</button>
+      ${dcIsBoss() ? sel(`id="dc-emp"`, staff.map(e => ({ v: e.id, t: e.name })), empId) : ""}
+    </div>
+    <div class="rowline" style="flex-wrap:wrap;gap:8px;margin-top:8px">
+      ${[["day","📅 اليومية"],["week","📊 الأسبوعية"],["half","📊 النصف شهرية"],["month","📊 الشهرية"]].map(m => `<button class="btn small${dcViewMode===m[0]?" primary":""}" type="button" data-dc-mode="${m[0]}">${m[1]}</button>`).join("")}
+      ${own && !card.programmedAt ? `<button class="btn small primary" type="button" id="dc-program">🌅 برمجت نهاري (برمجة صباحية)</button>` : ""}
+      ${card.programmedAt ? `<span class="badge">🌅 تبرمجت على ${esc(String(card.programmedAt).slice(11,16))}</span>` : `<span class="badge">ما تبرمجتش بعد</span>`}
+    </div>
+    <p class="muted" style="margin:8px 0 0">معايير الجودة ISO لمنصبك: ${criteria.map(esc).join(" · ")}</p>
+    ${dcIsBoss() && !own ? `<p class="muted">⚠️ بيانات ${esc(emp.name)} المعروضة هنا هي المسجلة على هذا الجهاز فقط حتى تتم المزامنة السحابية (migration).</p>` : ""}
+  </div>
+  ${periodHtml}
+  <div class="card" style="margin-top:12px">
+    <h3 style="margin-top:0">نشاطات ${date}</h3>
+    ${itemsHtml}
+    <hr>
+    <div class="rowline" style="flex-wrap:wrap;gap:6px 16px">
+      <span>المجموع: <strong>${s.count} نشاط</strong></span><span>منجزة: ${s.done}</span><span>معلقة: ${s.pending}</span>
+      <span>إنجازات 🏆: ${s.ach}</span>
+      <span>مجموع الوقت المستغرق: <strong>${dcFmtMins(s.mins)}</strong> (منجز: ${dcFmtMins(s.doneMins)})</span>
+    </div>
+    <div class="rowline" style="flex-wrap:wrap;gap:6px 16px;margin-top:4px">
+      ${DC_PRIO.map((p,i) => `<span>${p}: ${s.byPrioDone[i]}/${s.byPrio[i]}</span>`).join("")}
+      ${Object.keys(s.byType).map(t => `<span>${esc(t)}: ${s.byType[t].n} (${dcFmtMins(s.byType[t].mins)})</span>`).join("")}
+    </div>
+    ${own ? `<div class="rowline" style="flex-wrap:wrap;gap:6px;margin-top:12px;align-items:center">
+      <input type="time" id="dc-new-time" style="padding:7px;border:1px solid var(--border);border-radius:8px;background:var(--bg,#fff);color:inherit">
+      ${inp(`id="dc-new-title" style="flex:1;min-width:180px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg,#fff);color:inherit"`, "", "النشاط / الموعد — مثال: الرد على زبائن الواتساب المنتظرين")}
+      ${sel(`id="dc-new-type"`, DC_TYPES, "متابعة زبون")}
+      ${sel(`id="dc-new-prio"`, DC_PRIO.map((p,i) => ({ v: i, t: p })), 1)}
+      <input type="number" id="dc-new-mins" min="0" step="5" value="30" title="الوقت المتوقع/المستغرق (دقيقة)" style="width:74px;padding:7px;border:1px solid var(--border);border-radius:8px;background:var(--bg,#fff);color:inherit"> د
+      <button class="btn small primary" type="button" id="dc-add">➕ زيد النشاط</button>
+    </div>
+    <div class="rowline" style="flex-wrap:wrap;gap:8px;margin-top:12px">
+      <button class="btn small" type="button" id="dc-quick-call">📞 سجل مكالمة</button>
+      <button class="btn small" type="button" id="dc-quick-msg">💬 سجل رد على رسائل</button>
+      <button class="btn small" type="button" id="dc-export">⬇️ نسخة احتياطية JSON</button>
+      <label class="btn small" style="cursor:pointer">⬆️ استرجاع نسخة<input type="file" id="dc-import" accept=".json" class="hidden"></label>
+    </div>` : ""}
+  </div>`;
+  const rerender = () => { dcSaveFor(empId, d); renderDailyCard2640(); };
+  const on = (id, fn) => { const e = $(id); if (e) e.addEventListener("click", fn); };
+  on("#dc-prev", () => { dcViewDate = dcShift(date, -1); renderDailyCard2640(); });
+  on("#dc-next", () => { dcViewDate = dcShift(date, 1); renderDailyCard2640(); });
+  on("#dc-today", () => { dcViewDate = dcToday(); renderDailyCard2640(); });
+  on("#dc-tomorrow", () => { dcViewDate = dcShift(dcToday(), 1); renderDailyCard2640(); });
+  const de = $("#dc-date"); if (de) de.addEventListener("change", () => { dcViewDate = de.value; renderDailyCard2640(); });
+  const ee = $("#dc-emp"); if (ee) ee.addEventListener("change", () => { dcViewEmp = +ee.value; renderDailyCard2640(); });
+  box.querySelectorAll("[data-dc-mode]").forEach(b => b.addEventListener("click", () => { dcViewMode = b.dataset.dcMode; renderDailyCard2640(); }));
+  on("#dc-program", () => { card.programmedAt = new Date().toISOString(); rerender(); toast("🌅 تبرمج نهارك — بالتوفيق"); });
+  on("#dc-add", () => {
+    const t = ($("#dc-new-title").value || "").trim(); if (!t) { toast("اكتب النشاط أولا"); return; }
+    card.items.push({ id: Date.now(), time: $("#dc-new-time").value || "", title: t, type: $("#dc-new-type").value, prio: +$("#dc-new-prio").value, mins: +$("#dc-new-mins").value || 0, done: false, ach: false, auto: false });
+    if (!card.programmedAt && date >= dcToday()) card.programmedAt = new Date().toISOString();
+    rerender();
+  });
+  on("#dc-quick-call", () => { dcAuto("رد على الهاتف", "مكالمة هاتفية", 10, 1); renderDailyCard2640(); toast("📞 تسجلت المكالمة في بطاقة اليوم"); });
+  on("#dc-quick-msg", () => { dcAuto("رد على الرسائل", "رد على رسائل الزبائن", 15, 1); renderDailyCard2640(); toast("💬 تسجل الرد في بطاقة اليوم"); });
+  const bind = (attr, fn) => box.querySelectorAll("[" + attr + "]").forEach(e => e.addEventListener("change", () => { fn(card.items[+e.getAttribute(attr)], e); rerender(); }));
+  bind("data-dc-done", (it, e) => { it.done = e.checked; });
+  bind("data-dc-ach", (it, e) => { it.ach = e.checked; if (e.checked) it.done = true; });
+  bind("data-dc-time", (it, e) => { it.time = e.value; });
+  bind("data-dc-title", (it, e) => { it.title = e.value; });
+  bind("data-dc-type", (it, e) => { it.type = e.value; });
+  bind("data-dc-prio", (it, e) => { it.prio = +e.value; });
+  bind("data-dc-mins", (it, e) => { it.mins = +e.value || 0; });
+  box.querySelectorAll("[data-dc-del]").forEach(b => b.addEventListener("click", () => { card.items.splice(+b.dataset.dcDel, 1); rerender(); }));
+  on("#dc-export", () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 2)], { type: "application/json" }));
+    a.download = "dailycard-" + me.id + "-" + dcToday() + ".json"; a.click(); URL.revokeObjectURL(a.href);
+  });
+  const imp = $("#dc-import"); if (imp) imp.addEventListener("change", () => {
+    const f = imp.files && imp.files[0]; if (!f) return;
+    f.text().then(t => { try { const nd = JSON.parse(t); if (!nd.cards) throw 0; localStorage.setItem(dcKeyFor(me.id), JSON.stringify(nd)); renderDailyCard2640(); toast("🗂️ استرجعنا بطاقاتك"); } catch (e) { toast("الملف ماشي صالح"); } });
+  });
+}
+/* منبّه البطاقة: صباحا إذا ما تبرمجتش + تذكير بالمواعيد القريبة */
+setInterval(() => {
+  try {
+    if (!me) return;
+    const d = dcLoadFor(me.id), card = dcCard(d, dcToday()), now = new Date(), h = now.getHours();
+    const flagBase = "mt_dailycard_reminded_" + me.id + "_" + dcToday() + "_";
+    if (h >= 7 && h < 12 && !card.programmedAt && !card.items.length && !localStorage.getItem(flagBase + "morning")) {
+      localStorage.setItem(flagBase + "morning", "1");
+      toast("🗂️ صباح الخير — برمج نشاطات نهارك في البطاقة اليومية قبل ما تبدا");
+      if (("Notification" in window) && Notification.permission === "granted") new Notification("🗂️ البطاقة اليومية", { body: "برمج نشاطات نهارك قبل ما تبدا الخدمة." });
+      return;
+    }
+    const soon = card.items.filter(it => !it.done && it.time).map(it => ({ it, diff: (new Date(dcToday() + "T" + it.time + ":00") - now) / 60000 }))
+      .filter(x => x.diff >= 0 && x.diff <= 30).sort((a,b) => a.diff - b.diff)[0];
+    if (soon && !localStorage.getItem(flagBase + "appt" + soon.it.id)) {
+      localStorage.setItem(flagBase + "appt" + soon.it.id, "1");
+      toast("⏰ موعد قريب (" + soon.it.time + "): " + soon.it.title);
+      if (("Notification" in window) && Notification.permission === "granted") new Notification("⏰ موعد في بطاقتك", { body: soon.it.time + " — " + soon.it.title });
+    }
   } catch (e) {}
 }, 120000);
 
